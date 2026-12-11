@@ -1,0 +1,31 @@
+/** __TITLE__'s words for the formats' screens (DOM-free, so they are unit tested). */
+import type { GameWords } from '../../client/src/kit/contract.ts'
+import type { GuessView } from './view.ts'
+
+export const words: GameWords = {
+  replay: 'Nobody guessed · new number',
+  replayShort: 'New number',
+  entries: 'guesses',
+  entered: 'guessed',
+  playing: 'Guessing',
+  locked: 'Guessed',
+  none: 'No guess',
+  closer: 'Closer to the number',
+  yoursIn: 'Your guess is in.',
+  yourLast: 'Your last guess',
+  missed: 'You did not guess.',
+  missedShort: 'No guess',
+}
+
+/** "4, off by 2", "7, spot on", or "No guess". */
+export function guessLine(entry: unknown): string {
+  const v = entry as GuessView | null
+  if (!v) return 'No guess'
+  return v.off === 0 ? `${v.guess}, spot on` : `${v.guess}, off by ${v.off}`
+}
+
+/** "4" for tight spaces. */
+export function guessShort(entry: unknown): string {
+  const v = entry as GuessView | null
+  return v ? String(v.guess) : 'No guess'
+}

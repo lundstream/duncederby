@@ -1,0 +1,23 @@
+/** What the browser sees of __TITLE__ (shared by the server part, the screens and the bot). Never the answer before the reveal. */
+
+/** The task as every role sees it while the round is open: the numbers to choose from. */
+export interface GuessTask {
+  low: number
+  high: number
+}
+
+/** The owner's locked guess while the round is open: no distance, no answer. */
+export interface LockedGuess {
+  guess: number
+}
+
+/** A guess at the reveal, with its distance from the hidden number. */
+export interface GuessView {
+  guess: number
+  off: number
+}
+
+/** The round at the reveal: the hidden number. */
+export interface GuessShow {
+  number: number
+}

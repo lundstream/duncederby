@@ -43,17 +43,21 @@ stage.canvas.setAttribute('aria-describedby', 'live')
 
 const room = normalizeRoomCode(location.pathname.split('/')[1]) ?? ''
 let snapshot: Snapshot | null = null
-let played = -1
+/** The round the phone last saw: its session (game id) and number. A new session restarts at round 0. */
+let seen = ''
 let cueUntil = 0
 /** The game input mounted for the open round, and the round it is for. */
-let input: { handle: InputHandle; played: number } | null = null
+let input: { handle: InputHandle; key: string } | null = null
+
+/** The round of a snapshot as "session|number", or '' without one. */
+const keyOf = (s: Snapshot | null): string => (s?.game?.round ? `${s.game.id}|${s.game.round.played}` : '')
 
 const conn = new Connection<Snapshot>(() => ({ role: 'viewer', token: deviceToken(), room }), {
   state(s) {
     snapshot = s
     const r = s.game?.round
-    if (r && r.played !== played) {
-      played = r.played
+    if (r && keyOf(s) !== seen) {
+      seen = keyOf(s)
       // A round this phone plays has just reached it: the start cue.
       if (r.open && r.youPlay && !r.yours && conn.timeLeft(r) > 1000) {
         cueUntil = performance.now() + CUE_MS
@@ -65,7 +69,7 @@ const conn = new Connection<Snapshot>(() => ({ role: 'viewer', token: deviceToke
         }
       }
     }
-    sender.sync(r, r?.yours ?? null)
+    sender.sync(r, r?.yours ?? null, s.game?.id ?? '')
     // Load the game's screens as soon as the room names it (in the lobby already).
     const id = r?.game ?? s.next
     if (!gameNow(id)) void loadGame(id).then(() => draw())
@@ -153,8 +157,8 @@ function picture(s: PhoneScreen): RoundPicture | null {
 function syncInput(s: PhoneScreen): void {
   const r = round()
   const g = game()
-  const want = s.scene.kind === 'input' && r && g ? r.played : null
-  if (input && input.played !== want) {
+  const want = s.scene.kind === 'input' && r && g ? keyOf(snapshot) : null
+  if (input && input.key !== want) {
     input.handle.destroy()
     input = null
   }
@@ -162,8 +166,9 @@ function syncInput(s: PhoneScreen): void {
   host.hidden = want !== null
   if (want === null || input || !r || !g) return
   const intro = roundIntro(r, g)
+  const key = want
   input = {
-    played: r.played,
+    key,
     handle: g.mountInput(inputHost, {
       surface: 'phone',
       task: r.task,
@@ -173,13 +178,13 @@ function syncInput(s: PhoneScreen): void {
       durationMs: r.durationMs,
       cue: () => performance.now() < cueUntil,
       intro,
-      mine: () => (round()?.played === r.played ? (round()?.mine ?? null) : null),
+      mine: () => (keyOf(snapshot) === key ? (round()?.mine ?? null) : null),
       checkpointsMs: r.checkpointsMs,
       act: (action) => sendAct(conn as Connection<unknown>, r.played, action),
       notes: () => (conn.status === 'offline' ? ['Connection lost. Reconnecting.'] : []),
       lock: (submission) => {
         const now = round()
-        if (now && now.played === r.played && conn.timeLeft(now) > 0) sender.send(r.played, submission)
+        if (now && keyOf(snapshot) === key && conn.timeLeft(now) > 0) sender.send(r.played, submission)
       },
       say: (t) => {
         if (live.textContent !== t) live.textContent = t

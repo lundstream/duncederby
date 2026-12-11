@@ -6,7 +6,8 @@ import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { GameBot } from '../../shared/src/game/contract.ts'
-import { hashSeed } from '../../shared/src/profile/rng.ts'
+
+export { botDelayMs, botRoundSeed } from '../../shared/src/game/bots.ts'
 
 export const GAMES_DIR = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../games')
 
@@ -24,9 +25,4 @@ export function loadBot(game: string): Promise<GameBot | null> {
     cache.set(game, b)
   }
   return b
-}
-
-/** The seed of one bot's choices in one round: the same run seed, bot and round give the same choices. */
-export function botRoundSeed(runSeed: number, bot: number, roundSeed: number): number {
-  return hashSeed(`${runSeed}|bot|${bot}|${roundSeed}`)
 }

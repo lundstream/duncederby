@@ -1,0 +1,125 @@
+/**
+ * __TITLE__ in the browser: the guess (HTML buttons, on the phone, the organizer's pad and in solo),
+ * and the round on the phone's and the stage's pixel canvas. Imports nothing from the server part:
+ * the hidden number arrives only with the reveal (`show`). Made by `npm run new-game`: change
+ * anything below, keep the contract (client/src/kit/contract.ts).
+ */
+import { type Pen, text } from '../../client/src/common/stage-draw.ts'
+import { defineClient, type InputContext, type InputHandle, type Rect, type RoundPicture } from '../../client/src/kit/contract.ts'
+import { h, mount } from '../../client/src/kit/dom.ts'
+import { facts } from './game.ts'
+import type { GuessShow, GuessTask, GuessView, LockedGuess } from './view.ts'
+import { guessLine, guessShort, words } from './words.ts'
+import './style.css'
+
+/** The CSS class prefix of this game's screens (style.css). */
+const C = '__CLASS__'
+
+/* ---------- The guess ---------- */
+
+function mountInput(host: HTMLElement, ctx: InputContext): InputHandle {
+  const root = h('div', { class: C })
+  host.replaceChildren(root)
+  const task = ctx.task as GuessTask
+  let chosen: number | null = null
+  let shown = ''
+  let clockEl: HTMLElement | null = null
+
+  function render(): void {
+    const lock = ctx.lockState()
+    const locked = ctx.locked() as LockedGuess | null
+    clockEl = h('p', { class: `${C}-clock` })
+    if (lock === 'locked' || lock === 'sending') {
+      const title = lock === 'sending' ? 'Sending your guess' : `Locked: ${locked?.guess ?? ''}`
+      mount(root, clockEl, h('h1', { class: `${C}-title` }, title), h('p', { class: `${C}-note` }, 'Wait for the reveal.'))
+      ctx.say(lock === 'sending' ? 'Sending your guess.' : `Guess locked: ${locked?.guess ?? ''}. Wait for the reveal.`)
+      return
+    }
+    if (lock === 'failed') {
+      mount(root, h('h1', { class: `${C}-title` }, 'Too late'), h('p', null, 'Your guess did not count.'))
+      return
+    }
+    const timeUp = (ctx.timeLeft() ?? 1) <= 0
+    const pick = (n: number) => {
+      chosen = n
+      update(true)
+    }
+    const buttons: HTMLElement[] = []
+    for (let n = task.low; n <= task.high; n++) {
+      const pressed = String(chosen === n)
+      buttons.push(h('button', { class: `${C}-pick`, type: 'button', disabled: timeUp, 'aria-pressed': pressed, onclick: () => pick(n) }, String(n)))
+    }
+    const lockIn = () => chosen !== null && ctx.lock({ guess: chosen })
+    const lockText = chosen === null ? 'Pick a number' : `Lock in ${chosen}`
+    mount(
+      root,
+      clockEl,
+      h('h1', { class: `${C}-title` }, ctx.cue() ? 'Guess now' : facts.instruction),
+      h('p', { class: `${C}-note` }, 'One guess, final once you lock it in.'),
+      h('div', { class: `${C}-grid` }, ...buttons),
+      h('button', { class: `btn ${C}-lock`, type: 'button', disabled: chosen === null || timeUp, onclick: lockIn }, lockText),
+      ...ctx.notes().map((n) => h('p', { class: `${C}-note` }, n)),
+    )
+    ctx.say(chosen === null ? facts.instruction : `Picked ${chosen}. Tap Lock in to confirm.`)
+  }
+
+  function update(force = false): void {
+    const key = JSON.stringify([ctx.lockState(), ctx.locked(), chosen, (ctx.timeLeft() ?? 1) <= 0, ctx.cue(), ctx.notes()])
+    if (force || key !== shown) {
+      shown = key
+      render()
+    }
+    const left = ctx.timeLeft()
+    if (clockEl && left !== null) {
+      const s = Math.max(0, Math.ceil(left / 1000))
+      const t = `${s} s left`
+      if (clockEl.textContent !== t) clockEl.textContent = t
+      clockEl.className = s <= 5 ? `${C}-clock ${C}-clock--soon` : `${C}-clock`
+    }
+  }
+
+  update(true)
+  return { update: () => update(), destroy: () => host.replaceChildren() }
+}
+
+/* ---------- The round on the pixel canvases ---------- */
+
+/** While the round is open: the range (and your own guess). At the reveal: the hidden number and the marked guesses. */
+function picture(pen: Pen, area: Rect, pic: RoundPicture): number {
+  const task = pic.task as GuessTask
+  const cx = area.x + Math.floor(area.w / 2)
+  let y = area.y + 2
+  if (pic.show === null) {
+    y = text(pen, `${task.low} to ${task.high}`, cx, y, { align: 'center', color: 'primary', scale: 2 })
+    const mine = pic.locked as LockedGuess | null
+    if (mine) y = text(pen, `Your guess: ${mine.guess}`, cx, y + 2, { align: 'center' })
+    return y + 2
+  }
+  const show = pic.show as GuessShow
+  y = text(pen, 'The number', cx, y, { align: 'center' })
+  y = text(pen, String(show.number), cx, y, { align: 'center', color: 'primary', scale: 3 })
+  for (const m of pic.marks.slice(0, 3)) {
+    const line = m.label ? `${m.label}: ${guessLine(m.entry)}` : guessLine(m.entry)
+    y = text(pen, line, cx, y + 1, { align: 'center', color: m.color })
+  }
+  return y + 2
+}
+
+export default defineClient({
+  facts,
+  words,
+  mountInput,
+  entryText: guessLine,
+  entryShort: guessShort,
+  entryLines: (e) => {
+    const v = e as GuessView | null
+    return v ? [`Guess ${v.guess}`, v.off === 0 ? 'Spot on' : `Off by ${v.off}`] : ['No guess']
+  },
+  compare: (a, b) => ({ a: guessLine(a), b: guessLine(b), exact: false }),
+  feedback: (entry, show) => {
+    const n = (show as GuessShow | null)?.number
+    return [n === undefined ? '' : `The number was ${n}.`, guessLine(entry)].filter(Boolean)
+  },
+  phonePicture: picture,
+  stagePicture: picture,
+})

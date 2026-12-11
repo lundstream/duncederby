@@ -109,6 +109,31 @@
   padding: var(--u) calc(var(--u) * 2);
 }
 
+.control__play-too,
+.control__bots {
+  margin: calc(var(--u) * 3) 0;
+}
+
+.control__name,
+.control__number {
+  font: inherit;
+  color: var(--c-text);
+  background: var(--c-surface);
+  border: var(--u) solid var(--c-border);
+  border-radius: 0;
+  padding: var(--u) calc(var(--u) * 2);
+}
+
+.control__number {
+  width: 5em;
+}
+
+.control__name:focus-visible,
+.control__number:focus-visible {
+  outline: calc(var(--u) * 2) solid var(--c-focus);
+  outline-offset: 0;
+}
+
 .btn kbd {
   font-family: inherit;
   color: inherit;

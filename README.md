@@ -4,9 +4,14 @@ A browser party game for streamers. The Host shares a link, viewers join on thei
 everyone cuts the same cake at the same time, the result is revealed on stream, and the loser of
 the final wears the dunce cap.
 
-This is a playable prototype: one mini-game, **Half Baked** (split the cake 50/50 with one
-vertical cut), elimination rounds with streamer privilege, a final between the Host and the last
-viewer (the Challenger), an event log with a statistics page, and test bots for rehearsing alone.
+One foundation for many mini-games, each a folder under `games/`: **Half Baked** (split the cake
+50/50 with one vertical cut), **The Judge's Rule** (find the Judge's secret rule) and **Think Like
+Everyone Else** (pick what most people will pick). Rooms come in two presets: **Stream**
+(elimination rounds with streamer privilege, a final between the Host and the last viewer, the
+Challenger) and **Party** (names, the stage on a TV, points for every round). A room plays a
+playlist of games. Solo games have daily steps. An event log feeds a statistics page; test bots,
+an admin Try page and `npm run new-game` make a new game quick to build and try. Adding, trying,
+hiding and deleting a game: `docs/adding-a-game.md`.
 
 Requirements: Node 22.6 or newer, npm 10. Docker is optional.
 
@@ -17,6 +22,7 @@ npm install
 npm test            # unit tests, server tests over real sockets, short simulations
 npm run typecheck   # type check every workspace
 npm run lint        # Biome lint and format check (npm run format fixes)
+npm run new-game -- <id>   # scaffold a new game in games/<id>/ (docs/adding-a-game.md)
 ```
 
 **Windows PowerShell:** PowerShell drops the `--` that separates npm's options from a script's,
@@ -87,9 +93,9 @@ Vite forwards the socket, the API and `/stats` to the server (`/stats` needs a b
 |----------|---------|---------|
 | `PORT` | `8090` | Port the server listens on (inside the container: always 8090). |
 | `HOST_PORT` | `8090` | Host port in `docker-compose.yml`. |
-| `LOG_DIR` | `data` (`/data` in Docker) | Folder for `events.jsonl`. |
+| `LOG_DIR` | `data` (`/data` in Docker) | Folder for `events.jsonl`, `solo.jsonl` (solo progress) and `visibility.json` (the games ordinary visitors see). |
 | `ORGANIZER_TOKEN` | unset | Needed to create a room (typed into the form on `/host`, never put in a URL). Unset: room creation is refused. At least 16 characters. |
-| `ADMIN_TOKEN` | unset | Needed for `/stats`, `/api/stats` and `/api/log`. Unset: all of them are denied. At least 16 characters. |
+| `ADMIN_TOKEN` | unset | Needed for `/stats`, `/try`, `/api/stats`, `/api/log` and `/api/admin/...`. Unset: all of them are denied. At least 16 characters. |
 | `PUBLIC_URL` | unset | The public https origin, for example `https://play.example.com`. When set, every address shown to anyone is built from it; it must be an https origin with no path, or the server does not start. Unset: addresses come from the page's own address (local use). |
 | `ROUND_MS` | unset | Overrides the length of every round (each game declares its own, Half Baked 15 s). Leave it unset for real games. |
 | `TIME_ZONE` | `Europe/Stockholm` | Solo steps open on calendar dates in this IANA time zone. |
@@ -151,6 +157,26 @@ to the final. Rehearsal games are hidden unless "Show rehearsal games" is on. "D
 log" saves `events.jsonl`. Scripts can send `Authorization: Bearer <ADMIN_TOKEN>` to `/api/stats`
 and `/api/log` instead of signing in.
 
+## Try a game, add a game
+
+`/try` (sign in with the admin token) lists every game on the server, hidden ones too, with a
+**Visible to everyone** switch. Pick a solo step or type a seed, then **Try solo** (on that page,
+with **Play this round again**) or **Try in a room** (a private Rehearsal room on that seed with
+server-run bots; its controls offer **Play this round again**: the same task, your moves cleared,
+the bots choosing as before). A Try is left out of the statistics.
+
+`npm run new-game <id>` scaffolds a working minimal game in `games/<id>/` and changes nothing
+else. A game added to a server with a data folder starts hidden until it is made visible on
+`/try`; hiding a game stops new sessions at once and lets running ones finish. The whole guide:
+`docs/adding-a-game.md`.
+
+## Test bots inside the server
+
+In any **Rehearsal** room the control page has **Add test bots** with a number: bots that run
+inside the server and play every round they are in with that round's game bot, labelled "Bot 1",
+"Bot 2" and so on. Bots added during a game play from the next one. Measured rooms refuse them.
+To rehearse with bots that join over real sockets, from another machine, use `npm run rehearse`:
+
 ## Rehearse alone with bots
 
 ```sh
@@ -176,6 +202,8 @@ a Measured room too, so bots never count in the real statistics.
   eliminated bots cut again in the opening round while the rest stay connected without cutting.
   With `--viewers 8`, seven bots play the first game and the eighth is the late one.
 - `--scenario clean`: every bot joins at once, stays, and cuts every round.
+- The bots play every game with that game's own bot (`games/<id>/bot.ts`), in Stream and Party
+  rooms alike; in a Party room they print each round's place and points, and the final standings.
 - The stage and the controls say how many viewers are test bots, for example
   "8 viewers · 7 test bots", so a real person playing among them is never misled. The log marks
   bots (`viewer_joined` with `bot: true`, `game_started.bots`).

@@ -74,7 +74,17 @@ export interface AdminOptions {
   moveClock?: ((ms: number) => void) | null
 }
 
-export function registerAdmin(app: FastifyInstance, o: AdminOptions): void {
+export interface AdminAccess {
+  /** The request carries the admin token (a header) or a valid admin session (the cookie). */
+  isAdmin(req: FastifyRequest): boolean
+  /** The 401 reply for a request without it. */
+  deny(reply: FastifyReply): FastifyReply
+}
+
+/** The pages behind the admin token; the sign-in form returns to the one it was shown on. */
+const ADMIN_PAGES: Record<string, string> = { '/stats': 'stats.html', '/try': 'try.html' }
+
+export function registerAdmin(app: FastifyInstance, o: AdminOptions): AdminAccess {
   const { config } = o
   const now = o.now ?? Date.now
   const failures = new TokenBucket(config.authFailuresPerMinute, config.authFailuresPerMinute / 60, now)
@@ -149,26 +159,30 @@ export function registerAdmin(app: FastifyInstance, o: AdminOptions): void {
 
   /* ---------- Statistics ---------- */
 
-  app.get('/stats', async (req, reply) => {
-    reply.header('Cache-Control', 'no-store')
-    if (!o.sendPage) return reply.code(503).type('text/plain').send('The client is not built. Run npm run build.')
-    return isAdmin(req) ? o.sendPage(reply, 'stats.html') : o.sendPage(reply, 'admin.html', 401)
-  })
+  for (const [path, page] of Object.entries(ADMIN_PAGES)) {
+    app.get(path, async (req, reply) => {
+      reply.header('Cache-Control', 'no-store')
+      if (!o.sendPage) return reply.code(503).type('text/plain').send('The client is not built. Run npm run build.')
+      return isAdmin(req) ? o.sendPage(reply, page) : o.sendPage(reply, 'admin.html', 401)
+    })
+  }
 
   app.post('/stats/login', async (req, reply) => {
     reply.header('Cache-Control', 'no-store')
-    const body = (req.body ?? {}) as { token?: unknown }
-    if (!config.adminToken) return reply.redirect('/stats?off=1', 303)
-    if (!failures.peek()) return reply.redirect('/stats?wait=1', 303)
+    const body = (req.body ?? {}) as { token?: unknown; next?: unknown }
+    // Back to the page the form was on: only one of the admin pages, never an address from the request.
+    const back = typeof body.next === 'string' && Object.hasOwn(ADMIN_PAGES, body.next) ? body.next : '/stats'
+    if (!config.adminToken) return reply.redirect(`${back}?off=1`, 303)
+    if (!failures.peek()) return reply.redirect(`${back}?wait=1`, 303)
     if (!sameSecret(body.token, config.adminToken)) {
       failures.take()
-      return reply.redirect('/stats?denied=1', 303)
+      return reply.redirect(`${back}?denied=1`, 303)
     }
     const session = randomBytes(32).toString('base64url')
     sessions.set(digest(session), now() + ADMIN_SESSION_MS)
     for (const [k, until] of sessions) if (until < now()) sessions.delete(k)
     reply.header('Set-Cookie', `${ADMIN_COOKIE}=${session}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${ADMIN_SESSION_MS / 1000}${secure ? '; Secure' : ''}`)
-    return reply.redirect('/stats', 303)
+    return reply.redirect(back, 303)
   })
 
   app.post('/stats/logout', async (req, reply) => {
@@ -216,4 +230,6 @@ export function registerAdmin(app: FastifyInstance, o: AdminOptions): void {
     if (path && existsSync(path)) return reply.send(readFileSync(path))
     return reply.send(o.memory.events.map((e) => JSON.stringify(e)).join('\n') + (o.memory.events.length ? '\n' : ''))
   })
+
+  return { isAdmin, deny }
 }

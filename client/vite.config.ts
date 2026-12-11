@@ -19,6 +19,8 @@ export function pagePath(path: string): string | null {
   if (/^\/stage\/[A-Za-z]{4}$/.test(clean)) return '/stage.html'
   if (/^\/control\/[A-Za-z]{4}$/.test(clean)) return '/control.html'
   if (clean === '/specimen') return '/specimen.html'
+  // The Try page: the server serves it behind the admin session; here the page alone (its data needs the admin).
+  if (clean === '/try') return '/try.html'
   if (/^\/solo\/[a-z][a-z0-9-]*\/\d+$/.test(clean)) return '/solo.html'
   const segment = clean.slice(1)
   if (ROOM_CODE_PATTERN.test(segment)) return '/play.html'
@@ -75,6 +77,7 @@ export default defineConfig({
         admin: `${root}admin.html`,
         specimen: `${root}specimen.html`,
         solo: `${root}solo.html`,
+        try: `${root}try.html`,
       },
     },
   },

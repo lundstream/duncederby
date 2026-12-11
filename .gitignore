@@ -14,6 +14,7 @@ data/
 *.local
 *.log
 .verify/
+.tmp/
 
 # Source art and other reference material: converted into code by `npm run sprites`, never shipped
 docs/reference/

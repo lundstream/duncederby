@@ -59,6 +59,10 @@ import {
 import { ControlAuth } from './control-auth.ts'
 import type { LogEvent } from './event-log.ts'
 import type { GameRegistry } from './games.ts'
+import { type BotRoom, ServerBots } from './room-bots.ts'
+
+/** Test bots added in one press of "Add test bots". */
+export const MAX_BOTS_PER_ADD = 50
 
 export interface RoomDeps {
   now(): number
@@ -71,6 +75,8 @@ export interface RoomDeps {
   roundMs: number | null
   graceMs: number
   games: GameRegistry
+  /** Whether a new session may start this game (the visibility setting); every game when absent. */
+  visible?(id: string): boolean
 }
 
 export interface RoomListener {
@@ -114,6 +120,11 @@ export interface RoomOptions {
   /** Ask for names (default: on in Party, off in Stream). Never changes the format. */
   names?: boolean
   maxControlSessions?: number
+  /**
+   * A Try room (the admin's Try page; Rehearsal only): every session starts from this seed and its
+   * first round plays this task seed; hidden games may be played; "Play this round again" restarts.
+   */
+  trial?: { seed: number }
 }
 
 /** The Points format's session (Party): the fixed roster, the totals and the rounds so far. */
@@ -220,6 +231,8 @@ export class Room {
   readonly names: boolean
   /** Party: the organizer plays too (from the control page). */
   hostPlays = false
+  /** A Try room: its seed (see RoomOptions.trial). */
+  readonly trial: { seed: number } | null
   phase: Phase = 'lobby'
   /** Last time anything happened in the room (a message, a connection); rooms expire on it. */
   lastActivity: number
@@ -233,15 +246,19 @@ export class Room {
   private round: OpenRound | null = null
   private lastPhaseChange: number
   private readonly deps: RoomDeps
+  /** Server-run test bots (Rehearsal rooms), made on the first "Add test bots". */
+  private serverBots: ServerBots | null = null
   listener: RoomListener | null = null
 
   constructor(code: string, deps: RoomDeps, options: RoomOptions) {
     const playlist = options.playlist ?? (options.game ? [options.game] : [])
     if (playlist.length === 0) throw new Error('A room needs a playlist')
     for (const id of playlist) if (!deps.games.get(id)) throw new Error(`No game ${id}`)
+    if (options.trial && options.mode !== 'rehearsal') throw new Error('A Try room is a Rehearsal room')
     this.code = code
     this.deps = deps
     this.mode = options.mode
+    this.trial = options.trial ? { seed: options.trial.seed >>> 0 } : null
     this.preset = options.preset ?? 'stream'
     this.format = this.preset === 'party' ? 'points' : 'elimination'
     this.playlist = [...playlist]
@@ -251,7 +268,16 @@ export class Room {
     this.lastPhaseChange = this.createdAt
     this.control = new ControlAuth(options.controlSecret, deps.now, options.maxControlSessions)
     this.host = this.addPlayer('', 'host', false)
-    deps.log({ type: 'room_created', room: code, mode: this.mode, preset: this.preset, format: this.format, playlist: [...this.playlist], names: this.names })
+    deps.log({
+      type: 'room_created',
+      room: code,
+      mode: this.mode,
+      preset: this.preset,
+      format: this.format,
+      playlist: [...this.playlist],
+      names: this.names,
+      ...(this.trial ? { try: true } : {}),
+    })
   }
 
   /** The first game of the playlist (what the lobby shows). */
@@ -372,6 +398,42 @@ export class Room {
     return { ok: true, player: p }
   }
 
+  /**
+   * "Add test bots": `count` bots that run inside the server and play every round they are in with
+   * the round's game bot (room-bots.ts). Rehearsal rooms only. Bots added during a game play from
+   * the next one, like any late joiner. Each is labelled "Bot N".
+   */
+  addServerBots(count: unknown, maxPlayers: number): ActionResult<{ added: number }> {
+    if (this.mode !== 'rehearsal') return { ok: false, error: 'measured-room' }
+    if (!Number.isInteger(count) || (count as number) < 1 || (count as number) > MAX_BOTS_PER_ADD) return { ok: false, error: 'bad-request' }
+    const n = count as number
+    if (this.players.size + n > maxPlayers) return { ok: false, error: 'room-full' }
+    if (!this.serverBots) this.serverBots = new ServerBots(this.botRoom(), this.trial?.seed ?? this.deps.random32())
+    const late = this.game !== null && this.phase !== 'lobby'
+    for (let i = 0; i < n; i++) {
+      const p = this.addPlayer('', 'viewer', true)
+      p.name = `Bot ${this.serverBots.add(p.id)}`
+      this.deps.log({ type: 'viewer_joined', room: this.code, player: p.id, late, bot: true, serverRun: true, game: late ? (this.game?.id ?? null) : null })
+      this.setConnected(p, true)
+    }
+    this.relabel()
+    this.touch()
+    this.listener?.all()
+    return { ok: true, added: n }
+  }
+
+  /** What a server-run bot may use: the room's own actions and the views a phone gets. */
+  private botRoom(): BotRoom {
+    return {
+      schedule: (fn, ms) => this.deps.schedule(fn, ms),
+      bot: (game) => this.deps.games.bot(game),
+      isOpen: (played) => this.round !== null && this.round.played === played && !this.round.closed,
+      view: (id, played) => (this.round && this.round.played === played ? this.mineOf(this.round, id) : null),
+      act: (id, played, action) => this.act(id, played, action),
+      submit: (id, played, input) => this.submit(id, played, input),
+    }
+  }
+
   setConnected(player: Player, connected: boolean): void {
     if (player.connected === connected) return
     player.connected = connected
@@ -427,6 +489,28 @@ export class Room {
   }
 
   /**
+   * A Try room's "Play this round again": the session starts over from the same seed, so the first
+   * round has the same task; every earlier move is cleared and the server-run bots make the same
+   * choices as before. Allowed at any moment after the start.
+   */
+  tryAgain(gameId: string): ActionResult {
+    const g = this.game
+    if (!this.trial) return { ok: false, error: 'bad-request' }
+    if (!g || this.phase === 'lobby') return { ok: false, error: 'wrong-phase' }
+    // A repeated press for a session already restarted does nothing.
+    if (g.id !== gameId) return { ok: true }
+    const round = this.round
+    if (round) {
+      round.closed = true
+      round.cancel?.()
+      for (const c of round.cancelCheckpoints) c()
+    }
+    this.serverBots?.stop()
+    this.deps.log({ type: 'try_again', room: this.code, previousGame: g.id })
+    return this.beginGame(null)
+  }
+
+  /**
    * Checks the playlist before a start: every game is still here, plays in rooms and in this room's
    * format, and the roster is large enough for each game's smallest number of entries.
    */
@@ -434,6 +518,8 @@ export class Room {
     for (const id of this.playlist) {
       const def = this.deps.games.get(id)
       if (!def?.facts.modes.includes('room') || !def.facts.formats.includes(this.format)) return 'no-game'
+      // A hidden game stops new sessions at once (a Try room may play it); a running one finishes.
+      if (!this.trial && this.deps.visible && !this.deps.visible(id)) return 'game-hidden'
       if (rosterSize < def.facts.minEntries) return 'roster-too-small'
     }
     return null
@@ -448,7 +534,8 @@ export class Room {
     const problem = this.playlistProblem(rosterSize)
     if (problem) return { ok: false, error: problem }
     const id = `g${hex(this.deps.random32(), 8)}`
-    const seed = this.deps.random32()
+    // A Try room starts every session from its own seed: the same draws, the same tasks.
+    const seed = this.trial ? this.trial.seed : this.deps.random32()
     const viewerIds = viewers.map((v) => v.id)
     // Elimination plays the rules engine; Points keeps its own record and a plain state that numbers the rounds.
     const state: GameState = party
@@ -596,7 +683,9 @@ export class Room {
 
   private openRound(): void {
     const g = this.game as GameRecord
-    const spec = this.specOf(g)
+    const planned = this.specOf(g)
+    // A Try room's first round plays the chosen task seed.
+    const spec = this.trial && g.state.played === 0 ? { ...planned, seed: this.trial.seed } : planned
     const now = this.deps.now()
     const viewers = new Set(spec.viewers)
     const connectedAtOpen = new Set<string>()
@@ -655,6 +744,15 @@ export class Room {
       const at = Math.round((cp.atMs * durationMs) / def.facts.roundMs)
       round.cancelCheckpoints.push(this.deps.schedule(() => this.checkpoint(round, cp), at))
     }
+    this.serverBots?.roundOpened({
+      played: round.played,
+      game: gameId,
+      task: round.publicTask,
+      seed: spec.seed,
+      durationMs,
+      checkpointsMs: this.checkpointsOf(round),
+      participants: this.participants(round),
+    })
     this.listener?.all()
   }
 
@@ -1283,7 +1381,7 @@ export class Room {
         played: round.played,
         number: result.number,
         game: round.gameId,
-        seed: result.seed,
+        seed: round.spec.seed,
         task: round.publicTask,
         replay: result.replay,
         places: result.places,
@@ -1327,7 +1425,7 @@ export class Room {
       g.finalCache = {
         played: round.played,
         game: round.gameId,
-        seed: result.seed,
+        seed: round.spec.seed,
         task: round.publicTask,
         host: viewOf(this.host.id),
         challenger: viewOf(result.challenger),
@@ -1397,6 +1495,7 @@ export class Room {
       mine: round && this.game ? this.mineOf(round, this.host.id) : null,
       hostPlays: round && this.game && this.phase !== 'lobby' ? round.hostPlays : this.format !== 'points' || this.hostPlays,
       controllers,
+      trial: this.trial !== null,
     }
   }
 
@@ -1418,5 +1517,6 @@ export class Room {
   dispose(): void {
     this.round?.cancel?.()
     for (const c of this.round?.cancelCheckpoints ?? []) c()
+    this.serverBots?.stop()
   }
 }

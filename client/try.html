@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="%THEME_COLOR%" />
+    <meta name="robots" content="noindex" />
+    <title>Dunce Derby: try a game</title>
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32" />
+    <script type="module" src="/src/try/main.ts"></script>
+  </head>
+  <body>
+    <main class="try stack">
+      <section class="stack" id="home">
+        <h1>Try</h1>
+        <p class="try__muted">
+          Every game on this server, hidden ones too. Pick a step or type a seed, then play it here or in a private Rehearsal room with test
+          bots. A Try is left out of the statistics.
+        </p>
+        <p class="try__error" id="error" role="alert" hidden></p>
+        <div class="stack" id="games"><p class="try__muted">Loading the games.</p></div>
+        <p><a class="btn btn--secondary" href="/stats">Statistics</a></p>
+      </section>
+
+      <section class="try__room panel stack" id="room" hidden aria-live="polite"></section>
+
+      <section class="solo-page" id="solo" hidden>
+        <div class="solo-page__bar">
+          <button class="btn btn--secondary" type="button" id="back">Back</button>
+          <span class="solo-page__where" id="where"></span>
+        </div>
+        <div class="solo-page__play" id="play"></div>
+        <div class="solo-page__result" id="result" hidden></div>
+        <div class="solo-page__after stack" id="after" hidden></div>
+        <p class="visually-hidden" id="live" aria-live="polite"></p>
+      </section>
+    </main>
+  </body>
+</html>

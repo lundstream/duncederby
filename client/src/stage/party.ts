@@ -40,18 +40,29 @@ export interface PartyView {
   revealAge: number
 }
 
+/** Shortens `s` to `maxW` (as `width` measures it) with a dot, keeping a label's number at the end. */
+export function shorten(width: (s: string) => number, s: string, maxW: number): string {
+  if (width(s) <= maxW) return s
+  // A label's number ("Lurker #4", "Anna (2)") tells players apart: it stays, the words before it are shortened.
+  const m = /^(.*?)( #\d+| \(\d+\))$/.exec(s)
+  const head = m ? (m[1] as string) : s
+  const tail = m ? (m[2] as string) : ''
+  let t = head
+  while (t.length > 1 && width(`${t}.${tail}`) > maxW) t = t.slice(0, -1).trimEnd()
+  return `${t}.${tail}`
+}
+
 function cut(pen: Pen, s: string, maxW: number): string {
-  if (textWidth(pen, s) <= maxW) return s
-  let t = s
-  while (t.length > 1 && textWidth(pen, `${t}.`) > maxW) t = t.slice(0, -1)
-  return `${t}.`
+  return shorten((x) => textWidth(pen, x), s, maxW)
 }
 
 /** Rows of a label on the left and a value on the right, in the left column. */
 function rows(pen: Pen, list: Array<{ left: string; right: string; color?: 'text' | 'primary' | 'text-muted' | 'success' }>, top: number, max: number): number {
   let y = top
   for (const r of list.slice(0, max)) {
-    text(pen, cut(pen, r.left, LEFT_W - 26), 6, y, { color: r.color ?? 'text' })
+    // The label gets what the value leaves, with a gap of 4.
+    const room = LEFT_W - 6 - (r.right ? textWidth(pen, r.right) + 4 : 0)
+    text(pen, cut(pen, r.left, room), 6, y, { color: r.color ?? 'text' })
     text(pen, r.right, LEFT_W, y, { align: 'right', color: r.color ?? 'text' })
     y += 13
   }

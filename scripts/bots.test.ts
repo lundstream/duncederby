@@ -19,9 +19,9 @@ afterEach(async () => {
   server = null
 })
 
-async function setup(mode: 'rehearsal' | 'measured', roundMs = 2500) {
+async function setup(mode: 'rehearsal' | 'measured', roundMs = 2500, room?: Parameters<typeof createRoom>[3]) {
   server = await createGameServer({ ...DEFAULTS, port: 0, host: '127.0.0.1', logDir: null, organizerToken: ORGANIZER, roundMs }, { quiet: true })
-  const created = await createRoom(server.url, ORGANIZER, mode)
+  const created = await createRoom(server.url, ORGANIZER, mode, room)
   const host = await openHost(server.url, created.room, { secret: created.secret }, { transports: ['websocket'] })
   return { url: server.url, room: created.room, host }
 }
@@ -93,5 +93,21 @@ describe('rehearsal bots', () => {
     expect(expected[0]?.stillConnectedAtFinal).toEqual(g1?.stillConnectedAtFinal)
     expect(expected[0]?.rematchParticipation).toEqual(g1?.rematchParticipation)
     for (const r of g1?.rounds ?? []) expect(r.cuts).toBe(r.viewers)
+  }, 120_000)
+
+  it('Party: a mixed playlist of every game, played to the final standings', async () => {
+    const playlist = ['half-baked', 'judge-rule', 'think-alike']
+    const { url, room, host } = await setup('rehearsal', 2500, { preset: 'party', playlist })
+    const lines: string[] = []
+    const run = startBots({ url, room, viewers: 4, scenario: 'clean', seed: 7, games: 1, log: (l) => lines.push(l) })
+    await host.until((s) => s.viewersJoined === 4, 15_000)
+    await driveHost(host, { games: 1, cut: () => null })
+    await run.done
+    const rounds = (server as GameServer).memory.events.filter((e) => e.type === 'points_round')
+    expect(rounds.map((e) => e.minigame)).toEqual(playlist)
+    // Every bot played every round: four entries each time, so every round counted.
+    expect(rounds.every((e) => e.entries === 4 && e.counted === true)).toBe(true)
+    expect(lines.some((l) => /^Game g[0-9a-f]+: .*(wins|joint winners)/.test(l))).toBe(true)
+    expect(lines.some((l) => /Round 3 \(think-alike\)/.test(l))).toBe(true)
   }, 120_000)
 })

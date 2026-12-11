@@ -1,0 +1,53 @@
+/* __TITLE__: the guess. Palette tokens only; spacing in --u units. Scoped to `.__CLASS__`. */
+
+.__CLASS__ {
+  max-width: 34em;
+  margin: 0 auto;
+  padding: calc(var(--u) * 3);
+}
+
+.__CLASS__-title {
+  margin: calc(var(--u) * 2) 0;
+  color: var(--c-primary);
+}
+
+.__CLASS__-note,
+.__CLASS__-clock {
+  color: var(--c-text-muted);
+}
+
+.__CLASS__-clock--soon {
+  color: var(--c-danger);
+}
+
+.__CLASS__-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: calc(var(--u) * 3);
+  margin: calc(var(--u) * 4) 0;
+}
+
+.__CLASS__-pick {
+  padding: calc(var(--u) * 4) 0;
+  background: var(--c-surface);
+  color: var(--c-text);
+  border: 0;
+  box-shadow: var(--pixel-ring);
+  font: inherit;
+  font-size: var(--fs-lead);
+  cursor: pointer;
+}
+
+.__CLASS__-pick[aria-pressed="true"] {
+  background: var(--c-primary);
+  color: var(--c-on-primary);
+}
+
+.__CLASS__-pick:focus-visible {
+  outline: calc(var(--u) * 2) solid var(--c-focus);
+  outline-offset: 0;
+}
+
+.__CLASS__-lock {
+  width: 100%;
+}

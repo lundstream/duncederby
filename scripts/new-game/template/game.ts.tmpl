@@ -1,0 +1,13 @@
+/** __TITLE__: the facts the foundation needs (browser-safe: imported by the server part, the screens and the bot). */
+import type { GameFacts } from '@duncederby/shared/game/contract.ts'
+
+export const facts: GameFacts = {
+  id: '__ID__',
+  title: '__TITLE__',
+  instruction: 'Guess the hidden number from 1 to 9',
+  modes: ['solo', 'room'],
+  formats: ['elimination', 'points'],
+  // One valid guess already gives a result (the closest wins).
+  minEntries: 1,
+  roundMs: 20_000,
+}

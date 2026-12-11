@@ -71,6 +71,7 @@ function snap(phase: Phase, game: Partial<PublicGame> | null = {}): ControlSnaps
     mine: null,
     next: 'half-baked',
     controllers: 1,
+    trial: false,
     game:
       game === null
         ? null

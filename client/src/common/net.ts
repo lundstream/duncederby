@@ -198,6 +198,8 @@ export class SubmitSender {
   private readonly conn: Connection<unknown>
   private readonly changed: () => void
   private timer: number | null = null
+  /** The session (game id) of the round: a new session restarts at round 0, so the number alone is not enough. */
+  private session = ''
 
   constructor(conn: Connection<unknown>, changed: () => void) {
     this.conn = conn
@@ -207,11 +209,15 @@ export class SubmitSender {
     })
   }
 
-  /** Brings the sender in line with a snapshot: a new round resets it; a snapshot with our submission locks it. */
-  sync(round: { played: number; open: boolean } | null | undefined, yours: unknown | null): void {
+  /**
+   * Brings the sender in line with a snapshot: a new round (another number, or the same number in a
+   * new session: a rematch, a Try room's round again) resets it; a snapshot with our submission locks it.
+   */
+  sync(round: { played: number; open: boolean } | null | undefined, yours: unknown | null, session = ''): void {
     if (!round) return
-    if (round.played !== this.played) {
+    if (round.played !== this.played || session !== this.session) {
       this.played = round.played
+      this.session = session
       this.state = 'none'
       this.submission = null
       this.locked = null

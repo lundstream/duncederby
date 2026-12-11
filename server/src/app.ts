@@ -24,6 +24,8 @@ import type { RoomDeps } from './room.ts'
 import { RoomRegistry } from './rooms.ts'
 import { registerSolo } from './solo.ts'
 import { SoloStore } from './solo-store.ts'
+import { registerTry } from './try.ts'
+import { Visibility } from './visibility.ts'
 
 export interface GameServer {
   url: string
@@ -76,6 +78,12 @@ export async function createGameServer(config: ServerConfig, options: GameServer
   const log = new TeeEventLog(sinks)
 
   const games = options.games ?? (await loadGames(config.gamesDir ?? undefined, { quiet: options.quiet }))
+  // The games ordinary visitors see (visibility.ts): kept next to the log, so it survives a redeploy.
+  const visibility = new Visibility(
+    config.logDir,
+    games.list().map((g) => g.facts.id),
+  )
+  const visible = (id: string): boolean => visibility.isVisible(id)
   const timers = new Set<NodeJS.Timeout>()
   const deps: RoomDeps = {
     now: () => Date.now(),
@@ -96,6 +104,7 @@ export async function createGameServer(config: ServerConfig, options: GameServer
     graceMs: config.graceMs,
     ...options.deps,
     games: options.deps?.games ?? games,
+    visible,
   }
   const registry = new RoomRegistry(deps, config.maxRooms, config.maxControlSessions)
 
@@ -109,10 +118,15 @@ export async function createGameServer(config: ServerConfig, options: GameServer
 
   app.get('/health', async () => ({ status: 'ok', uptimeS: Math.round(process.uptime()), rooms: registry.count, players: registry.players() }))
 
-  // The games: their facts only (titles, modes, formats), for the pages that list them.
+  // The visible games: their facts only (titles, modes, formats), for the pages that list them.
   app.get('/api/games', async (_req, reply) => {
     reply.header('Cache-Control', 'no-store')
-    return { games: games.list().map((g) => ({ ...g.facts, steps: g.steps?.map((s) => ({ label: s.label, practice: s.practice === true })) ?? [] })) }
+    return {
+      games: games
+        .list()
+        .filter((g) => visible(g.facts.id))
+        .map((g) => ({ ...g.facts, steps: g.steps?.map((s) => ({ label: s.label, practice: s.practice === true })) ?? [] })),
+    }
   })
 
   const clientDir = config.clientDir && existsSync(join(config.clientDir, 'index.html')) ? config.clientDir : null
@@ -141,13 +155,13 @@ export async function createGameServer(config: ServerConfig, options: GameServer
   let clockOffsetMs = 0
   const soloNow = (): number => deps.now() + clockOffsetMs
   const solo = new SoloStore(config.logDir)
-  registerSolo(app, { config, games, store: solo, log: deps.log, now: soloNow, visible: () => true })
+  registerSolo(app, { config, games, store: solo, log: deps.log, now: soloNow, visible })
 
-  registerAdmin(app, {
+  const access = registerAdmin(app, {
     config,
     registry,
     games,
-    visible: () => true,
+    visible,
     logPath: () => (config.logDir ? logFilePath(config.logDir) : null),
     memory,
     sendPage,
@@ -158,6 +172,7 @@ export async function createGameServer(config: ServerConfig, options: GameServer
         }
       : null,
   })
+  registerTry(app, { config, games, registry, visibility, access, log: deps.log, now: deps.now })
 
   if (sendPage) {
     const page = (file: string) => async (_req: unknown, reply: FastifyReply) => sendPage(reply, file)

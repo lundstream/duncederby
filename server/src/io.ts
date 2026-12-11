@@ -309,6 +309,21 @@ export function attachGame(io: Server, registry: RoomRegistry, config: ServerCon
       asControl((room, payload) => room.setHostPlays((payload as { name?: unknown } | undefined)?.name ?? null)),
     )
 
+    // Rehearsal rooms: test bots that run inside the server.
+    on(
+      C2S.addBots,
+      asControl((room, payload) => room.addServerBots((payload as { count?: unknown } | undefined)?.count, config.maxRoomPlayers)),
+    )
+
+    // Try rooms: the session starts over from the same seed.
+    on(
+      C2S.tryAgain,
+      asControl((room, payload) => {
+        const m = payload as Partial<GameRef> | undefined
+        return m && typeof m.game === 'string' ? room.tryAgain(m.game) : fail('bad-request')
+      }),
+    )
+
     on(C2S.act, (payload) => {
       if (!session) return fail('not-joined')
       const msg = payload as Partial<ActMessage> | undefined

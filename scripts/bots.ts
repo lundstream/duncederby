@@ -27,7 +27,7 @@ import { createRng, type Rng } from '../shared/src/profile/rng.ts'
 import { type ActReply, C2S, type Snapshot, type SubmitReply, roundTitle } from '../shared/src/protocol.ts'
 import type { Ratio } from '../shared/src/stats.ts'
 import { type ClientOptions, type ViewerClient, joinViewer, sleep } from './lib/clients.ts'
-import { botRoundSeed, loadBot } from './lib/game-bots.ts'
+import { botDelayMs, botRoundSeed, loadBot } from './lib/game-bots.ts'
 
 export type BotScenario = 'mixed' | 'clean'
 
@@ -253,11 +253,8 @@ export function startBots(options: BotOptions): BotRun {
       return
     }
     // Its own clock: a share of the time left when the round reached it, never past 1 s before zero,
-    // and never past 2 s before the game's next checkpoint (The Judge's Rule's call).
-    const elapsed = r.durationMs - r.endsInMs
-    const nextCheckpoint = r.checkpointsMs.find((cp) => cp > elapsed)
-    const budget = nextCheckpoint !== undefined ? nextCheckpoint - elapsed - 2000 : r.endsInMs - 1000
-    const delay = Math.max(200, Math.min(budget, Math.round(r.endsInMs * bot.wait)))
+    // and never past 2 s before the game's next checkpoint (a call at 60 s, for example).
+    const delay = botDelayMs(r.durationMs, r.durationMs - r.endsInMs, r.checkpointsMs, bot.wait)
     const started = Date.now()
     setTimeout(async () => {
       if (stopped || bot.gone || !bot.client) return
@@ -298,9 +295,59 @@ export function startBots(options: BotOptions): BotRun {
     }, delay)
   }
 
+  /** A Points (Party) game: each bot's place and points per round, then the final standings. */
+  function onPointsReveal(bot: Bot, s: Snapshot): void {
+    const g = s.game
+    const pts = g?.points
+    if (!g || !pts) return
+    if (s.phase === 'revealed' && pts.reveal && g.round) {
+      const rv = pts.reveal
+      const key = `${g.id}|${g.round.played}`
+      if (bot.handled.has(`reveal|${key}`)) return
+      bot.handled.add(`reveal|${key}`)
+      const mine = pts.you?.round
+      if (mine) {
+        const describe = describers.get(rv.game)
+        const entry = mine.entry ? (describe?.(mine.entry) ?? 'an entry') : 'no entry'
+        const did = bot.note.get(key)
+        bot.note.set(
+          `printed|${key}`,
+          `${bot.name}: ${[did, entry, mine.place ? `place ${mine.place}, ${mine.points} points` : '0 points'].filter(Boolean).join(', ')}`,
+        )
+      }
+      setTimeout(() => {
+        if (printed.has(key)) return
+        printed.add(key)
+        log(
+          `Game ${g.id}, Round ${rv.number} (${rv.game})${rv.counted ? '' : `: ${rv.entries} ${rv.entries === 1 ? 'entry' : 'entries'}, fewer than ${rv.minEntries}, no points`}:`,
+        )
+        for (const b of bots) {
+          const line = b.note.get(`printed|${key}`)
+          if (line) log(`  ${line}`)
+        }
+      }, 400)
+    }
+    if (s.phase === 'finished' && pts.end && !printed.has(`final|${g.id}`)) {
+      printed.add(`final|${g.id}`)
+      const e = pts.end
+      const win = e.winners.length > 1 ? `joint winners ${e.winners.join(', ')}` : `${e.winners[0]} wins`
+      log(
+        `Game ${g.id}: ${win}; ${e.cap ? `${e.cap} wears the cap` : e.allEqual ? 'everyone tied, nobody wears the cap' : 'shared last place, nobody wears the cap'}.`,
+      )
+      setTimeout(() => {
+        finishedGames++
+        if (options.games !== undefined && finishedGames >= options.games) void stop()
+      }, 600)
+    }
+  }
+
   function onReveal(bot: Bot, s: Snapshot): void {
     const g = s.game
     if (!g) return
+    if (g.points) {
+      onPointsReveal(bot, s)
+      return
+    }
     const played = g.reveal?.played ?? g.final?.played
     if (played === undefined) return
     const key = `${g.id}|${played}`

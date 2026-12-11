@@ -1,0 +1,18 @@
+/**
+ * __TITLE__'s bot: it sees what a player sees (the range, never the hidden number) and guesses from
+ * its seed; there is nothing to work out, so skill does not change it. The same seed gives the same guess.
+ */
+import type { GameBot } from '@duncederby/shared/game/contract.ts'
+import { createRng } from '@duncederby/shared/profile/rng.ts'
+import type { GuessTask } from './view.ts'
+import { guessLine } from './words.ts'
+
+const bot: GameBot = {
+  async play(round) {
+    const task = round.task as GuessTask
+    return { guess: createRng(round.seed >>> 0).int(task.low, task.high) }
+  },
+  describe: (entry) => guessLine(entry),
+}
+
+export default bot

@@ -1,0 +1,56 @@
+/**
+ * __TITLE__, the server part: the hidden number (the answer key) lives here and reaches the browser
+ * only with the reveal. Made by `npm run new-game`: change anything below, keep the contract.
+ *
+ * Outcome: the closer guess ranks higher; equal distances tie. Timing never matters.
+ */
+import { defineGame, type Outcome, PlayerError } from '@duncederby/shared/game/contract.ts'
+import { createRng } from '@duncederby/shared/profile/rng.ts'
+import { facts } from './game.ts'
+import type { GuessShow, GuessTask, GuessView, LockedGuess } from './view.ts'
+
+export const LOW = 1
+export const HIGH = 9
+
+/** The task: the hidden number. */
+export interface Round {
+  number: number
+}
+
+/** What is stored for a locked guess. */
+export interface Guess {
+  guess: number
+}
+
+/** The same seed always gives the same hidden number. */
+export function roundFor(seed: number): Round {
+  return { number: createRng(seed >>> 0).int(LOW, HIGH) }
+}
+
+export default defineGame<Round, Guess>({
+  facts,
+  // Solo: a practice (the next step opens at once), then one step per calendar day.
+  steps: [
+    { seed: 1001, practice: true, label: 'Practice' },
+    { seed: 2001, label: 'Number 1' },
+    { seed: 2002, label: 'Number 2' },
+  ],
+  task: roundFor,
+  publicTask: (): GuessTask => ({ low: LOW, high: HIGH }),
+  submission(_t, input) {
+    const guess = (input as { guess?: unknown } | null)?.guess
+    if (typeof guess !== 'number' || !Number.isInteger(guess) || guess < LOW || guess > HIGH) {
+      throw new PlayerError(`Guess a whole number from ${LOW} to ${HIGH}.`)
+    }
+    return { guess }
+  },
+  resolve(t, subs) {
+    const out = new Map<string, Outcome>()
+    for (const [id, g] of subs) out.set(id, g ? { rank: Math.abs(g.guess - t.number), measure: null } : null)
+    return out
+  },
+  lockedView: (_t, g): LockedGuess => ({ guess: g.guess }),
+  entryView: (t, g): GuessView => ({ guess: g.guess, off: Math.abs(g.guess - t.number) }),
+  show: (t): GuessShow => ({ number: t.number }),
+  logEntry: (t, g) => ({ guess: g.guess, off: Math.abs(g.guess - t.number) }),
+})

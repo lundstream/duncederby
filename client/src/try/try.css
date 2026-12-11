@@ -1,0 +1,60 @@
+/* The Try page (admin): one panel per game, then a solo play or the links of a Try room. */
+.try {
+  max-width: 40em;
+  margin: 0 auto;
+  padding: calc(var(--u) * 6) calc(var(--u) * 4);
+}
+
+.try__muted {
+  color: var(--c-text-muted);
+}
+
+.try__error {
+  color: var(--c-on-danger);
+  background: var(--c-danger);
+  padding: 0 calc(var(--u) * 3);
+}
+
+.try__game h2 {
+  margin: 0;
+}
+
+.try__input {
+  font: inherit;
+  color: var(--c-text);
+  background: var(--c-surface);
+  border: var(--u) solid var(--c-border);
+  border-radius: 0;
+  padding: var(--u) calc(var(--u) * 2);
+  max-width: 100%;
+}
+
+.try__input:focus-visible {
+  outline: calc(var(--u) * 2) solid var(--c-focus);
+  outline-offset: 0;
+}
+
+.try__number {
+  width: 8em;
+}
+
+.try__count {
+  width: 4em;
+}
+
+.try__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--u) * 3);
+}
+
+.try__check {
+  display: flex;
+  gap: calc(var(--u) * 2);
+  align-items: baseline;
+}
+
+.try__room .btn {
+  margin-right: calc(var(--u) * 2);
+}

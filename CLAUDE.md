@@ -2,15 +2,17 @@
 
 Dunce Derby is a browser party game for streamers. A host shares a link, viewers join on their
 phones, everyone plays the same challenge at the same time, the result is revealed on stream (the
-stage, a browser source), and the loser wears a dunce cap. This repository is the **playable prototype**:
-one mini-game (Half Baked: cut the cake 50/50 with one vertical cut), elimination with streamer
-privilege, a final between the Host and the last viewer (the Challenger), and an event log that
-answers one question in a live test: do viewers care, stay for the final and come back for a
-rematch after they are knocked out?
+stage, a browser source), and the loser wears a dunce cap. This repository is **one foundation for
+many mini-games**: each game is a folder under `games/` (Half Baked, The Judge's Rule, Think Like
+Everyone Else) on one contract; rooms run a playlist in the Stream preset (Elimination, streamer
+privilege, the final) or the Party preset (Points, names, the stage on a TV); solo games have daily
+steps; an event log answers whether people care and come back. Adding a game:
+`docs/adding-a-game.md`.
 
-Scope: no accounts, no names, no database, no ranking ladder, no sound, no chat integration, no
-second mini-game, no practice play for late joiners. Players are called Host, You, Chat and
-Challenger. State lives in memory; only the event log is written to disk.
+Scope: no accounts, no database, no ranking ladder, no sound, no chat integration, no practice
+play for late joiners, no content shared between players across days. Names only in rooms that
+ask for them (never logged). Rooms live in memory; the event log, the solo store and the
+visibility setting are written to disk.
 
 ## Layout
 
@@ -24,11 +26,12 @@ Challenger. State lives in memory; only the event log is written to disk.
 | `shared/src/formats/points.ts` | The Points format (Party): rank points, ties, the end and the cap. `shared/src/names.ts`: names and labels. |
 | `shared/src/protocol.ts` | Socket messages and snapshots shared by server and client. |
 | `shared/src/stats.ts` | Statistics computed from the event log (pure, tested). |
-| `server/src/` | Fastify + socket.io: the games registry (`games.ts`), rooms, phases, the clock, reconnects, rate limits, solo play (`solo.ts`, `solo-store.ts`), the event log, `/health`, `/api/stats`, the built client. |
-| `client/` | Vite, vanilla TypeScript, canvas. Pages: `/` (home and the solo games), `/solo/<game>/<step>`, `/host` (the organizer creates a room), `/stage/<CODE>` (the browser source), `/control/<CODE>` (the private controls), `/<CODE>` (phone), `/stats` (admin), `/specimen`. `client/src/kit/` holds what games use (contract, loader, build guard). |
+| `server/src/` | Fastify + socket.io: the games registry (`games.ts`), rooms, phases, the clock, reconnects, rate limits, server-run test bots (`room-bots.ts`), solo play (`solo.ts`, `solo-store.ts`), the Try routes (`try.ts`), the visibility setting (`visibility.ts`), the event log, `/health`, `/api/stats`, the built client. |
+| `client/` | Vite, vanilla TypeScript, canvas. Pages: `/` (home and the solo games), `/solo/<game>/<step>`, `/host` (the organizer creates a room), `/stage/<CODE>` (the browser source), `/control/<CODE>` (the private controls), `/<CODE>` (phone), `/stats` and `/try` (admin), `/specimen`. `client/src/kit/` holds what games use (contract, loader, build guard). |
 | `client/src/profile/` | Browser half of the profile: pixel stage, pixel text, stage UI, theme, sprite drawing, CSS. |
-| `scripts/` | `build-sprites.ts`, `sim.ts`, `bots.ts` and `rehearse.ts` (rehearsal bots), `verify-browser.mjs`, `verify-hidden.ts`, `verify-rehearse.mjs`, `lib/clients.ts` (socket clients), `lib/pages.mjs` and `lib/cdp.mjs` (headless browser). |
+| `scripts/` | `build-sprites.ts`, `sim.ts`, `bots.ts` and `rehearse.ts` (rehearsal bots), `new-game.ts` and `new-game/template/` (the game scaffold), `verify-browser.mjs`, `verify-hidden.ts`, `verify-rehearse.mjs`, `lib/clients.ts` (socket clients), `lib/pages.mjs` and `lib/cdp.mjs` (headless browser). |
 | `docs/graphic-profile.md` | The graphic profile (copied from the landing repository, game notes at the end). |
+| `docs/adding-a-game.md` | Adding, trying, showing, hiding and deleting a game. |
 | `docs/verification.md` | What was verified and what could not be. |
 | `docs/reference/` | Source art (git- and docker-ignored). Never ship it, never commit it. |
 | `decisions.md` | Every decision the prompts did not settle, with the reason. |
@@ -48,6 +51,7 @@ See README.md for the full list. The everyday ones:
 | `npm run dev` | Server with restart on change plus the Vite dev server on :5173 (proxied). |
 | `npm run sim -- 50` | A full game with 50 simulated viewers over real sockets. |
 | `npm run rehearse -- --room <CODE> --viewers 8` | Test bots in a Rehearsal room (see the README). |
+| `npm run new-game -- <id>` | Scaffold a working game in `games/<id>/` (docs/adding-a-game.md). |
 
 On this Windows machine run Vitest from PowerShell after `Set-Location 'C:\Dev\duncederby'`
 (a lowercase `c:\` working directory breaks Vitest 5).

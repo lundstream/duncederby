@@ -74,6 +74,7 @@ export type ErrorCode =
   | 'roster-too-small'
   | 'bad-name'
   | 'no-action'
+  | 'game-hidden'
 
 /* ---------- Client to server ---------- */
 
@@ -168,6 +169,10 @@ export const C2S = {
   name: 'name',
   playToo: 'play-too',
   revoke: 'revoke',
+  /** Rehearsal rooms: server-run test bots join ({ count }). */
+  addBots: 'add-bots',
+  /** Try rooms: the session starts over from the same seed ({ game }). */
+  tryAgain: 'try-again',
 } as const
 
 export const S2C = {
@@ -443,6 +448,8 @@ export interface ControlSnapshot extends StageSnapshot {
   hostPlays: boolean
   /** Control pages connected right now. */
   controllers: number
+  /** A Try room (the admin's Try page): "Play this round again" is offered. */
+  trial: boolean
 }
 
 export interface Progress {

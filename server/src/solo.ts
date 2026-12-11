@@ -64,6 +64,17 @@ export interface SoloOptions {
 
 const soloGames = (o: SoloOptions): GameServer[] => o.games.list().filter((g) => g.facts.modes.includes('solo') && g.steps?.length && o.visible(g.facts.id))
 
+/**
+ * A finished solo attempt's result: the outcome's view and the game's picture, once the game allows
+ * it (nothing derived from the answers before). Also used by the Try page.
+ */
+export function soloResult(g: GameServer, task: unknown, state: unknown, sub: unknown | null, finished: boolean, player: string): SoloView['result'] {
+  if (sub === null || !finished || (g.resultReady ? !g.resultReady(task, state) : false)) return null
+  const subs = new Map<string, unknown>([[player, sub]])
+  const outcomes = g.resolve(task, subs)
+  return { entry: g.entryView(task, sub, subs), show: g.show(task, subs, outcomes, { marked: new Set(), host: null }) }
+}
+
 export function registerSolo(app: FastifyInstance, o: SoloOptions): void {
   const newIds = new TokenBucket(60, 1, o.now)
   const buckets = new Map<string, TokenBucket>()
@@ -111,15 +122,10 @@ export function registerSolo(app: FastifyInstance, o: SoloOptions): void {
     const steps = g.steps ?? []
     const step = steps[a.step] as NonNullable<GameServer['steps']>[number]
     const task = g.task(a.seed)
-    let result: SoloView['result'] = null
-    // The result (outcome and the game's picture) only once the game allows it: nothing derived from the answers before.
-    if (a.sub !== null && a.finishedAt && (g.resultReady ? g.resultReady(task, a.state) : true)) {
-      const subs = new Map<string, unknown>([[a.player, a.sub]])
-      const outcomes = g.resolve(task, subs)
-      result = { entry: g.entryView(task, a.sub, subs), show: g.show(task, subs, outcomes, { marked: new Set(), host: null }) }
-    }
+    const result = soloResult(g, task, a.state, a.sub, a.finishedAt !== null, a.player)
     const states = statesFor(a.player, g)
-    const nextStep = steps[a.step + 1]
+    // A hidden game offers no next step (a step already started can still be finished).
+    const nextStep = o.visible(g.facts.id) ? steps[a.step + 1] : undefined
     return {
       game: g.facts.id,
       title: g.facts.title,
@@ -135,9 +141,12 @@ export function registerSolo(app: FastifyInstance, o: SoloOptions): void {
     }
   }
 
-  /** The game and step of a request, checked: a solo game that may be started, a step that exists. */
+  /**
+   * The game and step of a request, checked: a solo game on this server, a step that exists. A hidden
+   * game is found too, so a step already started can be finished; opening a new one checks visibility.
+   */
   const target = (req: FastifyRequest<{ Params: { game: string; step: string } }>): { g: GameServer; step: number } | null => {
-    const g = soloGames(o).find((x) => x.facts.id === req.params.game)
+    const g = o.games.list().find((x) => x.facts.id === req.params.game && x.facts.modes.includes('solo') && x.steps?.length)
     const step = Number(req.params.step)
     if (!g || !Number.isInteger(step) || step < 0 || step >= (g.steps?.length ?? 0)) return null
     return { g, step }
@@ -177,6 +186,8 @@ export function registerSolo(app: FastifyInstance, o: SoloOptions): void {
     if (!t) return refuse(reply, 404, 'no-step', 'That game or step does not exist.')
     let a = o.store.get(player, t.g.facts.id, t.step)
     if (!a) {
+      // A hidden game starts nothing new.
+      if (!o.visible(t.g.facts.id)) return refuse(reply, 404, 'no-step', 'That game or step does not exist.')
       const st = statesFor(player, t.g)[t.step] as StepState
       if (st.status === 'locked') return refuse(reply, 409, 'locked', st.opensOn ? `This step opens on ${st.opensOn}.` : 'Finish the step before first.')
       const step = (t.g.steps ?? [])[t.step] as NonNullable<GameServer['steps']>[number]

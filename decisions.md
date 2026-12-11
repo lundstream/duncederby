@@ -487,3 +487,74 @@ Think Like Everyone Else:
   picked framed.** The phone shows the same grid with counts and the player's pick framed.
 - **The bot picks one of the lab's plausible favourites with a chance equal to its skill, otherwise
   any picture; seeded.**
+
+### Out of scope: content shared across days
+
+- **Persistent content shared between players across days (hiding something for others to find
+  tomorrow, a drawing passed on, a puzzle one player sets for the next) is out of scope, as the
+  prompt says. Noted as a future extension.** It would need storage per game beyond the event log
+  and the solo store, moderation of what players leave for each other, and a contract hook for
+  content a game keeps between sessions; nothing in the current contract assumes it is absent.
+
+### Item 4: the development loop
+
+The contract did not change in this item. The foundation gained:
+
+- **Server-run test bots (`server/src/room-bots.ts`), Rehearsal rooms only.** "Add test bots" on the
+  control page sends `add-bots { count }` (1 to 50 per press); the room adds participants without a
+  socket, marked `bot` and `serverRun` in the log, labelled "Bot N" (a name, so the stage tells them
+  from people; never logged). Each plays every round it is in with the round's game bot, through
+  the room's own `act` and `submit` and seeing only its own private view, as a phone would. Its
+  skill and pace come from its number (`shared/src/game/bots.ts`), the pace capped 2 s before the
+  game's next checkpoint and 1 s before the deadline. A bot added during a game plays from the next
+  one, like any late joiner. Measured rooms refuse them (`measured-room`).
+- **A bot's choices depend on the room's bot seed, its number and the round's seed**
+  (`botRoundSeed`, shared by the server-run bots and `npm run rehearse`), so the same round gives
+  the same choices. A Try room's bot seed is its seed.
+- **The Try page (`/try`, behind the admin token, the same sign-in as `/stats`, which now returns
+  to the page it was shown on).** Lists every game with its visibility switch. Solo Try runs are in
+  memory only (never in the solo store, 200 at most), use the game's task, submission, actions and
+  result exactly as solo play, and are logged as `try_started` and `try_finished`, which no
+  statistic reads. "Play this round again" starts a new run on the same step or seed.
+- **A Try room is a Rehearsal room with a fixed seed (`trial`), names off, one game, and server-run
+  bots (3 by default, at least `minEntries - 1`).** The Points format when the game allows it (one
+  round, then the standings: the round is the thing to replay), Elimination otherwise. Its first
+  round plays the chosen task seed, every session starts from that seed (the same draws, the same
+  tasks), and hidden games may be played. "Play this round again" (`try-again`, control credential)
+  ends the current session at any moment after the start and starts a new one: every earlier move
+  is cleared, the bots choose as before. `room_created` carries `try: true`; Try rooms are left out
+  of the statistics as Rehearsal rooms are.
+- **Phones and the control's pad recognise a round by session and number, not by number alone.**
+  Found while trying a room again: a new session restarts at round 0, and a phone that had locked
+  round 0 kept its locked screen. The same would have hit a Party rematch of a one-game playlist.
+- **Visibility (`server/src/visibility.ts`): the setting lists the visible games and lives in
+  `<LOG_DIR>/visibility.json`, so it survives a redeploy.** The first start without the file writes
+  every game it finds; a game added later starts hidden, so a deploy never shows an unfinished game.
+  An unreadable file hides everything (with a warning) rather than showing everything. Without a
+  data folder (tests) the setting is in memory and every game is visible.
+- **What hiding stops, at once: the listings (`/api/games`, the solo list), room creation with the
+  game, a new session in an existing room (Start and Play again are refused with `game-hidden`), and
+  opening a new solo step.** What it keeps: a session already running finishes (its later playlist
+  entries included), a solo step already started can be finished (its "next step" is not offered),
+  the history, and the Try page. A rematch is a new session, so it is refused.
+- **Deleting a game's folder needs a restart (the games are read at start); the history stays
+  readable** because the statistics read the log, which names games by id, and never need the
+  game's code. A test plays a game, removes it from the server's games and reads its history.
+- **Party labels on the stage keep their number when they are shortened ("Lur. #4", "Anna. (2)").**
+  Found in the Try room: the round list cut "Lurker #4" to "Lurker ."; a duplicate's visible number
+  must never be cut. The label also gets exactly the width the points leave.
+- **`npm run new-game <id> [--title ...]` copies `scripts/new-game/template/` into `games/<id>/` and
+  writes nothing else.** The template is a complete small game (a hidden number from 1 to 9, closest
+  guess wins; solo steps, both formats, a bot, five tests) so the scaffold works before it is
+  changed, and it shows the answer key staying in `server.ts`. Its CSS classes use the prefix
+  `g-<id>`. The id is the folder name: lower case letters, digits and dashes. A title has no quotes
+  or backslashes (it goes into source as it is).
+- **The scaffold's test copies the working tree (tracked and new files, as git lists them) into a
+  git-ignored `.tmp/` folder inside the repository, so the copy finds the packages in the
+  repository's `node_modules` without links;** then it runs the command, compares every file's
+  digest before and after, type checks, lints, runs the new game's tests, builds the client, and
+  plays the game solo and in a Party room with three server-run bots on a server started from the
+  copy. About 7 s.
+- **`npm run rehearse` learned the Points format** (each round's place and points per bot, the final
+  standings, `--games N` counts finished Party sessions) and the scripts' room creation takes a
+  preset and a playlist; its bots use the same delay rule as the server-run bots.

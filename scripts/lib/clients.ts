@@ -109,12 +109,13 @@ export async function createRoom(
   url: string,
   organizerToken: string,
   mode: RoomMode,
-  game?: string,
+  /** A game id, or the room's setup (preset, playlist, names). */
+  game?: string | { preset?: 'stream' | 'party'; playlist?: string[]; names?: boolean },
 ): Promise<{ room: string; secret: string; mode: RoomMode; publicUrl: string | null }> {
   const res = await fetch(`${url}/api/rooms`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ organizerToken, mode, ...(game ? { game } : {}) }),
+    body: JSON.stringify({ organizerToken, mode, ...(typeof game === 'string' ? { game } : (game ?? {})) }),
   })
   const data = (await res.json()) as { ok: boolean; room: string; secret: string; mode: RoomMode; publicUrl: string | null; message?: string }
   if (!data.ok) throw new Error(`room creation refused (${res.status}): ${data.message ?? ''}`)
@@ -242,7 +243,12 @@ export async function driveHost(host: HostClient, o: DriveOptions): Promise<void
       await o.onReveal?.(shown)
       if (shown.phase === 'finished') break
       await host.advance()
-      await host.until((s) => s.phase === 'round-open' || s.phase === 'final-open', ms)
+      // Points: after the last round's reveal come the final standings.
+      const after = await host.until((s) => s.phase === 'round-open' || s.phase === 'final-open' || s.phase === 'finished', ms)
+      if (after.phase === 'finished') {
+        await o.onReveal?.(after)
+        break
+      }
     }
   }
 }

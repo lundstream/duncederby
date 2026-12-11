@@ -39,7 +39,7 @@ export class RoomRegistry {
     return this.rooms.get(code)
   }
 
-  create(mode: RoomMode, setup: { preset: RoomPreset; playlist: readonly string[]; names?: boolean }): CreatedRoom | null {
+  create(mode: RoomMode, setup: { preset: RoomPreset; playlist: readonly string[]; names?: boolean; trial?: { seed: number } }): CreatedRoom | null {
     if (this.rooms.size >= this.maxRooms) return null
     const rng = createRng(this.deps.random32())
     let code = randomRoomCode(rng)

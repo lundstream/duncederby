@@ -78,7 +78,7 @@ const conn = new Connection<ControlSnapshot>(
       const id = r?.game ?? s.next
       for (const p of s.playlist) if (!gameNow(p)) void loadGame(p).then(() => update())
       if (!gameNow(id)) void loadGame(id).then(() => update())
-      sender.sync(r, s.yours && r && s.yours.played === r.played ? s.yours.locked : null)
+      sender.sync(r, s.yours && r && s.yours.played === r.played ? s.yours.locked : null, s.game?.id ?? '')
       update()
     },
     progress(p) {
@@ -138,22 +138,25 @@ function game(): GameClient | null {
   return gameNow(round()?.game ?? snapshot?.next)
 }
 
-/** The game input mounted for the open round, and the round it is for. */
-let input: { handle: InputHandle; played: number } | null = null
+/** The game input mounted for the open round, and the round it is for ("session|number": a new session restarts at 0). */
+let input: { handle: InputHandle; key: string } | null = null
+
+const keyOf = (s: ControlSnapshot | null): string => (s?.game?.round ? `${s.game.id}|${s.game.round.played}` : '')
 
 function drawPad(): void {
   const r = round()
   const g = game()
   const open = inputOpen(snapshot)
-  const want = open && r && g ? r.played : null
-  if (input && input.played !== want) {
+  const want = open && r && g ? keyOf(snapshot) : null
+  if (input && input.key !== want) {
     input.handle.destroy()
     input = null
   }
   padHost.hidden = want === null
   if (want !== null && !input && r && g) {
+    const key = want
     input = {
-      played: r.played,
+      key,
       handle: g.mountInput(padHost, {
         surface: 'pad',
         task: r.task,
@@ -163,13 +166,13 @@ function drawPad(): void {
         durationMs: r.durationMs,
         cue: () => false,
         intro: '',
-        mine: () => (snapshot?.game?.round?.played === r.played ? (snapshot?.mine ?? null) : null),
+        mine: () => (keyOf(snapshot) === key ? (snapshot?.mine ?? null) : null),
         checkpointsMs: r.checkpointsMs,
         act: (action) => sendAct(conn as Connection<unknown>, r.played, action),
         notes: () => [],
         lock: (submission) => {
           const now = round()
-          if (now && now.played === r.played && conn.timeLeft(now) > 0) sender.send(r.played, submission)
+          if (now && keyOf(snapshot) === key && conn.timeLeft(now) > 0) sender.send(r.played, submission)
         },
         say: () => undefined,
       }),
@@ -230,9 +233,46 @@ function update(): void {
   statusEl.textContent = conn.status === 'failed' ? 'Not connected' : controlStatus(snapshot, v?.timeLeft ?? 0, v?.lockedCount ?? 0, game())
   countsEl.textContent = v ? controlCounts(snapshot, v.viewersJoined, v.botsJoined) : ''
   updatePlayToo()
+  updateRehearsal()
   drawPad()
   drawMini()
 }
+
+/* ---------- Rehearsal rooms: test bots; Try rooms: the round again ---------- */
+
+const botsForm = $<HTMLFormElement>('bots')
+const botCount = $<HTMLInputElement>('bot-count')
+const botsState = $('bots-state')
+const tryAgainBtn = $<HTMLButtonElement>('try-again')
+
+function updateRehearsal(): void {
+  const s = snapshot
+  botsForm.hidden = s?.mode !== 'rehearsal' || conn.status === 'failed'
+  tryAgainBtn.hidden = !s?.trial || s.phase === 'lobby' || !s.game
+  tryAgainBtn.disabled = busy
+}
+
+botsForm.addEventListener('submit', async (e) => {
+  e.preventDefault()
+  const count = Number(botCount.value)
+  const reply = await conn.action<{ added: number }>(C2S.addBots, { count })
+  if (reply?.ok)
+    botsState.textContent = `${reply.added} test ${reply.added === 1 ? 'bot' : 'bots'} joined.${snapshot?.phase === 'lobby' ? '' : ' They play from the next game.'}`
+  else if (reply && !reply.ok && reply.error === 'room-full') botsState.textContent = 'The room is full.'
+  else if (reply && !reply.ok && reply.error === 'bad-request') botsState.textContent = 'Choose 1 to 50 bots.'
+  else botsState.textContent = 'That did not work.'
+})
+
+tryAgainBtn.addEventListener('click', async () => {
+  const g = snapshot?.game
+  if (!g || busy) return
+  busy = true
+  update()
+  const reply = await conn.action(C2S.tryAgain, { game: g.id })
+  busy = false
+  hintEl.textContent = reply?.ok ? 'The same round again: your moves are cleared, the bots choose as before.' : 'That did not work.'
+  update()
+})
 
 /* ---------- Party: the organizer plays too ---------- */
 
@@ -280,6 +320,9 @@ async function act(): Promise<void> {
   if (reply && !reply.ok) {
     if (reply.error === 'no-viewers') hintEl.textContent = 'Nobody is connected to play yet.'
     else if (reply.error === 'too-soon') hintEl.textContent = 'One moment, then press again.'
+    else if (reply.error === 'game-hidden') hintEl.textContent = 'A game in this playlist is hidden now. Create a new room without it.'
+    else if (reply.error === 'roster-too-small') hintEl.textContent = 'Too few players for a game in this playlist.'
+    else if (reply.error === 'no-game') hintEl.textContent = controlError('no-game')
     else if (reply.error === 'revoked' || reply.error === 'not-host') showNotice(controlError(reply.error))
   } else if (!reply) hintEl.textContent = 'No answer from the server. Press again when the connection is back.'
   update()

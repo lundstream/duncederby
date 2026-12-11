@@ -1,0 +1,56 @@
+/**
+ * __TITLE__'s own tests (made by `npm run new-game`): a complete definition, the same task from the
+ * same seed, no answer while the round is open, refused guesses, outcomes with ties and "No entry",
+ * and a bot that always makes a legal, repeatable guess.
+ */
+import { gameProblems } from '@duncederby/shared/game/contract.ts'
+import { describe, expect, it } from 'vitest'
+import bot from './bot.ts'
+import game, { HIGH, LOW, roundFor } from './server.ts'
+
+describe('__TITLE__', () => {
+  it('is a complete game for the foundation', () => {
+    expect(gameProblems(game, '__ID__')).toEqual([])
+  })
+
+  it('makes the same task from the same seed, and shows no answer while the round is open', () => {
+    expect(roundFor(42)).toEqual(roundFor(42))
+    expect(game.publicTask(game.task(42))).toEqual({ low: LOW, high: HIGH })
+    expect(game.lockedView(game.task(42), { guess: 3 })).toEqual({ guess: 3 })
+  })
+
+  it('refuses a guess outside the range', () => {
+    const t = game.task(1)
+    for (const input of [{ guess: LOW - 1 }, { guess: HIGH + 1 }, { guess: 2.5 }, { guess: '4' }, null]) {
+      expect(() => game.submission(t, input, null, { solo: false })).toThrow()
+    }
+    expect(game.submission(t, { guess: LOW }, null, { solo: false })).toEqual({ guess: LOW })
+  })
+
+  it('ranks closer guesses higher, ties equal distances, and gives "No entry" to a missing guess', () => {
+    const t = { number: 5 }
+    const out = game.resolve(
+      t,
+      new Map([
+        ['a', { guess: 5 }],
+        ['b', { guess: 3 }],
+        ['c', { guess: 7 }],
+        ['d', null],
+      ]),
+    )
+    expect(out.get('a')?.rank).toBe(0)
+    expect(out.get('b')?.rank).toBe(out.get('c')?.rank)
+    expect(out.get('d')).toBeNull()
+    expect(game.entryView(t, { guess: 3 }, new Map())).toEqual({ guess: 3, off: 2 })
+    expect(game.show(t, new Map(), new Map(), { marked: new Set(), host: null })).toEqual({ number: 5 })
+  })
+
+  it('has a bot that always makes a legal guess, the same one for the same seed', async () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const round = { task: game.publicTask(game.task(seed)), seed, skill: 0.5, view: () => null, act: async () => null }
+      const input = await bot.play(round)
+      expect(() => game.submission(game.task(seed), input, null, { solo: false })).not.toThrow()
+      expect(await bot.play(round)).toEqual(input)
+    }
+  })
+})

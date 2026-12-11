@@ -25,8 +25,17 @@
       <div class="control__pad" id="pad" hidden></div>
       <div class="control__actions">
         <button class="btn" id="primary" type="button" hidden>Start</button>
+        <button class="btn btn--secondary" id="try-again" type="button" hidden>Play this round again</button>
         <p class="control__hint" id="hint" aria-live="polite"></p>
       </div>
+      <form class="control__bots panel stack" id="bots" autocomplete="off" hidden>
+        <p class="cluster">
+          <label for="bot-count">Add test bots</label>
+          <input class="control__number" id="bot-count" type="number" min="1" max="50" value="3" />
+          <button class="btn btn--secondary" type="submit" id="bots-button">Add</button>
+        </p>
+        <p class="text-small text-muted" id="bots-state">They run on the server and play every round they are in. Added during a game, they play from the next one.</p>
+      </form>
       <section class="control__copy" aria-label="What the stage shows">
         <div class="control__mini" id="mini"></div>
       </section>
