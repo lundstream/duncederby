@@ -95,6 +95,17 @@ describe('server', () => {
     expect(await res.json()).toMatchObject({ status: 'ok', rooms: 0 })
   })
 
+  it('serves the statistics from the log', async () => {
+    const empty = (await (await fetch(`${server.url}/api/stats`)).json()) as { games: unknown[] }
+    expect(empty.games).toEqual([])
+    const { host, room } = await hostRoom()
+    await viewer(room, 1)
+    await host.send(C2S.start)
+    const res = (await (await fetch(`${server.url}/api/stats`)).json()) as { games: Array<{ n: number; game: string }> }
+    expect(res.games).toHaveLength(1)
+    expect(res.games[0]?.n).toBe(1)
+  })
+
   it('ranks a confirmed cut normally when the viewer is still offline as the round closes', async () => {
     const { host, room } = await hostRoom()
     const a = await viewer(room, 1)

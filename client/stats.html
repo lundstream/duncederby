@@ -3,9 +3,17 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Dunce Derby</title>
+    <meta name="theme-color" content="%THEME_COLOR%" />
+    <meta name="robots" content="noindex" />
+    <title>Dunce Derby: statistics</title>
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32" />
+    <script type="module" src="/src/stats/main.ts"></script>
   </head>
   <body>
-    <p>Not built yet.</p>
+    <main class="stats">
+      <h1>Statistics</h1>
+      <p class="stats__muted" id="status" aria-live="polite">Reading the event log.</p>
+      <div id="games"></div>
+    </main>
   </body>
 </html>

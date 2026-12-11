@@ -1,0 +1,45 @@
+.stats {
+  max-width: 60em;
+  margin: 0 auto;
+  padding: calc(var(--u) * 8) calc(var(--u) * 6);
+}
+
+.stats__muted {
+  color: var(--c-text-muted);
+}
+
+.stats__game {
+  margin-top: calc(var(--u) * 8);
+}
+
+.stats__facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: calc(var(--u) * 1) calc(var(--u) * 6);
+  margin: calc(var(--u) * 4) 0;
+}
+
+.stats__facts dt {
+  color: var(--c-text-muted);
+}
+
+.stats__facts dd {
+  margin: 0;
+}
+
+.stats__table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.stats__table th,
+.stats__table td {
+  text-align: left;
+  padding: calc(var(--u) * 1) calc(var(--u) * 3);
+  border-bottom: var(--u) solid var(--c-border);
+}
+
+.stats__table th {
+  color: var(--c-text-muted);
+  font-weight: 400;
+}

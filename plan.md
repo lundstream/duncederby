@@ -12,7 +12,7 @@ Work items from the build prompt, in order, with the three additions that arrive
 | 5 | Host screen (320 x 180) | done |
 | 6 | Phone screen (180 x 320) | done |
 | 7 | Cast sprites: build script from the reference PNGs, dunce cap overlay, Chat figure, specimen page | done |
-| 8 | Event log and statistics page | todo |
+| 8 | Event log and statistics page | done |
 | 9 | Simulation (`npm run sim -- N`) | todo |
 | 10 | Verification and delivery: tests, build, Docker, headless browser pass, docs/verification.md | todo |
 
