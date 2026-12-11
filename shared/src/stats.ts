@@ -11,8 +11,9 @@
  *   final started, out of all viewers eliminated in this game. Late joiners are not counted.
  * - Whether "Play again" was pressed.
  * - Rematch participation: of the viewers eliminated in this game, how many submitted a valid cut
- *   in the first round of the rematch, out of all viewers eliminated in this game. N/A when there
- *   was no rematch or nobody was eliminated. Late joiners are never in either number.
+ *   in the first round of the rematch (round 1 or a replay of it; the final if the rematch starts
+ *   there), out of all viewers eliminated in this game. N/A when there was no rematch or nobody was
+ *   eliminated. Late joiners are never in either number.
  */
 
 export interface LogLine {
@@ -79,6 +80,8 @@ export function summarizeGames(events: readonly LogLine[]): GameStats[] {
   const eliminated = new Map<string, Set<string>>()
   const cutTimes = new Map<string, number[]>()
   const firstRoundCutters = new Map<string, Set<string>>()
+  const firstRoundPlayed = new Map<string, Set<number>>()
+  const sawQualifying = new Set<string>()
 
   for (const e of events) {
     const game = str(e.game)
@@ -105,12 +108,22 @@ export function summarizeGames(events: readonly LogLine[]): GameStats[] {
         eliminated.set(game, new Set())
         cutTimes.set(game, [])
         firstRoundCutters.set(game, new Set())
+        firstRoundPlayed.set(game, new Set())
+        break
+      }
+      case 'round_opened': {
+        // The first round: round 1 and its replays, or the final when the game starts there (N = 1).
+        const played = firstRoundPlayed.get(game)
+        if (!played) break
+        const qualifying = e.kind !== 'final'
+        if ((qualifying && num(e.number) === 1) || (!qualifying && !sawQualifying.has(game))) played.add(num(e.played))
+        if (qualifying) sawQualifying.add(game)
         break
       }
       case 'cut': {
         if (e.role !== 'viewer') break
         cutTimes.get(game)?.push(num(e.timeMs))
-        if (num(e.played) === 0) firstRoundCutters.get(game)?.add(str(e.player))
+        if (firstRoundPlayed.get(game)?.has(num(e.played))) firstRoundCutters.get(game)?.add(str(e.player))
         break
       }
       case 'round_closed': {

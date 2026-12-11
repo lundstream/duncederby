@@ -125,6 +125,33 @@ describe('summarizeGames', () => {
     expect(g1?.rematchParticipation?.of).toBe(5)
   })
 
+  it('counts a cut in a replay of the rematch\'s first round as a first-round cut, and not one in round 2', () => {
+    const events: LogLine[] = [
+      { type: 'game_started', game: 'a1', n: 3, plan: [1], rematchOf: null },
+      { type: 'eliminated', game: 'a1', played: 0, players: ['x', 'y'], missed: [] },
+      { type: 'play_again', previousGame: 'a1', game: 'a2' },
+      { type: 'game_started', game: 'a2', n: 3, plan: [1], rematchOf: 'a1' },
+      { type: 'round_opened', game: 'a2', played: 0, kind: 'qualifying', number: 1 },
+      { type: 'nobody_cut', game: 'a2', played: 0 },
+      { type: 'round_opened', game: 'a2', played: 1, kind: 'qualifying', number: 1 },
+      { type: 'cut', game: 'a2', played: 1, player: 'x', role: 'viewer', timeMs: 900 },
+      { type: 'round_opened', game: 'a2', played: 2, kind: 'final', number: 1 },
+      { type: 'cut', game: 'a2', played: 2, player: 'y', role: 'viewer', timeMs: 900 },
+    ]
+    expect(summarizeGames(events)[0]?.rematchParticipation).toEqual({ count: 1, of: 2 })
+  })
+
+  it('takes the final as the first round of a rematch that starts there (N = 1)', () => {
+    const events: LogLine[] = [
+      { type: 'game_started', game: 'b1', n: 2, plan: [1], rematchOf: null },
+      { type: 'eliminated', game: 'b1', played: 0, players: ['y'], missed: [] },
+      { type: 'game_started', game: 'b2', n: 1, plan: [], rematchOf: 'b1' },
+      { type: 'round_opened', game: 'b2', played: 0, kind: 'final', number: 0 },
+      { type: 'cut', game: 'b2', played: 0, player: 'y', role: 'viewer', timeMs: 500 },
+    ]
+    expect(summarizeGames(events)[0]?.rematchParticipation).toEqual({ count: 1, of: 1 })
+  })
+
   it('marks a replayed round', () => {
     const events: LogLine[] = [
       { type: 'game_started', game: 'r1', n: 8, plan: [4, 2, 1], rematchOf: null },
