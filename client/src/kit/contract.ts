@@ -15,6 +15,7 @@
  */
 import type { GameFacts } from '@duncederby/shared/game/contract.ts'
 import type { ColorName, Palette } from '@duncederby/shared/profile/palettes.ts'
+import type { RoundProgress } from '@duncederby/shared/protocol.ts'
 import type { Pen } from '../common/stage-draw.ts'
 import type { ScaleChoice } from '../profile/pixel-stage.ts'
 
@@ -45,6 +46,15 @@ export interface InputContext {
   intro: string
   /** Lines the foundation needs shown (a lost connection). */
   notes(): string[]
+  /** The participant's own private view of their state (the game's `privateView`), the latest one. */
+  mine(): unknown | null
+  /** Moments of the round at which the game changes everyone's state, in ms after the opening (empty in solo). */
+  checkpointsMs: number[]
+  /**
+   * Sends one action (games with actions); resolves with the game's private reply, or rejects with
+   * the reason it was refused. The private view updates with the next snapshot (or, in solo, at once).
+   */
+  act(action: unknown): Promise<unknown>
   /** Locks the final submission: the foundation sends it, resends it and waits for the acknowledgement. */
   lock(submission: unknown): void
   /** Tells screen readers what the screen says now (the page's live region). */
@@ -83,6 +93,10 @@ export interface RoundPicture {
   crowd?: boolean
   /** Draw the game's own feedback too (solo: for example the best possible answer). */
   feedback?: boolean
+  /** How long the reveal has been showing (ms), for games that reveal in steps; 0 while playing. */
+  ageMs?: number
+  /** Each participant's public progress (games that have one), while the round is played. */
+  progress?: RoundProgress | null
   /** A short label for the winning entry under the picture ("Challenger"), or null. */
   winnerLabel: string | null
 }
@@ -105,12 +119,34 @@ export interface GameWords {
   none: string
   /** Why the final went to the better entry: "Closer to 50/50". */
   closer: string
+  /** "Your cut is in." */
+  yoursIn: string
+  /** "Your last cut" (followed by ": " and the entry). */
+  yourLast: string
+  /** "You missed the cut." */
+  missed: string
+  /** The Host without an entry, two words for two lines on the stage: "Missed the cut". */
+  missedShort: string
+}
+
+/** What the foundation gives a game's own solo result screen. */
+export interface ResultContext {
+  /** The finished step: the public task, the player's private view, the entry and the game's picture. */
+  view: { task: unknown; mine: unknown | null; finished: boolean; result: { entry: unknown; show: unknown } | null; label: string; practice: boolean }
+  /** The step was locked on this page just now (play the reveal), not opened again later. */
+  fresh: boolean
+  /** Sends one more action (games that ask something after the submission); resolves with the new view. */
+  act(action: unknown): Promise<ResultContext['view']>
+  /** Tells screen readers what the screen says now. */
+  say(text: string): void
 }
 
 export interface GameClient {
   facts: GameFacts
   words: GameWords
   mountInput(host: HTMLElement, ctx: InputContext): InputHandle
+  /** A game's own solo result screen (HTML); without it the foundation draws `phonePicture` and `feedback`. */
+  mountResult?(host: HTMLElement, ctx: ResultContext): InputHandle
   /** One line about an entry, comparable across players ("47 / 53, off by 12 px"), or the no-entry word. */
   entryText(entry: unknown | null): string
   /** The shortest form for tight spaces ("47/53"), or the no-entry word. */

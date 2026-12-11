@@ -22,7 +22,7 @@ export function aimSpread(skill: number): number {
 }
 
 const bot: GameBot = {
-  submission(round) {
+  async play(round) {
     const task = round.task as HalfBakedTask
     const cake = generateCake(task.cakeSeed)
     const best = bestCut(cake).cut

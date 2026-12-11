@@ -24,9 +24,9 @@
  */
 import { randomBytes } from 'node:crypto'
 import { createRng, type Rng } from '../shared/src/profile/rng.ts'
-import { C2S, type Snapshot, type SubmitReply, roundTitle } from '../shared/src/protocol.ts'
+import { type ActReply, C2S, type Snapshot, type SubmitReply, roundTitle } from '../shared/src/protocol.ts'
 import type { Ratio } from '../shared/src/stats.ts'
-import { type ClientOptions, type ViewerClient, joinViewer } from './lib/clients.ts'
+import { type ClientOptions, type ViewerClient, joinViewer, sleep } from './lib/clients.ts'
 import { botRoundSeed, loadBot } from './lib/game-bots.ts'
 
 export type BotScenario = 'mixed' | 'clean'
@@ -252,17 +252,37 @@ export function startBots(options: BotOptions): BotRun {
       bot.note.set(key, `has no bot for ${r.game}`)
       return
     }
-    const submission = gameBot.submission({ task: r.task, seed: botRoundSeed(seed, bot.index, r.seed), skill: bot.skill })
-    if (submission === null) {
-      bot.note.set(key, 'made no entry')
-      return
-    }
-    // Its own clock: a share of the time left when the round reached it, never past 1 s before zero.
-    const delay = Math.max(200, Math.min(r.endsInMs - 1000, Math.round(r.endsInMs * bot.wait)))
+    // Its own clock: a share of the time left when the round reached it, never past 1 s before zero,
+    // and never past 2 s before the game's next checkpoint (The Judge's Rule's call).
+    const elapsed = r.durationMs - r.endsInMs
+    const nextCheckpoint = r.checkpointsMs.find((cp) => cp > elapsed)
+    const budget = nextCheckpoint !== undefined ? nextCheckpoint - elapsed - 2000 : r.endsInMs - 1000
+    const delay = Math.max(200, Math.min(budget, Math.round(r.endsInMs * bot.wait)))
     const started = Date.now()
     setTimeout(async () => {
       if (stopped || bot.gone || !bot.client) return
-      const reply = (await bot.client.send(C2S.submit, { played: r.played, submission })) as SubmitReply | null
+      const client = bot.client
+      // The game's bot plays through legal actions, seeing only this phone's own snapshots.
+      const submission = await gameBot
+        .play({
+          task: r.task,
+          seed: botRoundSeed(seed, bot.index, r.seed),
+          skill: bot.skill,
+          view: () => (client.last?.game?.round?.played === r.played ? (client.last.game.round.mine ?? null) : null),
+          act: async (action) => {
+            const reply = (await client.send(C2S.act, { played: r.played, action })) as ActReply | null
+            if (!reply?.ok) throw new Error(reply && !reply.ok ? reply.error : 'no reply')
+            // Wait for the snapshot that holds the action's effect.
+            await sleep(30)
+            return reply.reply
+          },
+        })
+        .catch(() => null)
+      if (submission === null || stopped || bot.gone) {
+        bot.note.set(key, 'made no entry')
+        return
+      }
+      const reply = (await client.send(C2S.submit, { played: r.played, submission })) as SubmitReply | null
       if (!reply?.ok) {
         bot.note.set(key, `cut refused (${reply && !reply.ok ? reply.error : 'no reply'})`)
         return
@@ -273,7 +293,7 @@ export function startBots(options: BotOptions): BotRun {
       if (mixed && bot.role === 'dropper' && games.length === 1) {
         bot.note.set(key, `confirmed a cut after ${secs} s, then disconnected and stays away`)
         bot.gone = true
-        bot.client.socket.disconnect()
+        client.socket.disconnect()
       }
     }, delay)
   }

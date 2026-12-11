@@ -11,6 +11,10 @@ export const words: GameWords = {
   locked: 'Cut locked',
   none: 'No cut',
   closer: 'Closer to 50/50',
+  yoursIn: 'Your cut is in.',
+  yourLast: 'Your last cut',
+  missed: 'You missed the cut.',
+  missedShort: 'Missed the cut',
 }
 
 /** What the views need of the game as text. */

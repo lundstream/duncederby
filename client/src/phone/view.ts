@@ -80,7 +80,7 @@ export function phoneScreen(s: Snapshot | null, local: PhoneLocal, game: GameTex
   const g = s.game
   const status = s.you.status
   const entry = (e: unknown): string => game?.entryText(e) ?? (e ? 'In' : 'Missed')
-  const entered = game?.words.entered ?? 'entry'
+  const w = game?.words
 
   if (s.phase === 'lobby' || !g) {
     return { headline: ["You're in"], lines: ['Wait for the Host', 'to start the game.', `Room ${s.room}`, ...offline], scene: { kind: 'text', logo: true } }
@@ -98,7 +98,7 @@ export function phoneScreen(s: Snapshot | null, local: PhoneLocal, game: GameTex
   const r = g.round
   const left = `${g.remaining} left`
   const last = s.you.lastResult
-  const lastLine = last ? `Your last ${entered}: ${entry(last.entry)}` : null
+  const lastLine = last ? `${w?.yourLast ?? 'Your last round'}: ${entry(last.entry)}` : null
 
   switch (s.phase) {
     case 'round-open':
@@ -110,7 +110,11 @@ export function phoneScreen(s: Snapshot | null, local: PhoneLocal, game: GameTex
     }
     case 'round-closed':
     case 'final-closed': {
-      const mine = r?.youPlay ? (local.locked ? [`Your ${entered} is in.`] : ['You missed this one.']) : [status === 'out' ? `You are out · ${left}` : '']
+      const mine = r?.youPlay
+        ? local.locked
+          ? [w?.yoursIn ?? 'Your entry is in.']
+          : ['You missed this one.']
+        : [status === 'out' ? `You are out · ${left}` : '']
       return {
         headline: ['Wait for', 'the reveal'],
         lines: [...mine.filter(Boolean), 'The Host reveals it.', ...offline],
@@ -137,7 +141,7 @@ export function phoneScreen(s: Snapshot | null, local: PhoneLocal, game: GameTex
           const next = rv.next === 'final' ? ['You meet the Host', 'in the final.'] : [`${rv.remaining} left. Next round soon.`]
           return { headline: ['You advance'], lines: [yours, hostLine, ...next, ...offline], scene: result, stamp: rv.hostSaved }
         }
-        const why = !rv.you.entry ? `You missed the ${entered}.` : rv.you.drawn === 'lost' ? 'You lost the draw.' : `${rv.advancing} advance.`
+        const why = !rv.you.entry ? (w?.missed ?? 'You made no entry.') : rv.you.drawn === 'lost' ? 'You lost the draw.' : `${rv.advancing} advance.`
         return { headline: ['You are out'], lines: [yours, why, hostLine, ...tie, ...offline], scene: result, stamp: rv.hostSaved }
       }
       const head = rv.next === 'final' ? ['Challenger', 'found'] : [`${rv.advancing} advance`]

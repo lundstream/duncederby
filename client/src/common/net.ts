@@ -154,6 +154,32 @@ export class Connection<S> {
   }
 }
 
+/** Why an action was refused, in a sentence for the player (the game's own message when it gave one). */
+export function refusalText(error: ErrorCode, message?: string): string {
+  if (message) return message
+  switch (error) {
+    case 'too-late':
+      return 'Time is up.'
+    case 'already-locked':
+      return 'Your answers are locked.'
+    case 'wrong-phase':
+    case 'wrong-round':
+      return 'This round is over.'
+    case 'rate-limited':
+      return 'Slow down a little.'
+    default:
+      return 'That did not work. Try again.'
+  }
+}
+
+/** One action for the open round (games with actions); resolves with the game's private reply. */
+export async function sendAct(conn: Connection<unknown>, played: number, action: unknown): Promise<unknown> {
+  const reply = await conn.action<{ played: number; reply: unknown }>(C2S.act, { played, action })
+  if (!reply) throw new Error('No answer from the server. Try again.')
+  if (!reply.ok) throw new Error(refusalText(reply.error, reply.message))
+  return reply.reply
+}
+
 export type LockState = 'none' | 'sending' | 'locked' | 'failed'
 
 /**

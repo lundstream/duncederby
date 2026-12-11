@@ -17,6 +17,7 @@
 import {
   C2S,
   type ControlHello,
+  type ActMessage,
   type SubmitMessage,
   type ErrorCode,
   type GameRef,
@@ -291,6 +292,18 @@ export function attachGame(io: Server, registry: RoomRegistry, config: ServerCon
         return { ok: true, secret }
       }),
     )
+
+    on(C2S.act, (payload) => {
+      if (!session) return fail('not-joined')
+      const msg = payload as Partial<ActMessage> | undefined
+      if (!msg || !Number.isInteger(msg.played) || !('action' in msg)) return fail('bad-request')
+      if (session.kind === 'viewer') return session.room.act(session.player.id, msg.played as number, msg.action)
+      if (session.kind === 'control') {
+        if (!session.room.control.hasSession(session.session)) return fail('revoked')
+        return session.room.act(session.room.host.id, msg.played as number, msg.action)
+      }
+      return fail('not-playing')
+    })
 
     on(C2S.submit, (payload) => {
       if (!session) return fail('not-joined')

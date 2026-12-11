@@ -19,7 +19,7 @@ import { C2S, type ControlSnapshot, type Progress, type RevokeReply, paths } fro
 import { normalizeRoomCode } from '@duncederby/shared/room-code.ts'
 
 import { copyText } from '../common/copy.ts'
-import { Connection, SubmitSender, deviceToken } from '../common/net.ts'
+import { Connection, SubmitSender, deviceToken, sendAct } from '../common/net.ts'
 import type { GameClient, InputHandle } from '../kit/contract.ts'
 import { gameNow, loadGame } from '../kit/games.ts'
 import type { Pen } from '../common/stage-draw.ts'
@@ -162,6 +162,9 @@ function drawPad(): void {
         durationMs: r.durationMs,
         cue: () => false,
         intro: '',
+        mine: () => (snapshot?.game?.round?.played === r.played ? (snapshot?.mine ?? null) : null),
+        checkpointsMs: r.checkpointsMs,
+        act: (action) => sendAct(conn as Connection<unknown>, r.played, action),
         notes: () => [],
         lock: (submission) => {
           const now = round()

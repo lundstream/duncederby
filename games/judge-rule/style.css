@@ -1,0 +1,331 @@
+/* The Judge's Rule. Palette tokens only; spacing in --u units. Ported from the lab. Everything the
+   lab's shared stylesheet had and this repository's does not (yes/no/quiet/wide buttons, yes/no
+   stamps, lead and muted text) is scoped to the game's root, `.jr`, so no other page changes. */
+
+.jr {
+  max-width: 34em;
+  margin: 0 auto;
+  padding: calc(var(--u) * 3);
+  text-align: left;
+}
+
+.jr .btn--quiet {
+  --btn-fill: var(--c-surface);
+  --btn-ink: var(--c-text);
+}
+
+.jr .btn--yes {
+  --btn-fill: var(--c-success);
+  --btn-ink: var(--c-on-success);
+}
+
+.jr .btn--no {
+  --btn-fill: var(--c-danger);
+  --btn-ink: var(--c-on-danger);
+}
+
+.jr .btn--wide {
+  display: flex;
+  justify-content: center;
+  width: calc(100% - var(--u) * 2);
+}
+
+.jr .btn[aria-pressed="true"] {
+  outline: calc(var(--u) * 2) solid var(--c-text);
+  outline-offset: calc(var(--u) * 2);
+}
+
+.jr .stamp--yes {
+  --stamp-fill: var(--c-success);
+  --stamp-ink: var(--c-on-success);
+  background: var(--c-success);
+}
+
+.jr .stamp--no {
+  --stamp-fill: var(--c-danger);
+  --stamp-ink: var(--c-on-danger);
+  background: var(--c-danger);
+}
+
+.jr .lead {
+  font-size: var(--fs-lead);
+  line-height: var(--lh-lead);
+}
+
+.jr .muted {
+  color: var(--c-text-muted);
+}
+
+.jr .section-label {
+  margin: calc(var(--u) * 4) 0 calc(var(--u) * 2);
+  color: var(--c-text-muted);
+}
+
+.jr-clock {
+  display: flex;
+  justify-content: space-between;
+  gap: calc(var(--u) * 3);
+  margin: calc(var(--u) * 2) 0;
+}
+
+.jr-clock--soon {
+  color: var(--c-danger);
+}
+
+.jr-share {
+  display: flex;
+  gap: calc(var(--u) * 3);
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.judge-practice {
+  margin: calc(var(--u) * 3) var(--u);
+}
+
+.judge-rules {
+  margin-top: calc(var(--u) * 4);
+  padding: calc(var(--u) * 3) calc(var(--u) * 5);
+}
+
+.judge-rules summary {
+  cursor: pointer;
+  color: var(--c-primary);
+}
+
+.judge-rules p,
+.judge-rules ul {
+  margin-top: calc(var(--u) * 2);
+}
+
+.judge-rules ul {
+  padding-left: calc(var(--u) * 7);
+}
+
+.judge-rules,
+.judge-rules li {
+  line-height: var(--lh-small);
+}
+
+.judge-bench {
+  display: flex;
+  align-items: flex-end;
+  gap: calc(var(--u) * 6);
+  margin-top: calc(var(--u) * 8);
+  min-height: calc(var(--u) * 50);
+}
+
+.judge-bench__side {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 3);
+  min-width: 0;
+}
+
+.judge-ruling {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 2);
+}
+
+.judge-caption {
+  color: var(--c-text);
+  text-wrap: pretty;
+}
+
+.judge-piles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: calc(var(--u) * 4);
+  margin-top: calc(var(--u) * 8);
+}
+
+.judge-pile {
+  padding: calc(var(--u) * 2) calc(var(--u) * 3) calc(var(--u) * 4);
+  background: var(--c-surface);
+  box-shadow: var(--pixel-ring);
+}
+
+.judge-pile__title {
+  margin: 0 0 calc(var(--u) * 2);
+}
+
+.judge-pile__title .stamp {
+  margin: var(--u) 0;
+  box-shadow: var(--pixel-ring);
+}
+
+.judge-pile__title .stamp__label {
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.judge-pile__cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--u) * 2);
+}
+
+.judge-pile__card.is-new {
+  outline: var(--u) solid var(--c-primary);
+  outline-offset: var(--u);
+}
+
+.judge-held {
+  margin: 0 0 calc(var(--u) * 3);
+  color: var(--c-text-muted);
+  line-height: var(--lh-small);
+}
+
+.judge-table {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--u) * 4);
+}
+
+.judge-card {
+  appearance: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+  box-shadow: calc(var(--u) * 2) calc(var(--u) * 2) 0 0 var(--c-border);
+  transform: translate(0, 0);
+  transition: transform 60ms steps(1, end);
+}
+
+.judge-card:hover {
+  transform: translate(calc(var(--u) * -1), calc(var(--u) * -1));
+  box-shadow: calc(var(--u) * 3) calc(var(--u) * 3) 0 0 var(--c-border);
+}
+
+.judge-card:active {
+  transform: translate(calc(var(--u) * 2), calc(var(--u) * 2));
+  box-shadow: none;
+}
+
+.judge-card:disabled {
+  cursor: wait;
+}
+
+.judge-card:focus-visible {
+  outline: calc(var(--u) * 2) solid var(--c-focus);
+  outline-offset: calc(var(--u) * 2);
+}
+
+.judge-call {
+  margin-top: calc(var(--u) * 8);
+}
+
+.judge-phase {
+  margin-top: calc(var(--u) * 6);
+}
+
+.judge-theory {
+  display: block;
+  width: 100%;
+  padding: calc(var(--u) * 3) calc(var(--u) * 4);
+  border: 0;
+  border-radius: 0;
+  background: var(--c-bg);
+  color: var(--c-text);
+  font: inherit;
+  resize: vertical;
+  box-shadow: inset 0 0 0 var(--u) var(--c-muted);
+}
+
+.judge-theory:focus-visible {
+  outline: calc(var(--u) * 2) solid var(--c-focus);
+  outline-offset: calc(var(--u) * 2);
+}
+
+.judge-finals {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: calc(var(--u) * 3);
+  justify-items: center;
+}
+
+.judge-final {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(var(--u) * 2);
+  min-width: 0;
+  text-align: center;
+}
+
+.judge-final__choice {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.judge-final__choice .btn {
+  min-width: calc(var(--u) * 30);
+  padding-left: calc(var(--u) * 3);
+  padding-right: calc(var(--u) * 3);
+}
+
+.judge-final__guess {
+  color: var(--c-text-muted);
+}
+
+.judge-final__wait {
+  min-height: calc(var(--u) * 24);
+  color: var(--c-text-muted);
+}
+
+.judge-final .stamp {
+  margin: var(--u) 0;
+}
+
+.judge-headline {
+  margin: calc(var(--u) * 2) 0 0;
+}
+
+.judge-headline:focus {
+  outline: none;
+}
+
+.judge-misses p {
+  text-wrap: pretty;
+}
+
+.judge-result {
+  margin-top: calc(var(--u) * 2);
+}
+
+.judge-result__theory {
+  color: var(--c-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.judge-useful__title {
+  margin: 0;
+  color: var(--c-primary);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.judge-reason .btn--quiet {
+  margin-top: calc(var(--u) * 2);
+}
+
+.judge-error {
+  margin-top: calc(var(--u) * 4);
+  padding: calc(var(--u) * 2) calc(var(--u) * 4);
+  background: var(--c-danger);
+  color: var(--c-on-danger);
+}
+
+/* Last, so they win over the pile titles' smaller label: the ink of a YES stamp. */
+.jr .stamp--yes .stamp__label {
+  color: var(--c-on-success);
+  box-shadow: inset 0 0 0 var(--u) var(--c-on-success);
+}
+
+.jr .stamp--no .stamp__label {
+  color: var(--c-on-danger);
+}

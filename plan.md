@@ -47,7 +47,7 @@ Each item is a stopping point: tests, type check, lint and build pass, and it is
 | # | Item | Status |
 |---|------|--------|
 | 1 | Half Baked extracted onto the game contract (`games/half-baked/`), Stream flow and every test kept; solo on rolling steps with the best cut; stage fixes: the final in one form with "Off by N px", close cut lines told apart, lobby counts with room | done |
-| 2 | The Judge's Rule ported from the lab: solo on rolling steps, rooms with private investigation, the call, 60 s and 80 s, entries, outcomes, the reveal; hidden-answer tests | todo |
+| 2 | The Judge's Rule ported from the lab: solo on rolling steps, rooms with private investigation, the call, 60 s and 80 s, entries, outcomes, the reveal; hidden-answer tests | done |
 | 3 | Party preset, Points format, playlists, names; Think Like Everyone Else for rooms (Points only); mixed playlist | todo |
 | 4 | Development loop: Try page, server-run bots in Rehearsal rooms, replay a round, `npm run new-game`, visibility, docs/adding-a-game.md | todo |
 | 5 | Statistics (round per game, session per room, solo funnel) and verification (tests, sim, browser passes), docs/verification.md | todo |

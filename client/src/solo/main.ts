@@ -5,7 +5,7 @@
  */
 import '../profile/style.ts'
 import './solo.css'
-import { type LockState, type SoloView, openStep, opensText, submitStep } from '../common/solo-api.ts'
+import { type LockState, type SoloView, actStep, openStep, opensText, submitStep } from '../common/solo-api.ts'
 import type { Pen } from '../common/stage-draw.ts'
 import type { GameClient, InputHandle, RoundPicture } from '../kit/contract.ts'
 import { loadGame } from '../kit/games.ts'
@@ -34,10 +34,28 @@ function message(text: string): void {
   after.replaceChildren(p)
 }
 
-/** The result: the game's picture with your entry (and its feedback), then what comes next. */
-function showResult(game: GameClient, view: SoloView): void {
+/** The result: the game's own result screen, or its picture with your entry and its feedback; then what comes next. */
+function showResult(game: GameClient, view: SoloView, fresh = false): void {
   playHost.hidden = true
   resultHost.hidden = false
+  if (game.mountResult) {
+    // The game's own result screen: it may ask something first (a question after the lock).
+    resultHost.classList.add('solo-page__result--page')
+    game.mountResult(resultHost, {
+      view,
+      fresh,
+      act: async (action) => {
+        const next = (await actStep(view.game, view.step, action)).view
+        if (next.result) whatNext(next)
+        return next
+      },
+      say: (t) => {
+        live.textContent = t
+      },
+    })
+    if (view.result) whatNext(view)
+    return
+  }
   const result = view.result
   if (!result) return
   const stage = new PixelStage(resultHost, {
@@ -79,7 +97,11 @@ function showResult(game: GameClient, view: SoloView): void {
   draw()
   live.textContent = [view.label, ...d.screen.lines].join(' ')
 
-  // What comes next.
+  whatNext(view)
+}
+
+/** What comes next: the next step (or when it opens), and the way back. */
+function whatNext(view: SoloView): void {
   after.hidden = false
   after.replaceChildren()
   const line = document.createElement('p')
@@ -119,13 +141,14 @@ async function start(): Promise<void> {
   }
   where.textContent = `${view.title} · ${view.label}`
   document.title = `${view.title} · Dunce Derby`
-  if (view.result) {
+  if (view.finished) {
     showResult(game, view)
     return
   }
   let lock: LockState = 'none'
   let locked: unknown | null = null
   let input: InputHandle | null = null
+  let current = view
   input = game.mountInput(playHost, {
     surface: 'solo',
     task: view.task,
@@ -136,6 +159,14 @@ async function start(): Promise<void> {
     cue: () => false,
     intro: game.facts.instruction,
     notes: () => [],
+    mine: () => current.mine,
+    checkpointsMs: [],
+    act: async (action) => {
+      const r = await actStep(view.game, view.step, action)
+      current = r.view
+      input?.update()
+      return r.reply
+    },
     say: (t) => {
       live.textContent = t
     },
@@ -152,7 +183,7 @@ async function start(): Promise<void> {
           setTimeout(() => {
             input?.destroy()
             input = null
-            showResult(game, done)
+            showResult(game, done, true)
           }, 700)
         },
         (e: Error) => {

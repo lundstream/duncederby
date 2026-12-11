@@ -34,6 +34,7 @@ import {
   type PublicRound,
   type RevealView,
   type RoomMode,
+  type RoundProgress,
   type RoundView,
   type Snapshot,
   type StageSnapshot,
@@ -88,6 +89,8 @@ export interface Player {
   /** When the player was last connected (now, if connected). */
   lastSeen: number
   lastResult: LastResult | null
+  /** What the stage and the others see: "Host", or a generated label ("Lurker #4"); never logged. */
+  readonly label: string
 }
 
 export interface RoomOptions {
@@ -124,6 +127,10 @@ interface OpenRound {
   connectedAtOpen: Set<string>
   cancel: (() => void) | null
   closed: boolean
+  /** Each participant's private state in the game (games with actions), by id. */
+  states: Map<string, unknown>
+  /** Cancels the checkpoint timers. */
+  cancelCheckpoints: Array<() => void>
   /** Outcomes and the game's picture, from the close. */
   outcomes: Map<string, Outcome> | null
 }
@@ -154,6 +161,9 @@ export type ActionResult<T = Record<never, never>> = ({ ok: true } & T) | { ok: 
 
 const hex = (n: number, digits: number): string => (n >>> 0).toString(16).padStart(8, '0').slice(-digits)
 
+/** The stage lists this many participants by label with their progress; the rest are counted. */
+const PROGRESS_LIST = 24
+
 const RUNNING: ReadonlySet<Phase> = new Set(['round-open', 'round-closed', 'revealed', 'final-open', 'final-closed'])
 
 interface Context {
@@ -176,6 +186,8 @@ export class Room {
   lastActivity: number
   private readonly players = new Map<string, Player>()
   private readonly byToken = new Map<string, Player>()
+  /** Viewers who ever joined: numbers the generated labels. */
+  private viewerCount = 0
   /** Device tokens that opened the controls: they cannot also join as viewers. */
   private readonly hostDevices = new Set<string>()
   private game: GameRecord | null = null
@@ -234,7 +246,10 @@ export class Room {
     let id = ''
     do id = `${role === 'host' ? 'h' : 'p'}${hex(this.deps.random32(), 8)}`
     while (this.players.has(id))
-    const p: Player = { id, token, role, bot, connected: false, lastSeen: this.deps.now(), lastResult: null }
+    // Labels are generated (Stream rooms show no free-text names): "Lurker #N" in join order.
+    if (role === 'viewer') this.viewerCount++
+    const label = role === 'host' ? 'Host' : `Lurker #${this.viewerCount}`
+    const p: Player = { id, token, role, bot, label, connected: false, lastSeen: this.deps.now(), lastResult: null }
     this.players.set(id, p)
     if (token) this.byToken.set(token, p)
     return p
@@ -438,6 +453,8 @@ export class Room {
       connectedAtOpen,
       cancel: null,
       closed: false,
+      states: new Map(),
+      cancelCheckpoints: [],
       outcomes: null,
     }
     this.round = round
@@ -466,7 +483,100 @@ export class Room {
     // A confirmation counts if it arrives within graceMs after the clock's zero; the round closes
     // one millisecond after that.
     round.cancel = this.deps.schedule(() => this.closeRound(), durationMs + this.deps.graceMs + 1)
+    // The game's checkpoints (scaled with the round when ROUND_MS overrides its length).
+    for (const cp of def.checkpoints ?? []) {
+      const at = Math.round((cp.atMs * durationMs) / def.facts.roundMs)
+      round.cancelCheckpoints.push(this.deps.schedule(() => this.checkpoint(round, cp), at))
+    }
     this.listener?.all()
+  }
+
+  /** A participant's own private view of their state (sent to them only), or null. */
+  private mineOf(round: OpenRound, id: string): unknown | null {
+    if (!round.def.privateView) return null
+    return round.def.privateView(round.task, this.stateOf(round, id), { solo: false })
+  }
+
+  /** Public progress words for the stage: the game's word, or "locked" once a participant has locked. */
+  private progressOf(round: OpenRound): RoundProgress | null {
+    const def = round.def
+    if (!def.progress) return null
+    const counts: Record<string, number> = {}
+    const players: RoundProgress['players'] = []
+    let more = 0
+    for (const id of this.participants(round)) {
+      const word = round.entries.has(id) ? 'locked' : def.progress(round.task, this.stateOf(round, id))
+      counts[word] = (counts[word] ?? 0) + 1
+      if (players.length < PROGRESS_LIST) players.push({ label: this.players.get(id)?.label ?? '', word })
+      else more++
+    }
+    return { counts, players, more }
+  }
+
+  /** The round's moments in ms after the opening, as every clock shows them. */
+  private checkpointsOf(round: OpenRound): number[] {
+    return (round.def.checkpoints ?? []).map((cp) => Math.round((cp.atMs * round.durationMs) / round.def.facts.roundMs))
+  }
+
+  /** Everyone in the round, the Host first: the ids that may have a state. */
+  private participants(round: OpenRound): string[] {
+    return [this.host.id, ...round.viewers]
+  }
+
+  /** A participant's state, started on first use. */
+  private stateOf(round: OpenRound, id: string): unknown {
+    if (!round.states.has(id)) round.states.set(id, round.def.start ? round.def.start(round.task, { solo: false }) : null)
+    return round.states.get(id)
+  }
+
+  /** A checkpoint: the game changes every participant's state who has not locked (the call at 60 s). */
+  private checkpoint(round: OpenRound, cp: { apply(task: unknown, state: unknown): unknown }): void {
+    if (round.closed || this.round !== round) return
+    for (const id of this.participants(round)) {
+      if (round.entries.has(id)) continue
+      round.states.set(id, cp.apply(round.task, this.stateOf(round, id)))
+    }
+    this.listener?.all()
+  }
+
+  /** A participant's action before the final submission; the reply goes to the sender only. */
+  act(playerId: string, played: number, action: unknown): ActionResult<{ played: number; reply: unknown }> {
+    const round = this.round
+    const g = this.game
+    if (!round || !g || round.closed || (this.phase !== 'round-open' && this.phase !== 'final-open')) return { ok: false, error: 'wrong-phase' }
+    if (played !== round.played) return { ok: false, error: 'wrong-round' }
+    const isHost = playerId === this.host.id
+    if (!isHost && !round.viewers.has(playerId)) return { ok: false, error: 'not-playing' }
+    if (!round.def.act) return { ok: false, error: 'no-action' }
+    if (round.entries.has(playerId)) return { ok: false, error: 'already-locked' }
+    if (this.deps.now() > round.deadline + this.deps.graceMs) return { ok: false, error: 'too-late' }
+    let out: { state: unknown; reply?: unknown; log?: Record<string, unknown> }
+    try {
+      out = round.def.act(round.task, this.stateOf(round, playerId), action, { solo: false })
+    } catch (e) {
+      if (e instanceof PlayerError) return { ok: false, error: 'invalid-entry', message: e.message }
+      throw e
+    }
+    round.states.set(playerId, out.state)
+    this.touch()
+    if (out.log) {
+      this.deps.log({
+        type: 'action',
+        room: this.code,
+        game: g.id,
+        minigame: round.gameId,
+        played,
+        player: playerId,
+        role: isHost ? 'host' : 'viewer',
+        ...out.log,
+        timeMs: this.deps.now() - round.openedAt,
+      })
+    }
+    if (isHost) this.listener?.public()
+    else this.listener?.players([playerId])
+    // The stage's progress words may have changed.
+    if (round.def.progress) this.listener?.public()
+    return { ok: true, played, reply: out.reply ?? null }
   }
 
   private logConnections(at: 'round' | 'final'): void {
@@ -520,13 +630,14 @@ export class Room {
     if (now > round.deadline + this.deps.graceMs) return { ok: false, error: 'too-late' }
     let sub: unknown
     try {
-      sub = round.def.submission(round.task, input)
+      sub = round.def.submission(round.task, input, this.stateOf(round, playerId), { solo: false })
     } catch (e) {
       if (e instanceof PlayerError) return { ok: false, error: 'invalid-entry', message: e.message }
       throw e
     }
     const stored: StoredEntry = { sub, locked: round.def.lockedView(round.task, sub), view: round.def.entryView(round.task, sub), timeMs: now - round.openedAt }
     round.entries.set(playerId, stored)
+    if (round.def.afterLock) round.states.set(playerId, round.def.afterLock(round.task, this.stateOf(round, playerId), sub, { solo: false }))
     this.touch()
     this.deps.log({
       type: 'entry',
@@ -567,7 +678,38 @@ export class Room {
     round.closed = true
     round.cancel?.()
     round.cancel = null
+    for (const c of round.cancelCheckpoints) c()
+    round.cancelCheckpoints = []
     const now = this.deps.now()
+    // Participants who did not lock: the game says whether their state is an entry (The Judge's
+    // Rule: at least one answered prediction) or "No entry".
+    if (round.def.closeEntry) {
+      for (const id of this.participants(round)) {
+        if (round.entries.has(id) || !round.states.has(id)) continue
+        const sub = round.def.closeEntry(round.task, round.states.get(id))
+        if (sub === null || sub === undefined) continue
+        const stored: StoredEntry = {
+          sub,
+          locked: round.def.lockedView(round.task, sub),
+          view: round.def.entryView(round.task, sub),
+          timeMs: now - round.openedAt,
+        }
+        round.entries.set(id, stored)
+        this.deps.log({
+          type: 'entry',
+          room: this.code,
+          game: g.id,
+          minigame: round.gameId,
+          played: round.played,
+          kind: round.spec.kind,
+          player: id,
+          role: id === this.host.id ? 'host' : 'viewer',
+          atClose: true,
+          ...(round.def.logEntry?.(round.task, sub) ?? {}),
+          timeMs: stored.timeMs,
+        })
+      }
+    }
     const subs = new Map<string, unknown>()
     subs.set(this.host.id, round.entries.get(this.host.id)?.sub ?? null)
     for (const id of round.viewers) subs.set(id, round.entries.get(id)?.sub ?? null)
@@ -770,7 +912,7 @@ export class Room {
     return {
       room: this.code,
       phase: this.phase,
-      you: { id: p.id, status: this.statusOf(p, ctx.remaining), lastResult: p.lastResult },
+      you: { id: p.id, label: p.label, status: this.statusOf(p, ctx.remaining), lastResult: p.lastResult },
       viewersJoined: ctx.viewersJoined,
       botsJoined: ctx.botsJoined,
       lateViewers: ctx.lateViewers,
@@ -815,13 +957,16 @@ export class Room {
       lockedCount: round.entries.size,
       playerCount: round.viewers.size + 1,
       hostLocked: round.entries.has(this.host.id),
+      checkpointsMs: this.checkpointsOf(round),
+      progress: this.progressOf(round),
     }
   }
 
   private roundView(base: PublicRound, p: Player): RoundView {
     const round = this.round as OpenRound
     const yours = round.entries.get(p.id)
-    return { ...base, youPlay: round.viewers.has(p.id), yours: yours ? yours.locked : null }
+    const plays = round.viewers.has(p.id)
+    return { ...base, youPlay: plays, yours: yours ? yours.locked : null, mine: plays ? this.mineOf(round, p.id) : null }
   }
 
   private revealView(g: GameRecord, p: Player): RevealView | null {
@@ -944,6 +1089,7 @@ export class Room {
     return {
       ...this.stageSnapshot(),
       yours: mine && round ? { played: round.played, locked: mine.locked } : null,
+      mine: round && this.game ? this.mineOf(round, this.host.id) : null,
       controllers,
     }
   }
@@ -965,5 +1111,6 @@ export class Room {
   /** Stops the round timer (the room is being removed). */
   dispose(): void {
     this.round?.cancel?.()
+    for (const c of this.round?.cancelCheckpoints ?? []) c()
   }
 }

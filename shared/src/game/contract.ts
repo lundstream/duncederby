@@ -81,7 +81,19 @@ export interface RevealContext {
   host: string | null
 }
 
-export interface GameServer<Task = unknown, Sub = unknown> {
+/** Where a participant plays: in a room (with a clock) or alone (no clock, the solo flow). */
+export interface PlayContext {
+  solo: boolean
+}
+
+/** A change a game makes to every participant at a moment of the round. */
+export interface Checkpoint<Task, State> {
+  /** Milliseconds after the round opens (scaled with the round when ROUND_MS overrides it). */
+  atMs: number
+  apply(task: Task, state: State): State
+}
+
+export interface GameServer<Task = unknown, Sub = unknown, State = unknown> {
   facts: GameFacts
   /** Solo steps in order; required when `facts.modes` has 'solo'. */
   steps?: readonly SoloStep[]
@@ -89,8 +101,27 @@ export interface GameServer<Task = unknown, Sub = unknown> {
   task(seed: number): Task
   /** What every role may see of the task while the round is open. Never an answer. */
   publicTask(task: Task): unknown
-  /** Checks a participant's final submission; throw PlayerError to refuse it. Returns what is stored. */
-  submission(task: Task, input: unknown): Sub
+  /** A participant's private state at the start of the round (games with actions); null when absent. */
+  start?(task: Task, ctx: PlayContext): State
+  /**
+   * One action before (or, in solo, after) the final submission. It may answer privately: `reply`
+   * goes to that participant only. Throw PlayerError to refuse. `log` is plain fields for the event log.
+   */
+  act?(task: Task, state: State, action: unknown, ctx: PlayContext): { state: State; reply?: unknown; log?: Record<string, unknown> }
+  /** What the participant sees of their own state; sent to them only. */
+  privateView?(task: Task, state: State, ctx: PlayContext): unknown
+  /** One public word about a participant's progress for the stage ("investigating", "called"); never a secret. */
+  progress?(task: Task, state: State): string
+  /** Moments in a room round at which the game changes every participant's state. */
+  checkpoints?: ReadonlyArray<Checkpoint<Task, State>>
+  /** Checks a participant's final submission (made from the input and their state); throw PlayerError to refuse. Returns what is stored. */
+  submission(task: Task, input: unknown, state: State, ctx: PlayContext): Sub
+  /** The participant's state once their submission is locked (solo: a game may move on to a question after the lock). */
+  afterLock?(task: Task, state: State, sub: Sub, ctx: PlayContext): State
+  /** Solo: whether the finished step's result may be shown yet (a game may ask a question first); default yes. */
+  resultReady?(task: Task, state: State): boolean
+  /** At the close, the entry of a participant who did not lock: a submission from their state, or null for "No entry". */
+  closeEntry?(task: Task, state: State): Sub | null
   /**
    * Resolves the round: every participant id gets an outcome; null submissions are "No entry".
    * Ties are equal ranks. Whether this needs an answer key or the other submissions is the game's business.
@@ -106,7 +137,7 @@ export interface GameServer<Task = unknown, Sub = unknown> {
   logEntry?(task: Task, sub: Sub): Record<string, unknown>
 }
 
-export function defineGame<Task, Sub>(def: GameServer<Task, Sub>): GameServer<Task, Sub> {
+export function defineGame<Task, Sub, State = unknown>(def: GameServer<Task, Sub, State>): GameServer<Task, Sub, State> {
   return def
 }
 
@@ -118,11 +149,19 @@ export interface BotRound {
   seed: number
   /** 0 (poor) to 1 (near perfect). */
   skill: number
+  /** The bot's own private view (`privateView`), as its phone would have it now. */
+  view(): unknown
+  /** Sends one action, like the phone; resolves with the private reply (or throws when refused). */
+  act(action: unknown): Promise<unknown>
 }
 
 export interface GameBot {
-  /** The final submission the bot locks, or null to make no entry. */
-  submission(round: BotRound): unknown
+  /**
+   * Plays the round through legal actions, using only what a player sees, and resolves with the final
+   * submission's input to lock, or null to make no entry. Its choices depend only on the seed, the
+   * skill and the answers it gets, so the same round gives the same choices.
+   */
+  play(round: BotRound): Promise<unknown | null>
   /** A few words about an entry view at the reveal, for the rehearsal log ("48/52"). */
   describe?(entry: unknown): string
 }

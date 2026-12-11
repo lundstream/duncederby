@@ -35,3 +35,17 @@ body {
   outline: calc(var(--u) * 2) solid var(--c-focus);
   outline-offset: calc(var(--u) * 1);
 }
+
+/* The game's input: a canvas game fills it like the phone stage; an HTML game scrolls inside it. */
+.phone__input {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  height: 100svh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.phone__input > canvas {
+  margin: auto;
+}

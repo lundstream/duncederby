@@ -127,7 +127,7 @@ function round(pen: Pen, v: StageView): void {
   text(pen, sub, 6, 38, { color: 'text' })
 
   // The game's task. Nothing about where the Host aims is ever on stream.
-  v.game?.stagePicture(pen, ROUND_AREA, picture(r.task))
+  v.game?.stagePicture(pen, ROUND_AREA, picture(r.task, { progress: r.progress }))
 
   // The clock, or that the entries are in.
   if (r.open) {
@@ -186,6 +186,7 @@ export function revealPicture(rv: PublicReveal, game: GameClient | null, revealA
     marks,
     others: rv.lines,
     crowd: rv.lines === null,
+    ageMs: revealAge,
     stopAt: seq && step >= 3 ? STAMP_TOP - 1 : null,
     locked: null,
     winnerLabel: !rv.tie && rv.lines && rv.next === 'final' ? 'Challenger' : null,
@@ -245,8 +246,10 @@ function savedReveal(pen: Pen, v: StageView, rv: PublicReveal): void {
   // Step 1: the Host.
   text(pen, seq.host.label, LEFT_X, 46, { align: 'center', color: 'primary' })
   if (seq.host.missed) {
-    text(pen, 'Missed', LEFT_X, 64, { align: 'center', scale: 2, color: 'danger' })
-    text(pen, `the ${v.game?.words.entered ?? 'entry'}`, LEFT_X, 100, { align: 'center', color: 'danger' })
+    // "Missed the cut": the first word large, the rest under it.
+    const [first = '', ...rest] = seq.host.value.split(' ')
+    text(pen, first, LEFT_X, 64, { align: 'center', scale: 2, color: 'danger' })
+    text(pen, rest.join(' '), LEFT_X, 100, { align: 'center', color: 'danger' })
   } else {
     text(pen, seq.host.value, LEFT_X, 64, { align: 'center', scale: fitScale(pen, seq.host.value, COLUMN_W, [2, 1]), color: 'text' })
   }
@@ -326,11 +329,11 @@ export function finalColumns(
   return { host: game?.entryLines(f.host) ?? [], challenger: game?.entryLines(f.challenger) ?? [] }
 }
 
-export function finalPicture(f: NonNullable<NonNullable<StageSnapshot['game']>['final']>): RoundPicture {
+export function finalPicture(f: NonNullable<NonNullable<StageSnapshot['game']>['final']>, ageMs = Number.POSITIVE_INFINITY): RoundPicture {
   const marks: Mark[] = []
   if (f.challenger) marks.push({ entry: f.challenger, color: 'secondary', label: 'Challenger' })
   if (f.host) marks.push({ entry: f.host, color: 'primary', label: 'Host', raise: 6 })
-  return { task: f.task, show: f.show, marks, others: null, stopAt: null, locked: null, winnerLabel: null }
+  return { task: f.task, show: f.show, marks, others: null, stopAt: null, locked: null, winnerLabel: null, ageMs }
 }
 
 function column(pen: Pen, x: number, lines: string[], missed: boolean): void {
@@ -347,7 +350,7 @@ function finalReveal(pen: Pen, v: StageView): void {
   const result = FINAL_TEXT[f.winner] ?? ''
   text(pen, result, 160, 0, { align: 'center', scale: fitScale(pen, result, 300, [2, 1]), color: f.winner === 'shared' ? 'accent' : 'primary' })
 
-  v.game?.stagePicture(pen, FINAL_AREA, finalPicture(f))
+  v.game?.stagePicture(pen, FINAL_AREA, finalPicture(f, v.revealAge))
   const cols = finalColumns(f, v.game)
 
   text(pen, 'Host', LEFT_X, 46, { align: 'center', color: 'primary' })
@@ -376,6 +379,6 @@ export function stageOverlay(ctx: CanvasRenderingContext2D, choice: ScaleChoice,
   }
   if (s.phase === 'finished') {
     const f = s.game?.final
-    if (f) game.stageOverlay(ctx, choice, FINAL_AREA, finalPicture(f), palette)
+    if (f) game.stageOverlay(ctx, choice, FINAL_AREA, finalPicture(f, v.revealAge), palette)
   }
 }

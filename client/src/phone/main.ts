@@ -13,7 +13,7 @@ import '../profile/style.ts'
 import './phone.css'
 import type { Snapshot } from '@duncederby/shared/protocol.ts'
 import { normalizeRoomCode } from '@duncederby/shared/room-code.ts'
-import { Connection, SubmitSender, deviceToken } from '../common/net.ts'
+import { Connection, SubmitSender, deviceToken, sendAct } from '../common/net.ts'
 import type { Pen } from '../common/stage-draw.ts'
 import type { GameClient, InputHandle, RoundPicture } from '../kit/contract.ts'
 import { gameNow, loadGame } from '../kit/games.ts'
@@ -128,6 +128,9 @@ function syncInput(s: PhoneScreen): void {
       durationMs: r.durationMs,
       cue: () => performance.now() < cueUntil,
       intro,
+      mine: () => (round()?.played === r.played ? (round()?.mine ?? null) : null),
+      checkpointsMs: r.checkpointsMs,
+      act: (action) => sendAct(conn as Connection<unknown>, r.played, action),
       notes: () => (conn.status === 'offline' ? ['Connection lost. Reconnecting.'] : []),
       lock: (submission) => {
         const now = round()

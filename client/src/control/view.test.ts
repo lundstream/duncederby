@@ -20,6 +20,8 @@ function round(o: Partial<PublicRound> = {}): PublicRound {
     lockedCount: 3,
     playerCount: 9,
     hostLocked: false,
+    checkpointsMs: [],
+    progress: null,
     ...o,
   }
 }
@@ -61,6 +63,7 @@ function snap(phase: Phase, game: Partial<PublicGame> | null = {}): ControlSnaps
     botsJoined: 7,
     lateViewers: 0,
     yours: null,
+    mine: null,
     next: 'half-baked',
     controllers: 1,
     game:

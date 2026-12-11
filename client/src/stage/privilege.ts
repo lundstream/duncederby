@@ -59,7 +59,7 @@ export function privilegeSequence(
   const lastLabel = rv.next === 'final' ? 'Challenger' : 'Last in'
   if (!rv.host) {
     return {
-      host: { label: 'Host', value: `Missed the ${game.words.entered}`, missed: true },
+      host: { label: 'Host', value: game.words.missedShort, missed: true },
       lastIn: { label: lastLabel, value: game.compare(null, last).b, missed: false },
       exact: false,
       note,

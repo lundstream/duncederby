@@ -25,7 +25,10 @@ function round(o: Partial<RoundView> = {}): RoundView {
     playerCount: 9,
     youPlay: true,
     yours: null,
+    mine: null,
     hostLocked: false,
+    checkpointsMs: [],
+    progress: null,
     ...o,
   }
 }
@@ -63,7 +66,7 @@ function snap(phase: Snapshot['phase'], status: Snapshot['you']['status'], game:
   return {
     room: 'BCDF',
     phase,
-    you: { id: 'p1', status, lastResult: null },
+    you: { id: 'p1', label: 'Lurker #1', status, lastResult: null },
     viewersJoined: 8,
     botsJoined: 0,
     lateViewers: 0,

@@ -67,6 +67,8 @@ export type ErrorCode =
   | 'too-many-stages'
   | 'too-many-controls'
   | 'no-game'
+  | 'already-locked'
+  | 'no-action'
 
 /* ---------- Client to server ---------- */
 
@@ -118,6 +120,15 @@ export interface SubmitMessage {
   submission: unknown
 }
 
+/** One action of a participant before the final submission (for example: ask about a card, call it). */
+export interface ActMessage {
+  played: number
+  action: unknown
+}
+
+/** The game's private answer to an action, for the sender only. */
+export type ActReply = Reply<{ played: number; reply: unknown }>
+
 /** The stored submission's locked view: a repeated submit returns the first one (submissions are final). */
 export type SubmitReply = Reply<{ played: number; locked: unknown }>
 
@@ -139,6 +150,7 @@ export const C2S = {
   hello: 'hello',
   start: 'start',
   submit: 'submit',
+  act: 'act',
   reveal: 'reveal',
   next: 'next',
   playAgain: 'play-again',
@@ -181,6 +193,20 @@ export interface PublicRound {
   playerCount: number
   /** Whether the Host has locked a submission: a state only, never what. */
   hostLocked: boolean
+  /** Moments of the round at which the game changes everyone's state, in ms after the opening. */
+  checkpointsMs: number[]
+  /** Each participant's public progress word, for games that have one; null otherwise. */
+  progress: RoundProgress | null
+}
+
+/** Who is where in a round, by the game's public progress words ("investigating", "called", "locked"). */
+export interface RoundProgress {
+  /** How many participants show each word. */
+  counts: Record<string, number>
+  /** The first participants by join order, with their labels (the Host first). */
+  players: Array<{ label: string; word: string }>
+  /** Participants not in `players`. */
+  more: number
 }
 
 /** The viewer's own view of the round. */
@@ -189,6 +215,8 @@ export interface RoundView extends PublicRound {
   youPlay: boolean
   /** Your locked submission's view (the server has it; it is final). Its outcome comes with the reveal. */
   yours: unknown | null
+  /** Your own private state in the game (its `privateView`): your answers, never anyone else's. */
+  mine: unknown | null
 }
 
 export interface TieView {
@@ -287,7 +315,7 @@ export interface GameView {
 export interface Snapshot {
   room: string
   phase: Phase
-  you: { id: string; status: PlayerStatus; lastResult: LastResult | null }
+  you: { id: string; label: string; status: PlayerStatus; lastResult: LastResult | null }
   /** Viewers who would play if the game started now (lobby), or who are connected (later). */
   viewersJoined: number
   /** Of them, test bots. */
@@ -331,6 +359,8 @@ export interface StageSnapshot {
 export interface ControlSnapshot extends StageSnapshot {
   /** The Host's locked submission in the current round. */
   yours: { played: number; locked: unknown } | null
+  /** The Host's own private state in the game (its `privateView`). */
+  mine: unknown | null
   /** Control pages connected right now. */
   controllers: number
 }

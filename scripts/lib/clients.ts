@@ -109,11 +109,12 @@ export async function createRoom(
   url: string,
   organizerToken: string,
   mode: RoomMode,
+  game?: string,
 ): Promise<{ room: string; secret: string; mode: RoomMode; publicUrl: string | null }> {
   const res = await fetch(`${url}/api/rooms`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ organizerToken, mode }),
+    body: JSON.stringify({ organizerToken, mode, ...(game ? { game } : {}) }),
   })
   const data = (await res.json()) as { ok: boolean; room: string; secret: string; mode: RoomMode; publicUrl: string | null; message?: string }
   if (!data.ok) throw new Error(`room creation refused (${res.status}): ${data.message ?? ''}`)

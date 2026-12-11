@@ -35,16 +35,31 @@ function showError(msg: string): void {
   errorEl.hidden = msg === ''
 }
 
+/** The games a room can play, from the server (their facts only). */
+const gameSelect = document.getElementById('game') as HTMLSelectElement
+void fetch('/api/games', { cache: 'no-store' })
+  .then((r) => r.json() as Promise<{ games: Array<{ id: string; title: string; modes: string[]; formats: string[] }> }>)
+  .then(({ games }) => {
+    for (const g of games.filter((x) => x.modes.includes('room') && x.formats.includes('elimination'))) {
+      const o = document.createElement('option')
+      o.value = g.id
+      o.textContent = g.title
+      gameSelect.append(o)
+    }
+  })
+  .catch(() => showError('The list of games did not load. Reload the page.'))
+
 form.addEventListener('submit', async (e) => {
   e.preventDefault()
   showError('')
   const mode = (new FormData(form).get('mode') as string | null) ?? 'rehearsal'
+  const game = gameSelect.value || undefined
   button.disabled = true
   try {
     const res = await fetch('/api/rooms', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ organizerToken: tokenInput.value, mode }),
+      body: JSON.stringify({ organizerToken: tokenInput.value, mode, ...(game ? { game } : {}) }),
       cache: 'no-store',
     })
     const data = (await res.json().catch(() => null)) as (Created | { ok: false; message?: string }) | null

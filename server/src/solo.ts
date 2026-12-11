@@ -41,7 +41,11 @@ export interface SoloView {
   task: unknown
   /** The player's locked submission (the game's `lockedView`), once finished. */
   locked: unknown | null
-  /** The outcome and the game's picture of it, once finished. */
+  /** The game's private view of the player's state (games with actions): everything the player may see now. */
+  mine: unknown | null
+  /** The step is finished (its submission is locked). */
+  finished: boolean
+  /** The outcome and the game's picture of it, once finished and the game allows it. */
   result: { entry: unknown; show: unknown } | null
   /** The next step's state, or null after the last step. */
   next: SoloStepView | null
@@ -108,7 +112,8 @@ export function registerSolo(app: FastifyInstance, o: SoloOptions): void {
     const step = steps[a.step] as NonNullable<GameServer['steps']>[number]
     const task = g.task(a.seed)
     let result: SoloView['result'] = null
-    if (a.sub !== null && a.finishedAt) {
+    // The result (outcome and the game's picture) only once the game allows it: nothing derived from the answers before.
+    if (a.sub !== null && a.finishedAt && (g.resultReady ? g.resultReady(task, a.state) : true)) {
       const subs = new Map<string, unknown>([[a.player, a.sub]])
       const outcomes = g.resolve(task, subs)
       result = { entry: g.entryView(task, a.sub), show: g.show(task, subs, outcomes, { marked: new Set(), host: null }) }
@@ -122,7 +127,9 @@ export function registerSolo(app: FastifyInstance, o: SoloOptions): void {
       label: step.label,
       practice: step.practice === true,
       task: g.publicTask(task),
+      finished: a.finishedAt !== null,
       locked: a.sub !== null ? g.lockedView(task, a.sub) : null,
+      mine: g.privateView ? g.privateView(task, a.state, { solo: true }) : null,
       result,
       next: nextStep ? stepView(nextStep, states[a.step + 1] as StepState) : null,
     }
@@ -183,7 +190,7 @@ export function registerSolo(app: FastifyInstance, o: SoloOptions): void {
         startedDate: today(),
         finishedAt: null,
         finishedDate: null,
-        state: null,
+        state: t.g.start ? t.g.start(t.g.task(step.seed), { solo: true }) : null,
         sub: null,
       }
       o.store.put(a)
@@ -206,13 +213,14 @@ export function registerSolo(app: FastifyInstance, o: SoloOptions): void {
     const task = t.g.task(a.seed)
     let sub: unknown
     try {
-      sub = t.g.submission(task, (req.body as { submission?: unknown } | null)?.submission)
+      sub = t.g.submission(task, (req.body as { submission?: unknown } | null)?.submission, a.state, { solo: true })
     } catch (e) {
       if (e instanceof PlayerError) return refuse(reply, 400, 'invalid-entry', e.message)
       throw e
     }
     const now = new Date(o.now())
-    const done: SoloAttempt = { ...a, sub, finishedAt: now.toISOString(), finishedDate: today() }
+    const state = t.g.afterLock ? t.g.afterLock(task, a.state, sub, { solo: true }) : a.state
+    const done: SoloAttempt = { ...a, sub, state, finishedAt: now.toISOString(), finishedDate: today() }
     o.store.put(done)
     o.log({
       type: 'solo_finished',
@@ -224,5 +232,31 @@ export function registerSolo(app: FastifyInstance, o: SoloOptions): void {
       ...(t.g.logEntry?.(task, sub) ?? {}),
     })
     return { ok: true, view: viewOf(t.g, done) }
+  })
+
+  // One action (games with actions): before the submission, and after it when the game allows it
+  // (a game may ask a question after the locked answers, or offer more feedback).
+  app.post<{ Params: { game: string; step: string } }>('/api/solo/:game/:step/act', { bodyLimit: 4096 }, async (req, reply) => {
+    reply.header('Cache-Control', 'no-store')
+    const player = playerOf(req)
+    if (player === null) return refuse(reply, 400, 'no-player', 'This browser has no player id yet.')
+    if (player === 'rate-limited') return refuse(reply, 429, 'rate-limited', 'Slow down a little.')
+    const t = target(req)
+    if (!t) return refuse(reply, 404, 'no-step', 'That game or step does not exist.')
+    const a = o.store.get(player, t.g.facts.id, t.step)
+    if (!a) return refuse(reply, 409, 'not-started', 'Open the step first.')
+    if (!t.g.act) return refuse(reply, 400, 'no-action', 'This game takes no actions.')
+    const task = t.g.task(a.seed)
+    let out: { state: unknown; reply?: unknown; log?: Record<string, unknown> }
+    try {
+      out = t.g.act(task, a.state, (req.body as { action?: unknown } | null)?.action, { solo: true })
+    } catch (e) {
+      if (e instanceof PlayerError) return refuse(reply, 400, 'invalid-entry', e.message)
+      throw e
+    }
+    const next: SoloAttempt = { ...a, state: out.state }
+    o.store.put(next)
+    if (out.log) o.log({ type: 'solo_action', player: playerKey(player), minigame: next.game, step: next.step, date: today(), ...out.log })
+    return { ok: true, view: viewOf(t.g, next), reply: out.reply ?? null }
   })
 }

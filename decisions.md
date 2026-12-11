@@ -346,3 +346,71 @@ Solo:
   tomorrow"); `/solo/<game>/<step>` mounts the game's input, then shows the result on the phone
   canvas with what comes next.** Long lines on the phone break after a comma, then between words,
   never inside a figure.
+
+### Item 2: The Judge's Rule
+
+How the contract changed for it (Half Baked needed none of this; its parts are optional):
+
+- **A participant's private state and actions.** `start` makes the state, `act(task, state, action,
+  ctx)` changes it and may answer privately (`reply`, to the sender only) and log plain fields;
+  `privateView` is what the participant sees of their own state (sent to them only, in
+  `RoundView.mine` and the control's `mine`). `submission` now gets the state too, and `afterLock`
+  gives the state after the lock. Protocol: an `act` message (`{ played, action }`).
+- **Entries decided at the close: `closeEntry(task, state)`** for a participant who did not lock
+  (a valid entry from their state, or null for "No entry").
+- **Timed changes: `checkpoints`** (The Judge's Rule's call at 60 s), scheduled by the room and
+  scaled with the round when `ROUND_MS` overrides it; the phones get `checkpointsMs`.
+- **A public progress word per participant: `progress(task, state)`**, collected by the room into
+  `PublicRound.progress` (counts by word, the first 24 participants with their labels, "locked"
+  once locked). The stage shows who is investigating and who has called.
+- **`PlayContext { solo }`** tells the game whether it plays in a room or alone.
+- **Solo: `resultReady(task, state)`** holds the result (the entry and the game's picture) back
+  until the game allows it; the solo view says `finished` separately. Found while porting: the
+  foundation-built result would have shown the rule before the reason question.
+- **The bot became a player: `play({ task, seed, skill, view(), act() })` resolves with the input to
+  lock**, instead of returning one submission. Half Baked's bot only moved to the new form.
+- **Browser half:** the input context gives `mine()`, `act()` and `checkpointsMs`; a game may bring
+  its own solo result screen (`mountResult`, with `fresh` when it was locked just now); the round
+  picture carries `ageMs` (for a reveal in steps) and `progress`; four more phrases in the words
+  ("Your cut is in.", "Your last cut", "You missed the cut.", "Missed the cut"); `entryShort`.
+- **Generated labels: every viewer gets "Lurker #N" in join order (the Host is "Host").** Stream
+  rooms show no free-text names; the labels let an audience follow a player and are never logged.
+
+The game:
+
+- **Ported from the lab at 3254018 with its cards, rules, puzzles (unchanged), analysis, card art,
+  result words and tests.** The lab's checks run here (`puzzles.test.ts`, `card-art.test.ts`) and
+  its logic cases are ported to the contract's functions (`logic.test.ts`, the same sentences).
+- **Solo steps: Practice, Puzzle 1, Puzzle 2, Puzzle 3 (the lab's days 1 to 3).** The practice
+  opens Puzzle 1 at once; the rest roll one per calendar date. The share line says "puzzle 2"
+  where the lab said "day 2". The solo flow is the lab's: investigate, theory, predict, the reason
+  question, then the verdicts and the result, the useful card on request.
+- **The theory's words stay in the player's solo attempt (`solo.jsonl`); the event log gets only
+  whether it was skipped and its length.** The log carries no free text.
+- **Rooms play the three scored puzzles, chosen by the round's seed (seed mod 3); solo step seeds
+  are set apart (0x4A520000 and up).** The same seed always gives the same puzzle and card order.
+- **In a room there is no theory step; every YES or NO is sent at once (an `answer` action), so it
+  counts at the close even without a lock.** "Lock my answers" needs at least one answer in a room
+  (all three in solo, as in the lab); after a lock nothing changes.
+- **Outcome rank = (3 - correct) x 8 + cards asked (at most 7 cards, so the order is exactly "more
+  correct, then fewer cards"); measure = rank / 31 for the earlier-rounds tie-break.** No time ever
+  enters it.
+- **The reveal counts every entry's answers, the Stream Host's included ("the room"); the focus
+  card is the one with the highest smaller count, ties by card order.** On the stage it plays in
+  steps: the card and the split (or "The room agreed on every card."), then the Judge's verdict at
+  1.5 s, then the rule at 3 s; the card is drawn at 1x so a two-line rule stays above the privilege
+  stamp (found in the screenshot).
+- **During a round the stage shows the two start cards, each participant's label coloured by
+  progress (investigating, called, locked) and the counts.** No card a player asked about, no
+  answer.
+- **The phone result: the three final cards with the Judge's verdicts and, for the player, "Right",
+  "Wrong" or "No answer".**
+- **The answer strings in the puzzle file (`answer`, "Striped squares. G YES, H NO, J NO.") are the
+  recognisable test answers.** `hidden.test.ts` builds the client and checks that no answer and no
+  stated rule is in the bundle (the game's screens are, so the search is meaningful), and plays a
+  room over sockets checking that nothing before the reveal holds the rule, a verdict or another
+  player's cards, and that the rule appears after it.
+- **The bot keeps the rules that fit what it has seen, asks the cards that split them best (0 to 4
+  by skill), calls, and answers with the majority of its rules (slipping more at low skill).**
+- **Not ported: the lab's own statistics section for this game.** The fifth prompt's statistics are
+  the foundation's (item 5); the actions are in the log (`action` events) for a later analysis.

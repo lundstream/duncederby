@@ -27,6 +27,8 @@ export interface SoloView {
   practice: boolean
   task: unknown
   locked: unknown | null
+  mine: unknown | null
+  finished: boolean
   result: { entry: unknown; show: unknown } | null
   next: SoloStepView | null
 }
@@ -85,6 +87,11 @@ export async function soloGames(): Promise<{ today: string; games: SoloGameView[
 
 export async function openStep(game: string, step: number): Promise<SoloView> {
   return (await call<{ view: SoloView }>(`/api/solo/${encodeURIComponent(game)}/${step}`, {})).view
+}
+
+export async function actStep(game: string, step: number, action: unknown): Promise<{ view: SoloView; reply: unknown }> {
+  const r = await call<{ view: SoloView; reply: unknown }>(`/api/solo/${encodeURIComponent(game)}/${step}/act`, { action })
+  return { view: r.view, reply: r.reply }
 }
 
 export async function submitStep(game: string, step: number, submission: unknown): Promise<SoloView> {
