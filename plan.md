@@ -6,7 +6,7 @@ Work items from the build prompt, in order, with the three additions that arrive
 | # | Item | Status |
 |---|------|--------|
 | 1 | Repository foundation: workspaces, TypeScript, Biome, Vitest, CLAUDE.md, decisions.md, plan.md, README | done |
-| 2 | Graphic profile and Half Baked copied from the landing repository, tests passing here | todo |
+| 2 | Graphic profile and Half Baked copied from the landing repository, tests passing here | done |
 | 3 | Rules engine in shared (places, ranking, privilege, final, advanceGame) with exhaustive tests | todo |
 | 4 | Server: rooms, phases, clock, scoring, reconnects, limits, health endpoint | todo |
 | 5 | Host screen (320 x 180) | todo |

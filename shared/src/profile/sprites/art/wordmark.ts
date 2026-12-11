@@ -1,0 +1,51 @@
+/**
+ * The "DUNCE DERBY" wordmark: custom letters with a 1 px outline and a 1 px drop shadow, and a
+ * dunce cap sitting tilted on the first D (the tilt is drawn, never rotated).
+ */
+import { gridFromRows } from '../grid.ts'
+
+export const wordmark = gridFromRows(
+  [
+    '.......##................................',
+    '......#p##...............................',
+    '.....#pP##...............................',
+    '.....#pP##...............................',
+    '.....#pP##...............................',
+    '....#ppP##...............................',
+    '....#ppP##...............................',
+    '....#ppP##...............................',
+    '...#pppP##...............................',
+    '...#pppP##...............................',
+    '...#pppPP#...............................',
+    '..#ppppPP##..............................',
+    '..#ppppPP##..............................',
+    '.#rrrppPP##..............................',
+    '.#rrrrrrr##..............................',
+    '#rrrrrrrr##..............................',
+    '.####rrrr####.##########################.',
+    '.#yyy#####yy###yy#yyy##yy##yyyyy#yyyyyy##',
+    '.#yyyyyy##yy###yy#yyy##yy#yyyyyy#yyyyyy##',
+    '.#yy##yyy#yy###yy#yyyy#yy#yy#####yy######',
+    '.#yy###yy#yy###yy#yyyy#yy#yy#####yyyyy###',
+    '.#yy###yy#yy###yy#yy#yyyy#yy#####yyyyy##.',
+    '.#yy###yy#yy###yy#yy#yyyy#yy#####yy#####.',
+    '.#yy##yyy#yy###yy#yy#yyyy#yy#####yy#####.',
+    '.#yyyyyy##yyyyyyy#yy##yyy#yyyyyy#yyyyyy##',
+    '.#yyyyy####yyyyy##yy##yyy##yyyyy#yyyyyy##',
+    '.########################################',
+    '.########################################',
+    '.#bbbbb###bbbbbb#bbbbbb##bbbbbb##bb##bb##',
+    '.#bbbbbb##bbbbbb#bbbbbbb#bbbbbbb#bb##bb##',
+    '.#bb##bbb#bb#####bb###bb#bb###bb#bb##bb##',
+    '.#bb###bb#bbbbb##bbbbbbb#bbbbbb##bbbbbb##',
+    '.#bb###bb#bbbbb##bbbbbb##bbbbbbb##bbbb###',
+    '.#bb###bb#bb#####bb##bb##bb###bb###bb####',
+    '.#bb##bbb#bb#####bb###bb#bb###bb###bb###.',
+    '.#bbbbbb##bbbbbb#bb###bb#bbbbbbb###bb##..',
+    '.#bbbbb###bbbbbb#bb###bb#bbbbbb####bb##..',
+    '.######################################..',
+    '..#######.###########.###########..####..',
+  ],
+  {},
+  'logo-wordmark',
+)

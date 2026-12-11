@@ -1,0 +1,167 @@
+/*
+ * Base styles for any page that uses the graphic profile.
+ * Colors: only var(--c-*) tokens, `transparent` and `currentColor`. Never a literal color.
+ * Sizes: type comes from the --fs-* / --lh-* scale; spacing and borders are multiples of --u.
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--c-bg);
+  color: var(--c-text);
+  font-family: var(--font-family);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: 400;
+  font-synthesis: none;
+  overflow-wrap: break-word;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-font-smoothing: none;
+  -moz-osx-font-smoothing: unset;
+  -webkit-tap-highlight-color: transparent;
+  scrollbar-color: var(--c-muted) var(--c-bg);
+  accent-color: var(--c-primary);
+  caret-color: var(--c-text);
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100svh;
+}
+
+::selection {
+  background: var(--c-primary);
+  color: var(--c-on-primary);
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+ol,
+ul,
+figure,
+blockquote {
+  margin: 0;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-weight: 400;
+}
+
+h1 {
+  font-size: var(--fs-h1);
+  line-height: var(--lh-h1);
+}
+
+h2 {
+  font-size: var(--fs-h2);
+  line-height: var(--lh-h2);
+}
+
+h3 {
+  font-size: var(--fs-h3);
+  line-height: var(--lh-h3);
+}
+
+small,
+.text-small {
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.text-lead {
+  font-size: var(--fs-lead);
+  line-height: var(--lh-lead);
+}
+
+.text-muted {
+  color: var(--c-text-muted);
+}
+
+a {
+  color: var(--c-text);
+  text-decoration-line: underline;
+  text-decoration-color: currentColor;
+  text-decoration-thickness: var(--u);
+  text-underline-offset: calc(var(--u) * 2);
+}
+
+a:hover {
+  text-decoration-thickness: calc(var(--u) * 2);
+}
+
+:focus-visible {
+  outline: calc(var(--u) * 2) solid var(--c-focus);
+  outline-offset: calc(var(--u) * 2);
+}
+
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+canvas,
+img {
+  display: block;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+canvas {
+  image-rendering: pixelated;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+.skip-link {
+  position: absolute;
+  left: calc(var(--u) * 4);
+  top: calc(var(--u) * -40);
+  z-index: 10;
+  padding: calc(var(--u) * 2) calc(var(--u) * 4);
+  background: var(--c-primary);
+  color: var(--c-on-primary);
+}
+
+.skip-link:focus {
+  top: calc(var(--u) * 4);
+}
+
+/*
+ * Reduced motion: no animations and no transitions at all. (The common "0.01ms" reset would turn
+ * every property change, colors included, into a transition, because transition-property
+ * defaults to `all`; a palette switch could then blend for a frame.)
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
