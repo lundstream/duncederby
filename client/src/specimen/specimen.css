@@ -1,0 +1,42 @@
+.specimen {
+  padding: calc(var(--u) * 8) calc(var(--u) * 6);
+}
+
+.specimen__list {
+  list-style: none;
+  padding: 0;
+  margin: calc(var(--u) * 8) 0 0;
+  display: grid;
+  gap: calc(var(--u) * 10);
+}
+
+.specimen__name {
+  font-size: var(--fs-h3);
+  line-height: var(--lh-h3);
+  color: var(--c-primary);
+}
+
+.specimen__meta {
+  color: var(--c-text-muted);
+}
+
+.specimen__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: calc(var(--u) * 8);
+  margin-top: calc(var(--u) * 3);
+}
+
+.specimen__figure {
+  margin: 0;
+}
+
+.specimen__figure canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+
+.specimen__figure figcaption {
+  color: var(--c-text-muted);
+}

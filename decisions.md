@@ -99,3 +99,14 @@ area; newest at the bottom of each section.
 - **A Challenger who loses sees the landing page's 32 px dunce cap at 3x under "You wear the cap".** The cap is the identity moment; on the phone it is the whole screen.
 - **The view model (`phone/view.ts`) is a pure function from the snapshot and the phone's own state to the headline, the lines and the scene.** The screen rules can be tested without a browser; the renderer only draws.
 - **Keyboard on the phone page: arrow keys aim, Enter places the knife, Enter again confirms.** Desktop testing and keyboard users; the same two steps as touch.
+
+## Cast sprites
+
+- **The reference PNGs are converted by `scripts/build-sprites.ts` with the copied PNG validation (`gridFromSourcePng`, Chalkboard as the source palette) into a committed `cast.generated.ts`; `npm run build` runs it first.** The build stops on any pixel that is not an exact Chalkboard color, as the prompt requires, and a fresh clone or the Docker build (no `docs/reference/`) still builds from the committed grids. A test keeps the committed grids identical to the PNGs whenever the PNGs are present.
+- **The Judge keeps the `ink` pixels of his shirt and sign.** The PNG uses Chalkboard's chalk white, which is `ink`; the profile discourages `ink` in sprites because it turns dark in Party Paper, but the game runs in Chalkboard and the art is finished.
+- **The cap overlay is a 17 x 21 cone: outline, `paper` lit side, `paper-shade` right side, an outline D as on the landing page's cap, and two `paper-shade` rows at the bottom where it meets the head.** The prompt's paper-shade edge; the D keeps it a dunce cap and not a party hat at 48 px.
+- **The cap sits with its brim center on a head anchor: Host (14, 3), Chat (11, 2); tested to cover the figure's top and to rest on its head pixels.** Anchors are named constants next to the art, as the profile asks; the test catches a cap that floats.
+- **The plain Chat figure (22 x 46): a bald, round head with two eyes and a mouth, a `secondary` shirt (Chat's color), `muted` trousers, outline shoes.** The prompt asks for a plain capped Chat figure and no new characters: it has no hair, no clothes detail and no props, and it is only ever "Chat" or "Challenger".
+- **On the host screen the Chat figure stands for the Challenger in the final (during the round and at the reveal), next to the Judge.** The final is Host against one viewer; the host screen needs someone to put the cap on when Chat loses.
+- **In a reveal the Host stands at the left edge with the "Saved by streamer privilege" stamp beside him; the tie line is two lines right of center ("6 tied for 2 spots", "random draw").** Stamp, tie line and Challenger label otherwise collide at 1x in 320 x 180; this way the Host's face stays visible and the stamp is read with him.
+- **The spread bars are capped so they never reach the headline.** A tall cake leaves only a few rows between the headline and the cake.

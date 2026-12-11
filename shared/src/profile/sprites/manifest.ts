@@ -9,6 +9,8 @@
  * Adapted from the landing repository: no replacement-PNG overrides at runtime, and the landing's
  * placeholder host (32 x 32), viewer avatars, brain cell and ROTTED stamp are not part of the game.
  */
+import { castHost, castJudge } from './art/cast.generated.ts'
+import { castCap, castChat } from './art/cast-extras.ts'
 import { dunceCap16, dunceCap32 } from './art/dunce-cap.ts'
 import { knife } from './art/knife.ts'
 import { MAX_TILT_STEP, SCALE_BEAMS, beamSpriteId, scaleBase, scalePan } from './art/scale.ts'
@@ -24,6 +26,10 @@ export interface SpriteEntry {
 }
 
 const entries: SpriteEntry[] = [
+  { id: 'cast-host', description: 'The Host (hand-drawn, converted from PNG)', placeholder: castHost },
+  { id: 'cast-judge', description: 'The Judge with his sign (hand-drawn, converted from PNG)', placeholder: castJudge },
+  { id: 'cast-chat', description: 'The plain Chat figure: the Challenger on the host screen', placeholder: castChat },
+  { id: 'cast-cap', description: 'Dunce cap overlay for 48 px figures, paper-shade edge on the head', placeholder: castCap },
   { id: 'logo-wordmark', description: 'The DUNCE DERBY wordmark with the cap', placeholder: wordmark },
   { id: 'dunce-cap-16', description: 'Dunce cap, small: favicon, loser icon', placeholder: dunceCap16 },
   { id: 'dunce-cap-32', description: 'Dunce cap, large: the phone of a capped Challenger', placeholder: dunceCap32 },

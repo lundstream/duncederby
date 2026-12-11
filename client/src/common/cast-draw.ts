@@ -1,11 +1,9 @@
 /**
  * Draws the cast on a stage: the Host, the Judge and the plain Chat figure, standing with their
- * feet on a given row and centered on a given column, optionally wearing the dunce cap.
- *
- * The sprites come from the asset manifest (role grids). A figure whose sprite is not in the
- * manifest is skipped, so the screens work while the cast is being drawn.
+ * feet on a given row and centered on a given column, optionally wearing the dunce cap overlay.
+ * All of them are role grids from the asset manifest.
  */
-import { SPRITE_IDS } from '@duncederby/shared/profile/sprites/manifest.ts'
+import { CAP_ANCHORS, CAST_CAP_BRIM } from '@duncederby/shared/profile/sprites/art/cast-extras.ts'
 import { drawSprite, sprite } from '../profile/sprites/bank.ts'
 import type { Pen } from './stage-draw.ts'
 
@@ -17,28 +15,21 @@ export const CAST_SPRITE: Record<CastMember, string> = {
   chat: 'cast-chat',
 }
 
-/** Where the cap sits on each figure, in that figure's pixels; filled in by the cast art. */
-export type CapAnchors = Partial<Record<CastMember, { x: number; y: number }>>
-
-let capAnchors: CapAnchors = {}
-let capSpriteId: string | null = null
-let capBrim = { x: 0, y: 0 }
-
-/** Registers the cap overlay and where it goes on each figure (called by the cast module). */
-export function registerCap(id: string, brim: { x: number; y: number }, anchors: CapAnchors): void {
-  capSpriteId = id
-  capBrim = brim
-  capAnchors = anchors
+/** Top-left of a figure standing with its feet on `feetY`, centered on `centerX`. */
+export function figureAt(who: CastMember, centerX: number, feetY: number, scale = 1): { x: number; y: number } {
+  const g = sprite(CAST_SPRITE[who])
+  return { x: centerX - Math.floor((g.width * scale) / 2), y: feetY - g.height * scale }
 }
 
 export function drawCastFigure(pen: Pen, who: CastMember, centerX: number, feetY: number, o: { cap?: boolean; scale?: number } = {}): void {
-  const id = CAST_SPRITE[who]
-  if (!SPRITE_IDS.includes(id)) return
   const k = o.scale ?? 1
-  const g = sprite(id)
-  const left = centerX - Math.floor((g.width * k) / 2)
-  const top = feetY - g.height * k
-  drawSprite(pen.ctx, id, left, top, pen.palette, k)
-  const anchor = capAnchors[who]
-  if (o.cap && capSpriteId && anchor) drawSprite(pen.ctx, capSpriteId, left + (anchor.x - capBrim.x) * k, top + (anchor.y - capBrim.y) * k, pen.palette, k)
+  const at = figureAt(who, centerX, feetY, k)
+  drawSprite(pen.ctx, CAST_SPRITE[who], at.x, at.y, pen.palette, k)
+  if (o.cap && who !== 'judge') drawCap(pen, who, at, k)
+}
+
+/** The cap on a figure whose top-left is `at`. */
+export function drawCap(pen: Pen, who: 'host' | 'chat', at: { x: number; y: number }, scale = 1, lift = 0): void {
+  const anchor = CAP_ANCHORS[who]
+  drawSprite(pen.ctx, 'cast-cap', at.x + (anchor.x - CAST_CAP_BRIM.x) * scale, at.y + (anchor.y - CAST_CAP_BRIM.y) * scale - lift, pen.palette, scale)
 }

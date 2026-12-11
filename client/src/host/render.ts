@@ -157,9 +157,9 @@ function reveal(pen: Pen, v: HostView): void {
   const headline = rv.replay ? 'Nobody cut · new cake' : rv.next === 'final' ? 'Challenger found' : `${rv.advancing} advance`
   text(pen, headline, 160, 0, { align: 'center', scale: fitScale(pen, headline, 300, [2, 1]), color: 'primary' })
 
-  // The Host's result over the Host; the Judge on the right.
+  // The Host's result over the Host (who stands at the edge, to leave room for the stamp); the Judge on the right.
   hostResult(pen, rv.host, 46)
-  drawCastFigure(pen, 'host', LEFT_X, FLOOR_Y)
+  drawCastFigure(pen, 'host', REVEAL_HOST_X, FLOOR_Y)
   drawCastFigure(pen, 'judge', RIGHT_X, FLOOR_Y)
 
   // Chat's side.
@@ -184,25 +184,26 @@ function reveal(pen: Pen, v: HostView): void {
   }
   if (rv.host) arrow(pen, p.origin.x + rv.host.position, p.origin.y - (rv.lines ? 10 : 4), 'primary')
 
-  // Below the cake: the Challenger, and the tie at the line if there was one.
-  let below = p.origin.y + p.cake.height + 6
-  if (rv.lines && rv.next === 'final') {
-    const ch = rv.lines.find((l) => l.advanced)
-    if (ch) below = label(pen, 'Challenger', p.origin.x + ch.position, below, { fill: 'success', ink: 'on-success' }).height + below + 2
-  }
+  // Below the cake: the tie at the line if there was one (two lines, clear of the stamp), otherwise
+  // in the round that decides it, a label on the Challenger's line.
+  const below = p.origin.y + p.cake.height + 6
   if (rv.tie) {
-    const t = tieLine(rv.tie)
-    text(pen, t, 160, Math.min(below, FLOOR_Y - 18), { align: 'center', color: 'accent' })
+    const [count, method] = tieLine(rv.tie).split(' · ')
+    text(pen, count ?? '', TIE_X, below, { align: 'center', color: 'accent' })
+    text(pen, method ?? '', TIE_X, below + 14, { align: 'center', color: 'accent' })
+  } else if (rv.lines && rv.next === 'final') {
+    const ch = rv.lines.find((l) => l.advanced)
+    if (ch) label(pen, 'Challenger', p.origin.x + ch.position, below, { fill: 'success', ink: 'on-success' })
   }
 
-  if (rv.hostSaved) savedStamp(pen)
+  if (rv.hostSaved) stamp(pen, ['Saved by', 'streamer', 'privilege'], STAMP_X, 118)
 }
 
-/** "Saved by streamer privilege", stamped across the Host. */
-function savedStamp(pen: Pen): void {
-  const lines = ['Saved by', 'streamer', 'privilege']
-  stamp(pen, lines, LEFT_X + 4, 122)
-}
+/** In a reveal the Host stands at the left edge, with the privilege stamp beside him. */
+const REVEAL_HOST_X = 22
+const STAMP_X = 72
+/** The tie lines sit a little right of center, so they never run into the stamp. */
+const TIE_X = 164
 
 /** "Host" and the Host's split, centered over the left column. */
 function hostResult(pen: Pen, cut: CutView | null, top: number): void {
@@ -304,8 +305,9 @@ export function hostOverlay(ctx: CanvasRenderingContext2D, choice: ScaleChoice, 
 /** How Chat's cuts are spread: one bar per column boundary above the cake, centered on it. */
 function spreadBars(ctx: CanvasRenderingContext2D, palette: Pen['palette'], p: PreparedCake, spread: readonly number[], k: number): void {
   const max = Math.max(1, ...spread)
-  const tallest = 22
   const baseY = p.origin.y - 6
+  // As tall as 22 px, but never into the headline (2x text, 36 px).
+  const tallest = Math.max(6, Math.min(22, baseY - 38))
   ctx.fillStyle = resolveColor(palette, 'secondary')
   spread.forEach((count, position) => {
     if (!count) return

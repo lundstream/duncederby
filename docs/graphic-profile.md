@@ -328,6 +328,10 @@ The table lists every manifest id and its size. A replacement PNG must have exac
 <!-- sprite-table:start -->
 | Sprite id | Size (px) | Use |
 |-----------|-----------|-----|
+| `cast-host` | 33 x 48 | The Host (hand-drawn, converted from PNG) |
+| `cast-judge` | 31 x 47 | The Judge with his sign (hand-drawn, converted from PNG) |
+| `cast-chat` | 22 x 46 | The plain Chat figure: the Challenger on the host screen |
+| `cast-cap` | 17 x 21 | Dunce cap overlay for 48 px figures, paper-shade edge on the head |
 | `logo-wordmark` | 41 x 39 | The DUNCE DERBY wordmark with the cap |
 | `dunce-cap-16` | 16 x 16 | Dunce cap, small: favicon, loser icon |
 | `dunce-cap-32` | 32 x 32 | Dunce cap, large: the phone of a capped Challenger |
@@ -542,3 +546,20 @@ in `decisions.md`.
   instead (see "The cast" below).
 - **The landing's placeholder host (32 x 32), viewer avatars, brain cell and ROTTED stamp are not
   used.** The cast replaces the host; the game has no other characters.
+
+### The cast
+
+- **The Host (33 x 48) and the Judge (31 x 47)** are hand-drawn PNGs in Chalkboard colors
+  (`docs/reference/sprites/`, not in git). `npm run sprites` (part of `npm run build`) converts them
+  into role grids in `shared/src/profile/sprites/art/cast.generated.ts` and stops with the file, the
+  color and the position if any pixel is not an exact Chalkboard color or is partly transparent.
+  Without the PNGs (a fresh clone, the Docker build) the committed grids are used.
+- **The dunce cap overlay (`cast-cap`, 17 x 21)** is drawn in code in the same style. Skin and cap
+  are both `paper` in Chalkboard, so the two rows where the cap meets the head are `paper-shade`.
+  It is placed with its brim center (`CAST_CAP_BRIM`) on a figure's head anchor (`CAP_ANCHORS`).
+- **The plain Chat figure (`cast-chat`, 22 x 46)** stands for the Challenger on the host screen: a
+  generic figure in Chat's color (`secondary`), not a character.
+- On the host screen the Host stands at the left during rounds and reveals, the Judge at the right
+  at every reveal, and in the final the Chat figure next to the Judge. The loser of the final wears
+  the cap: on the Host, or on the Chat figure (and on the Challenger's phone, as the 32 px cap at 3x).
+- `/specimen` shows every sprite at 1x, 2x and 4x on the stage color, and the capped figures.
