@@ -303,7 +303,9 @@ names the server. It checks that HEAD is on main, committed and pushed; finds th
 from this repository's git URL (no other stack is touched); checks that it builds main and has
 automatic updates off; stops if the stack sets `ROUND_MS` (it would override every game's round
 length); redeploys it from git with its environment variables exactly as they are (it prints their
-names only); checks again that the environment and the update setting did not change; and waits
+names only) plus one it manages, `BUILD_COMMIT`, set to the commit it deploys (Portainer's checkout
+has no `.git`, so this build argument is how the image learns its commit); checks again that the
+environment and the update setting did not change; and waits
 until `/health` on the server's port (or `PUBLIC_URL`) reports the pushed commit. The image build
 runs every test first, so it takes a few minutes.
 

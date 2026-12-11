@@ -11,8 +11,10 @@
  * - The stack is found by this repository's git URL (origin), exactly one; any other stack (another
  *   repository's) is never touched. It must build from main and have automatic updates off; this
  *   script never changes that setting and checks it again afterwards.
- * - The stack's environment variables are sent back as they are (names printed, never values). A
- *   non-empty ROUND_MS stops the deploy: it now overrides every game's round length.
+ * - The stack's environment variables are sent back as they are (names printed, never values), plus
+ *   one this script manages: BUILD_COMMIT, set to the commit it deploys. Portainer's checkout has no
+ *   .git folder, so the build argument is how the image learns its commit for /health. A non-empty
+ *   ROUND_MS stops the deploy: it now overrides every game's round length.
  * - Then /health on the server's port (the endpoint's host and the stack's HOST_PORT), or on
  *   PUBLIC_URL, must report the pushed commit; the build runs every test first, so this takes minutes.
  */
@@ -120,8 +122,10 @@ async function main(): Promise<void> {
   if (auto && (auto.Interval || auto.Webhook)) stop('The stack has automatic updates on; this deploy expects them off and does not change them.')
   say("Found this repository's stack: builds main, automatic updates off.")
 
-  const env = stack.Env ?? []
-  say(`Environment variables kept as they are: ${env.map((e) => e.name).join(', ') || 'none'}.`)
+  // Every variable as it is, except BUILD_COMMIT, the one this script manages.
+  const env = (stack.Env ?? []).filter((e) => e.name !== 'BUILD_COMMIT')
+  say(`Environment variables kept as they are: ${env.map((e) => e.name).join(', ') || 'none'}; BUILD_COMMIT set to the deployed commit.`)
+  const sent = [...env, { name: 'BUILD_COMMIT', value: head }]
   const roundMs = env.find((e) => e.name === 'ROUND_MS')?.value ?? ''
   if (roundMs.trim()) stop("ROUND_MS is set on the stack. It now overrides every game's round length; clear it on the stack first.")
 
@@ -168,7 +172,7 @@ async function main(): Promise<void> {
     await api(
       'PUT',
       `/api/stacks/${stack.Id}/git/redeploy?endpointId=${stack.EndpointId}`,
-      { env, prune: false, pullImage: false, repositoryReferenceName: ref, repositoryAuthentication: false },
+      { env: sent, prune: false, pullImage: false, repositoryReferenceName: ref, repositoryAuthentication: false },
       15 * 60_000,
     )
     say(`Portainer finished the redeploy after ${Math.round((Date.now() - started) / 1000)} s.`)
@@ -181,7 +185,9 @@ async function main(): Promise<void> {
   const after = await api<Stack>('GET', `/api/stacks/${stack.Id}`)
   if (after.AutoUpdate && (after.AutoUpdate.Interval || after.AutoUpdate.Webhook))
     stop('Automatic updates are on after the redeploy: turn them off on the stack.')
-  if (envKey(after.Env ?? []) !== envKey(env)) stop('The stack environment changed during the redeploy.')
+  const kept = (after.Env ?? []).filter((e) => e.name !== 'BUILD_COMMIT')
+  if (envKey(kept) !== envKey(env)) stop('The stack environment changed during the redeploy.')
+  if ((after.Env ?? []).find((e) => e.name === 'BUILD_COMMIT')?.value !== head) stop('The stack did not keep BUILD_COMMIT.')
   say('The stack still has its environment and automatic updates off.')
 
   const deadline = Date.now() + 15 * 60_000

@@ -7,13 +7,13 @@
 #   PUBLIC_URL       the public https origin addresses are built from; empty for local use
 #   ROUND_MS         overrides the length of every round in ms; empty keeps each game's own (leave it empty)
 #   TIME_ZONE        solo steps open on calendar dates here (default Europe/Stockholm)
-#   BUILD_COMMIT     only when the build context has no .git: the commit /health reports
+#   BUILD_COMMIT     the commit /health reports when the build context has no .git (npm run deploy sets it)
 services:
   game:
     build:
       context: .
       dockerfile: Dockerfile
-      # Only used when the build context has no .git: the commit /health reports.
+      # Only used when the build context has no .git (a Portainer checkout): the commit /health reports.
       args:
         BUILD_COMMIT: "${BUILD_COMMIT:-}"
     image: duncederby:latest

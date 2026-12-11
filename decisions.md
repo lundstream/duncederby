@@ -605,10 +605,16 @@ The contract did not change in this item. The foundation gained:
 - **`npm run deploy` finds the stack by this repository's git URL, not by a name or an id,** so
   nothing about the server needs to be in the repository, and a stack of another repository (the
   lab's, the landing page's) can never match. Exactly one match or it stops.
-- **It never changes the stack's settings: the environment goes back exactly as it was (compared
-  again afterwards), automatic updates must be off before and after, and the reference must be
-  main.** A non-empty `ROUND_MS` on the stack stops it, because that variable now overrides every
-  game's round length (The Judge's Rule's 80 s would shrink); the stack had none.
+- **It never changes the stack's settings: every environment variable goes back exactly as it was
+  (compared again afterwards), automatic updates must be off before and after, and the reference
+  must be main.** A non-empty `ROUND_MS` on the stack stops it, because that variable now overrides
+  every game's round length (The Judge's Rule's 80 s would shrink); the stack had none.
+- **One variable is added and kept current by the deploy: `BUILD_COMMIT`, the commit it deploys.**
+  Found on the first deploy: the new container answered `commit: unknown`. The same image built
+  locally from a fresh shallow clone (BuildKit and the classic builder alike) read the commit from
+  `.git`, so Portainer's own checkout of the repository has no `.git` folder. The build argument is
+  the only way left to tell the image its commit without changing the stack in any other way; the
+  `.git` route stays for local and other builds.
 - **Credentials only from the Windows user environment, read through PowerShell's
   `[Environment]::GetEnvironmentVariable(name, 'User')`** (the shell's own environment may predate
   them); on other systems the process environment. Every message is masked against the token, the
