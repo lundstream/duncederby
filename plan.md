@@ -36,6 +36,6 @@ Two milestones. Milestone 1 (this work): deployed and verified through the serve
 | 7 | Access and limits: ORGANIZER_TOKEN, Rehearsal or Measured, 6 hour expiry, occupancy and rate limits, ADMIN_TOKEN on every statistics route | done |
 | 8 | Statistics definitions: the two connection measures with both counts, N/A, durations, elimination to final | done |
 | 9 | PUBLIC_URL, proxy-safe sockets (WebSocket with long-polling fallback), heartbeat documented, no IP addresses | done |
-| R | Rehearsal bots (fourth message): `npm run rehearse`, Rehearsal rooms only, bot counts on stage and controls, expected statistics | todo |
+| R | Rehearsal bots (fourth message): `npm run rehearse`, Rehearsal rooms only, bot counts on stage and controls, expected statistics | done |
 | 10 | Verification: tests, hidden information, the eight-viewer acceptance game, long polling, browser pass, statistics with known answers, the bots, Docker | todo |
 | 11 | Secret scan, push, Portainer stack, verification through the server port with bots | todo |

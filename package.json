@@ -24,7 +24,8 @@
     "format": "biome check --write .",
     "sprites": "node --experimental-strip-types --no-warnings scripts/build-sprites.ts",
     "sim": "node --experimental-strip-types --no-warnings scripts/sim.ts",
-    "verify:browser": "node --experimental-strip-types --no-warnings scripts/verify-browser.mjs"
+    "verify:browser": "node --experimental-strip-types --no-warnings scripts/verify-browser.mjs",
+    "rehearse": "node --experimental-strip-types --no-warnings scripts/rehearse.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",

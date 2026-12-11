@@ -197,3 +197,35 @@ export async function openHost(
   }
   return c
 }
+
+export interface DriveOptions {
+  /** Games to play: the first started with Start, the rest with Play again. */
+  games: number
+  /** Where the Host cuts in a round (a column boundary), or null to miss it. */
+  cut(s: ControlSnapshot): number | null
+  /** Waits for a phase this long at most. */
+  timeoutMs?: number
+  /** Called after every reveal. */
+  onReveal?(s: ControlSnapshot): void | Promise<void>
+}
+
+/** Plays the Host's side through the control credential: start, cut, reveal, next, play again. */
+export async function driveHost(host: HostClient, o: DriveOptions): Promise<void> {
+  const ms = o.timeoutMs ?? 60_000
+  for (let game = 0; game < o.games; game++) {
+    const started = game === 0 ? await host.start() : await host.playAgain()
+    if (!started?.ok) throw new Error(`could not start game ${game + 1}: ${started && !started.ok ? started.error : 'no reply'}`)
+    for (;;) {
+      const open = await host.until((s) => s.phase === 'round-open' || s.phase === 'final-open', ms)
+      const position = o.cut(open)
+      if (position !== null) await host.cut(position)
+      await host.until((s) => s.phase === 'round-closed' || s.phase === 'final-closed', ms)
+      await host.advance()
+      const shown = await host.until((s) => s.phase === 'revealed' || s.phase === 'finished', ms)
+      await o.onReveal?.(shown)
+      if (shown.phase === 'finished') break
+      await host.advance()
+      await host.until((s) => s.phase === 'round-open' || s.phase === 'final-open', ms)
+    }
+  }
+}

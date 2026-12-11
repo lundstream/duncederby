@@ -144,6 +144,65 @@ to the final. Rehearsal games are hidden unless "Show rehearsal games" is on. "D
 log" saves `events.jsonl`. Scripts can send `Authorization: Bearer <ADMIN_TOKEN>` to `/api/stats`
 and `/api/log` instead of signing in.
 
+## Rehearse alone with bots
+
+```sh
+npm run rehearse -- --room <CODE> --viewers 8 --url <base address>
+```
+
+Joins an existing **Rehearsal** room as test viewers over real sockets (the simulation's client
+code). It needs no organizer or admin token; `--url` defaults to `http://localhost:8090`. It
+refuses a Measured room and says why, and the server refuses any client that says it is a bot in
+a Measured room too, so bots never count in the real statistics.
+
+- The bots act only on what an ordinary viewer receives; they never see the Host's cut, other
+  viewers' cuts or anything before a reveal.
+- Each waits a different share of its own clock before cutting and aims with a different skill,
+  from near perfect to poor (both from `--seed`, default 1, so a run is repeatable).
+- `--scenario mixed` (the default): one bot disconnects after its first confirmed cut and stays
+  away, one joins late during the second round (it spectates, then plays the rematch), the first
+  other bot to be eliminated leaves before the final, and in the rematch about half of the
+  eliminated bots cut again in the opening round while the rest stay connected without cutting.
+  With `--viewers 8`, seven bots play the first game and the eighth is the late one.
+- `--scenario clean`: every bot joins at once, stays, and cuts every round.
+- The stage and the controls say how many viewers are test bots, for example
+  "8 viewers · 7 test bots", so a real person playing among them is never misled. The log marks
+  bots (`viewer_joined` with `bot: true`, `game_started.bots`).
+- The command prints what each bot did in each round, and after each game the numbers it expects
+  on `/stats` for that game ("Still connected at the final" and "Rematch participation", as
+  counts). `--games N` stops it after N finished games; otherwise Ctrl+C disconnects the bots
+  cleanly and prints the expected numbers once more.
+
+### A solo rehearsal, step by step
+
+You need a computer, a phone, the organizer token and the admin token. Below, `<base>` is the
+game's address: `http://localhost:8090` locally, `http://<computer>:8090` on your network, or the
+public `https://` address.
+
+1. **Create a Rehearsal room.** Open `<base>/host`, type the organizer token, keep **Rehearsal**
+   selected, press **Create room**. Note the four-letter code (below: `ABCD`).
+2. **Open the stage.** Press **Copy stage URL for OBS** and add it in OBS as a browser source,
+   1280 x 720 (or just open it in a browser window). It shows the lobby with the join address
+   and "0 joined".
+3. **Open the controls on your phone.** Press **Open private controls** while the page is on
+   your phone, or long-press the button to copy its link and open it on the phone. The controls
+   show "Rehearsal" and the lobby.
+4. **Start the bots** on the computer:
+   `npm run rehearse -- --room ABCD --viewers 8 --url <base>`
+   The stage shows "7 joined" and "7 test bots"; the controls show
+   "Connected: 7 viewers · 7 test bots". (You can also join from another phone with the player
+   link: the stage then says "8 joined" and "7 test bots".)
+5. **Play a game.** On the phone press **Start**. Cut on the pad: drag to aim, let go, tap
+   **Confirm cut**. When the cuts are in, press **Reveal**, watch the stage, then **Next round**.
+   Cut badly once to see the privilege reveal: your cut, the last viewer in, the stamp, and on the
+   first save "A tie in the final now goes to the Challenger." Play through the final.
+6. **Play the rematch.** Press **Play again**. The late bot plays this time; about half of the
+   eliminated bots cut in the opening round. Play it to the end.
+7. **Compare the statistics.** Stop the bots with Ctrl+C (or let `--games 2` stop them) and note
+   the expected numbers they print for each game. Open `<base>/stats`, sign in with the admin
+   token, turn on **Show rehearsal games**, and compare "Still connected at the final" and
+   "Rematch participation" for the two games with what the bots printed.
+
 ## Simulation
 
 ```sh
