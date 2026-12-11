@@ -1,0 +1,31 @@
+# Dunce Derby prototype: one container, the game server serving the built client.
+#
+# Variables (optional):
+#   HOST_PORT   host port for the game (default 8090)
+#   ROUND_MS    length of a round in ms (default 15000; leave it for real games)
+services:
+  game:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: duncederby:latest
+    # The image only exists locally: always build it, never try to pull it from a registry.
+    pull_policy: build
+    ports:
+      - "${HOST_PORT:-8090}:8090"
+    environment:
+      PORT: "8090"
+      LOG_DIR: /data
+      ROUND_MS: "${ROUND_MS:-15000}"
+    volumes:
+      - duncederby-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8090/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  duncederby-data:

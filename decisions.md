@@ -130,3 +130,12 @@ area; newest at the bottom of each section.
 - **The simulation checks the server against the rules as it goes: every logged score equals the pixel count of the seeded cake, advancing = min(places, confirmed cuts), places match the plan, the final's winner follows the rules, and a confirmed cut survives its owner's disconnect.** A simulation that only prints could hide a wrong result; these checks fail the run (exit code 1).
 - **The three cases of addition 1 are scenarios (`--scenario one-confirms`, `three-confirm`, `nobody-confirms`) with fixed viewers cutting and no random misses or drops.** The message asks for the same cases in the simulation; fixed behaviour makes their outcome exact.
 - **The test suite runs N = 1, 2, 3, 7 and 8 and the three scenarios (about 26 s); N = 50 and 1000 are run by hand and recorded in docs/verification.md.** The large sizes take 40 s or more each, too slow for every test run.
+
+## Docker
+
+- **Two stages: the build stage installs everything, runs `npm test` and `npm run build`; the run stage has the production dependencies, `shared/src`, `server/src` and `client/dist` only.** A broken rule or test never reaches an image, and the image carries no dev tooling, tests' fixtures or `docs/`.
+- **`node:22-alpine`, the server started with `--experimental-strip-types`.** The same way it runs locally; no compiled copy of the server can drift from the source.
+- **Runs as the image's `node` user; the log lives on the `/data` volume (`duncederby-data` in compose).** No root in the container, and the log, the purpose of the test, survives rebuilds and restarts.
+- **Health check: `wget` on `/health` (busybox, already in alpine).** No extra packages.
+- **`docker-compose.yml`: `pull_policy: build`, the host port from `HOST_PORT` (default 8090), `ROUND_MS` passed through.** The prompt; the image exists only locally, so a pull would fail (as in the landing repository's Portainer setup).
+- **`.dockerignore` leaves out `docs/reference/`, `node_modules`, build output, `.verify` and `data`; checked in the running container (`/app/docs` does not exist) and over HTTP (`/docs/reference/...` is 404).** The prompt.
