@@ -5,16 +5,22 @@
  *
  * Phases: lobby -> round-open -> round-closed -> revealed -> (next round ...) -> final-open ->
  * final-closed -> finished -> (play again) -> round-open ...
- * After a round closes nothing is revealed until the Host advances (the space bar).
+ *
+ * Hidden information. When a round closes the rules engine moves the game on at once, but every
+ * snapshot is built from the state as of the last reveal (`shown`), so nobody (the Host included)
+ * learns a score, a split, the privilege outcome or who is out before the Host reveals it. The
+ * Host's cut position goes to the Host's control only; the stage and the viewers learn whether the
+ * Host has cut, never where.
  *
  * The room has no sockets and no real timers: time, scheduling, randomness and the event log are
- * injected, and it tells its listener when snapshots must be sent. The socket layer (io.ts) does
+ * injected, and it tells its listener whose snapshots must be sent. The socket layer (io.ts) does
  * the sending.
  */
 import { generateCake, splitAt, type Cake } from '@duncederby/shared/half-baked/cake.ts'
 import {
   ABSENT_DROP_MS,
   ADVANCE_COOLDOWN_MS,
+  type ControlSnapshot,
   type CutView,
   type ErrorCode,
   type FinalView,
@@ -22,10 +28,15 @@ import {
   type LastResult,
   type Phase,
   type PlayerStatus,
+  type Progress,
+  type PublicGame,
+  type PublicReveal,
+  type PublicRound,
   type RevealView,
-  type Role,
+  type RoomMode,
   type RoundView,
   type Snapshot,
+  type StageSnapshot,
 } from '@duncederby/shared/protocol.ts'
 import { deviation, type ScoredCut } from '@duncederby/shared/rules/cut.ts'
 import {
@@ -38,6 +49,7 @@ import {
   type RoundResult,
   type RoundSpec,
 } from '@duncederby/shared/rules/game.ts'
+import { ControlAuth } from './control-auth.ts'
 import type { LogEvent } from './event-log.ts'
 
 export interface RoomDeps {
@@ -52,22 +64,34 @@ export interface RoomDeps {
 }
 
 export interface RoomListener {
-  /** Every player's snapshot may have changed. */
+  /** Every snapshot may have changed. */
   all(): void
-  /** Only the Host's (and possibly one player's) snapshot changed. */
-  some(ids: readonly string[]): void
-  /** A cut arrived: the Host's counter. */
+  /** These viewers' snapshots changed. */
+  players(ids: readonly string[]): void
+  /** The stage's and the control's snapshots changed (counts, connections). */
+  public(): void
+  /** A cut arrived: the live counter on the stage and the control. */
   progress(): void
 }
 
 export interface Player {
   readonly id: string
+  /** The device token (viewers); empty for the Host, who is identified by controller sessions. */
   readonly token: string
-  readonly role: Role
+  readonly role: 'host' | 'viewer'
+  /** A test bot (npm run rehearse). */
+  readonly bot: boolean
   connected: boolean
   /** When the player was last connected (now, if connected). */
   lastSeen: number
   lastResult: LastResult | null
+}
+
+export interface RoomOptions {
+  mode: RoomMode
+  /** The control link's secret (see control-auth.ts). */
+  controlSecret: string
+  maxControlSessions?: number
 }
 
 interface StoredCut extends CutView {
@@ -90,46 +114,82 @@ interface OpenRound {
 
 interface GameRecord {
   id: string
+  /** The rules engine's state: moves on when a round closes. */
   state: GameState
+  /** The state as of the last reveal: what snapshots are built from. */
+  shown: GameState
   rematchOf: string | null
   viewers: Set<string>
+  bots: number
   /** Result of the last closed round, waiting for or shown in the reveal. */
   result: RoundResult | null
-  revealCache: Omit<RevealView, 'you'> | null
+  revealCache: PublicReveal | null
   finalCache: FinalView | null
   you: Map<string, RevealView['you']>
+  /** When the current reveal was shown (null before it). */
+  revealedAt: number | null
+  /** Enrolled viewers who were connected at some moment during the game. */
+  everConnected: Set<string>
+  /** When each eliminated viewer was told: the reveal of the round that put them out. */
+  eliminatedAt: Map<string, number>
 }
 
 export type Outcome<T = Record<never, never>> = ({ ok: true } & T) | { ok: false; error: ErrorCode }
 
 const hex = (n: number, digits: number): string => (n >>> 0).toString(16).padStart(8, '0').slice(-digits)
 
+const RUNNING: ReadonlySet<Phase> = new Set(['round-open', 'round-closed', 'revealed', 'final-open', 'final-closed'])
+
+interface Context {
+  viewersJoined: number
+  botsJoined: number
+  lateViewers: number
+  remaining: Set<string>
+}
+
 export class Room {
   readonly code: string
+  readonly mode: RoomMode
   readonly host: Player
   readonly createdAt: number
+  readonly control: ControlAuth
   phase: Phase = 'lobby'
+  /** Last time anything happened in the room (a message, a connection); rooms expire on it. */
+  lastActivity: number
   private readonly players = new Map<string, Player>()
   private readonly byToken = new Map<string, Player>()
+  /** Device tokens that opened the controls: they cannot also join as viewers. */
+  private readonly hostDevices = new Set<string>()
   private game: GameRecord | null = null
   private round: OpenRound | null = null
   private lastPhaseChange: number
   private readonly deps: RoomDeps
   listener: RoomListener | null = null
 
-  constructor(code: string, hostToken: string, deps: RoomDeps) {
+  constructor(code: string, deps: RoomDeps, options: RoomOptions) {
     this.code = code
     this.deps = deps
+    this.mode = options.mode
     this.createdAt = deps.now()
+    this.lastActivity = this.createdAt
     this.lastPhaseChange = this.createdAt
-    this.host = this.addPlayer(hostToken, 'host')
-    deps.log({ type: 'room_created', room: code })
+    this.control = new ControlAuth(options.controlSecret, deps.now, options.maxControlSessions)
+    this.host = this.addPlayer('', 'host', false)
+    deps.log({ type: 'room_created', room: code, mode: this.mode })
+  }
+
+  touch(): void {
+    this.lastActivity = this.deps.now()
   }
 
   /* ---------- Players ---------- */
 
   get size(): number {
     return this.players.size
+  }
+
+  get gameId(): string | null {
+    return this.game?.id ?? null
   }
 
   playerByToken(token: string): Player | undefined {
@@ -150,27 +210,33 @@ export class Room {
     return n
   }
 
-  private addPlayer(token: string, role: Role): Player {
+  private addPlayer(token: string, role: 'host' | 'viewer', bot: boolean): Player {
     let id = ''
     do id = `${role === 'host' ? 'h' : 'p'}${hex(this.deps.random32(), 8)}`
     while (this.players.has(id))
-    const p: Player = { id, token, role, connected: false, lastSeen: this.deps.now(), lastResult: null }
+    const p: Player = { id, token, role, bot, connected: false, lastSeen: this.deps.now(), lastResult: null }
     this.players.set(id, p)
-    this.byToken.set(token, p)
+    if (token) this.byToken.set(token, p)
     return p
   }
 
+  /** A device that opened the Host's controls. */
+  registerHostDevice(token: string): void {
+    this.hostDevices.add(token)
+  }
+
   /** A viewer opens the join link. Returns the player (existing for a known device). */
-  join(token: string, maxPlayers: number): Outcome<{ player: Player }> {
+  join(token: string, maxPlayers: number, options: { bot?: boolean } = {}): Outcome<{ player: Player }> {
+    if (this.hostDevices.has(token)) return { ok: false, error: 'host-device' }
+    const bot = options.bot === true
+    if (bot && this.mode !== 'rehearsal') return { ok: false, error: 'measured-room' }
     const known = this.byToken.get(token)
-    if (known) {
-      if (known.role === 'host') return { ok: false, error: 'host-device' }
-      return { ok: true, player: known }
-    }
+    if (known) return { ok: true, player: known }
     if (this.players.size >= maxPlayers) return { ok: false, error: 'room-full' }
-    const p = this.addPlayer(token, 'viewer')
+    const p = this.addPlayer(token, 'viewer', bot)
     const late = this.game !== null && this.phase !== 'lobby'
-    this.deps.log({ type: 'viewer_joined', room: this.code, player: p.id, late, game: late ? (this.game?.id ?? null) : null })
+    this.touch()
+    this.deps.log({ type: 'viewer_joined', room: this.code, player: p.id, late, bot, game: late ? (this.game?.id ?? null) : null })
     return { ok: true, player: p }
   }
 
@@ -178,8 +244,22 @@ export class Room {
     if (player.connected === connected) return
     player.connected = connected
     player.lastSeen = this.deps.now()
-    this.deps.log({ type: 'connection', room: this.code, player: player.id, role: player.role, connected, phase: this.phase, game: this.game?.id ?? null })
-    this.listener?.some([this.host.id])
+    this.touch()
+    const g = this.game
+    const running = RUNNING.has(this.phase)
+    this.deps.log({
+      type: 'connection',
+      room: this.code,
+      player: player.id,
+      role: player.role,
+      connected,
+      phase: this.phase,
+      game: g?.id ?? null,
+    })
+    if (connected && running && g?.viewers.has(player.id)) g.everConnected.add(player.id)
+    this.listener?.public()
+    // A disconnected player never keeps a round open.
+    if (!connected && player.role === 'viewer') this.closeIfEveryoneCut()
   }
 
   /** Viewers who would play if a game started now: connected, or gone for less than ABSENT_DROP_MS. */
@@ -189,12 +269,12 @@ export class Room {
   }
 
   statusOf(p: Player, remaining?: ReadonlySet<string>): PlayerStatus {
-    if (p.role === 'host') return 'host'
     const g = this.game
     if (!g || this.phase === 'lobby') return 'waiting'
     if (!g.viewers.has(p.id)) return 'late'
-    if (g.state.challenger === p.id && (g.state.phase === 'final' || g.state.phase === 'finished')) return 'challenger'
-    const stillIn = remaining ? remaining.has(p.id) : g.state.remaining.includes(p.id)
+    const shown = g.shown
+    if (shown.challenger === p.id && (shown.phase === 'final' || shown.phase === 'finished')) return 'challenger'
+    const stillIn = remaining ? remaining.has(p.id) : shown.remaining.includes(p.id)
     return stillIn ? 'playing' : 'out'
   }
 
@@ -205,10 +285,13 @@ export class Room {
     return this.beginGame(null)
   }
 
-  playAgain(): Outcome {
-    if (this.phase !== 'finished' || !this.game) return { ok: false, error: 'wrong-phase' }
-    const previous = this.game.id
-    return this.beginGame(previous)
+  /** Play again after `gameId`. A repeated press (the rematch already started) does nothing. */
+  playAgain(gameId?: string): Outcome<{ already?: boolean }> {
+    const g = this.game
+    if (!g) return { ok: false, error: 'wrong-phase' }
+    if (gameId !== undefined && g.rematchOf === gameId) return { ok: true, already: true }
+    if (this.phase !== 'finished' || (gameId !== undefined && g.id !== gameId)) return { ok: false, error: 'wrong-phase' }
+    return this.beginGame(g.id)
   }
 
   private beginGame(rematchOf: string | null): Outcome {
@@ -222,39 +305,74 @@ export class Room {
     )
     for (const p of this.players.values()) p.lastResult = null
     if (rematchOf) this.deps.log({ type: 'play_again', room: this.code, previousGame: rematchOf, game: id })
-    this.game = { id, state, rematchOf, viewers: new Set(state.viewers), result: null, revealCache: null, finalCache: null, you: new Map() }
+    const connected = viewers.filter((v) => v.connected).map((v) => v.id)
+    const bots = viewers.filter((v) => v.bot).map((v) => v.id)
+    this.game = {
+      id,
+      state,
+      shown: state,
+      rematchOf,
+      viewers: new Set(state.viewers),
+      bots: bots.length,
+      result: null,
+      revealCache: null,
+      finalCache: null,
+      you: new Map(),
+      revealedAt: null,
+      everConnected: new Set(connected),
+      eliminatedAt: new Map(),
+    }
+    this.touch()
     this.deps.log({
       type: 'game_started',
       room: this.code,
+      mode: this.mode,
       game: id,
       n: state.viewers.length,
       plan: [...state.plan],
       rematchOf,
       players: [...state.viewers],
+      connected,
+      bots,
       seed,
     })
     this.openRound()
     return { ok: true }
   }
 
-  /** The space bar: reveal a closed round, open the next one, or reveal the final. */
-  advance(): Outcome {
-    const now = this.deps.now()
-    if (now - this.lastPhaseChange < ADVANCE_COOLDOWN_MS) return { ok: false, error: 'too-soon' }
+  /** Reveals the closed round `played` of game `gameId`. Revealing it again does nothing. */
+  reveal(gameId: string, played: number): Outcome<{ already?: boolean }> {
     const g = this.game
-    if (!g) return { ok: false, error: 'wrong-phase' }
-    if (this.phase === 'round-closed') {
-      this.reveal()
-      return { ok: true }
-    }
-    if (this.phase === 'revealed') {
-      this.openRound()
-      return { ok: true }
-    }
-    if (this.phase === 'final-closed') {
-      this.reveal()
-      return { ok: true }
-    }
+    const round = this.round
+    if (!g || !round || g.id !== gameId) return { ok: false, error: 'wrong-phase' }
+    if (played < round.played) return { ok: true, already: true }
+    if (played > round.played) return { ok: false, error: 'wrong-round' }
+    if (this.phase === 'revealed' || this.phase === 'finished') return { ok: true, already: true }
+    if (this.phase !== 'round-closed' && this.phase !== 'final-closed') return { ok: false, error: 'wrong-phase' }
+    if (this.deps.now() - this.lastPhaseChange < ADVANCE_COOLDOWN_MS) return { ok: false, error: 'too-soon' }
+    this.showResult()
+    return { ok: true }
+  }
+
+  /** Opens the round after the revealed round `played`. Opening it again does nothing. */
+  next(gameId: string, played: number): Outcome<{ already?: boolean }> {
+    const g = this.game
+    const round = this.round
+    if (!g || !round || g.id !== gameId) return { ok: false, error: 'wrong-phase' }
+    if (round.played > played) return { ok: true, already: true }
+    if (round.played < played || this.phase !== 'revealed') return { ok: false, error: 'wrong-phase' }
+    if (this.deps.now() - this.lastPhaseChange < ADVANCE_COOLDOWN_MS) return { ok: false, error: 'too-soon' }
+    this.openRound()
+    return { ok: true }
+  }
+
+  /** The one action of the moment (tests and the simulation): reveal, or open the next round. */
+  advance(): Outcome<{ already?: boolean }> {
+    const g = this.game
+    const round = this.round
+    if (!g || !round) return { ok: false, error: 'wrong-phase' }
+    if (this.phase === 'revealed') return this.next(g.id, round.played)
+    if (this.phase === 'round-closed' || this.phase === 'final-closed') return this.reveal(g.id, round.played)
     return { ok: false, error: 'wrong-phase' }
   }
 
@@ -263,6 +381,7 @@ export class Room {
   private setPhase(phase: Phase): void {
     this.phase = phase
     this.lastPhaseChange = this.deps.now()
+    this.touch()
   }
 
   private openRound(): void {
@@ -288,9 +407,11 @@ export class Room {
     g.result = null
     g.revealCache = null
     g.finalCache = null
+    g.revealedAt = null
     g.you = new Map()
     this.setPhase(spec.kind === 'final' ? 'final-open' : 'round-open')
     if (round.played > 0 || spec.kind === 'final') this.logConnections(spec.kind === 'final' ? 'final' : 'round')
+    if (spec.kind === 'final') this.logWaits(now)
     this.deps.log({
       type: 'round_opened',
       room: this.code,
@@ -304,7 +425,9 @@ export class Room {
       places: spec.places,
       connected: connectedAtOpen.size,
     })
-    round.cancel = this.deps.schedule(() => this.closeRound(), this.deps.roundMs + this.deps.graceMs)
+    // A confirmation counts if it arrives within graceMs after the clock's zero; the round closes
+    // one millisecond after that.
+    round.cancel = this.deps.schedule(() => this.closeRound(), this.deps.roundMs + this.deps.graceMs + 1)
     this.listener?.all()
   }
 
@@ -332,7 +455,17 @@ export class Room {
       eliminated: count(eliminated),
       late: count(late),
       host: this.host.connected,
+      // At the final, who exactly: the statistics leave out absent viewers.
+      ...(at === 'final' ? { eliminatedIds: eliminated, eliminatedConnected: eliminated.filter((id) => this.players.get(id)?.connected) } : {}),
     })
+  }
+
+  /** At the final's opening: for each eliminated viewer, the time since they were told they were out. */
+  private logWaits(now: number): void {
+    const g = this.game as GameRecord
+    const waits: Record<string, number> = {}
+    for (const [id, at] of g.eliminatedAt) waits[id] = now - at
+    this.deps.log({ type: 'elimination_to_final', room: this.code, game: g.id, waits })
   }
 
   /** A player's cut. Confirmed cuts are final: a second cut for the same round returns the first. */
@@ -351,6 +484,7 @@ export class Room {
     const { left, right } = splitAt(round.cake, position)
     const stored: StoredCut = { position, left, right, timeMs: now - round.openedAt }
     round.cuts.set(playerId, stored)
+    this.touch()
     const d = deviation(stored)
     this.deps.log({
       type: 'cut',
@@ -367,12 +501,26 @@ export class Room {
       share: Math.round((d / (left + right)) * 1e6) / 1e6,
       timeMs: stored.timeMs,
     })
-    if (round.cuts.size === round.viewers.size + 1) this.closeRound()
-    else this.listener?.progress()
+    if (!this.closeIfEveryoneCut()) {
+      this.listener?.progress()
+      if (isHost) this.listener?.public()
+    }
     return { ok: true, played, position }
   }
 
-  /** The deadline passed, or everybody cut. Computes the result; nothing is shown until the Host advances. */
+  /**
+   * A round ends early only when the Host and every enrolled player in it who is connected right
+   * now have confirmed. Returns whether it closed.
+   */
+  private closeIfEveryoneCut(): boolean {
+    const round = this.round
+    if (!round || round.closed || !round.cuts.has(this.host.id)) return false
+    for (const id of round.viewers) if (!round.cuts.has(id) && this.players.get(id)?.connected) return false
+    this.closeRound()
+    return true
+  }
+
+  /** The deadline passed, or everybody connected cut. Computes the result; nothing is shown until the Host reveals it. */
   closeRound(): void {
     const round = this.round
     const g = this.game
@@ -380,6 +528,7 @@ export class Room {
     round.closed = true
     round.cancel?.()
     round.cancel = null
+    const now = this.deps.now()
     const scored = (id: string): ScoredCut | null => {
       const c = round.cuts.get(id)
       return c ? { left: c.left, right: c.right } : null
@@ -406,10 +555,13 @@ export class Room {
       players: round.viewers.size,
       connectedAtOpen: round.connectedAtOpen.size,
       connectedOrCut,
+      // Who could have cut: the statistics leave out absent viewers.
+      connectedIds: [...round.viewers].filter((id) => round.cuts.has(id) || round.connectedAtOpen.has(id)),
       cuts: viewerCuts,
       missed: round.viewers.size - viewerCuts,
       hostCut: round.cuts.has(this.host.id),
-      early: this.deps.now() < round.deadline + this.deps.graceMs,
+      early: now < round.deadline + this.deps.graceMs,
+      durationMs: now - round.openedAt,
     })
     if (result.kind === 'qualifying') this.logQualifying(result, round)
     else this.logFinal(result)
@@ -466,10 +618,12 @@ export class Room {
     })
   }
 
-  private reveal(): void {
+  /** The reveal: the shown state catches up with the rules engine. */
+  private showResult(): void {
     const g = this.game as GameRecord
     const round = this.round as OpenRound
     const result = g.result as RoundResult
+    const now = this.deps.now()
     const cutView = (id: string): CutView | null => {
       const c = round.cuts.get(id)
       return c ? { position: c.position, left: c.left, right: c.right } : null
@@ -480,9 +634,7 @@ export class Room {
         const p = this.players.get(r.id)
         if (p) p.lastResult = { kind: 'qualifying', number: result.number, cut: cutView(r.id), advanced: r.advanced }
       }
-      const host = this.host
-      host.lastResult = { kind: 'qualifying', number: result.number, cut: cutView(host.id), advanced: true }
-      // Your own result, per viewer in the round.
+      this.host.lastResult = { kind: 'qualifying', number: result.number, cut: cutView(this.host.id), advanced: true }
       const drawCandidates = new Set(result.tie?.draw?.candidates ?? [])
       const drawWinners = new Set(result.tie?.draw?.winners ?? [])
       for (const r of result.results) {
@@ -493,6 +645,7 @@ export class Room {
           drawn: drawCandidates.has(r.id) ? (drawWinners.has(r.id) ? 'won' : 'lost') : null,
         })
       }
+      for (const id of result.eliminated) g.eliminatedAt.set(id, now)
     } else {
       const hostCut = cutView(this.host.id)
       const chCut = cutView(result.challenger)
@@ -501,73 +654,87 @@ export class Room {
       const ch = this.players.get(result.challenger)
       if (ch) ch.lastResult = { kind: 'final', number, cut: chCut, advanced: result.winner !== 'host' }
     }
+    g.shown = g.state
+    g.revealedAt = now
     this.setPhase(result.kind === 'final' ? 'finished' : 'revealed')
     this.deps.log({ type: 'revealed', room: this.code, game: g.id, played: round.played, kind: result.kind })
+    if (result.kind === 'final') {
+      const absent = [...g.viewers].filter((id) => !g.everConnected.has(id))
+      this.deps.log({ type: 'game_ended', room: this.code, game: g.id, absent })
+    }
     this.listener?.all()
   }
 
   /* ---------- Snapshots ---------- */
 
   snapshotFor(playerId: string): Snapshot {
-    return this.buildSnapshot(this.players.get(playerId) as Player, this.snapshotContext())
+    return this.buildSnapshot(this.players.get(playerId) as Player, this.context())
   }
 
-  /** Snapshots for many players at once; the counts every snapshot shares are computed once. */
-  snapshotsFor(ids: readonly string[]): Map<string, Snapshot> {
-    const ctx = this.snapshotContext()
+  /** Viewer snapshots for many players at once; the counts every snapshot shares are computed once. */
+  snapshotsFor(ids: Iterable<string>): Map<string, Snapshot> {
+    const ctx = this.context()
     const out = new Map<string, Snapshot>()
     for (const id of ids) {
       const p = this.players.get(id)
-      if (p) out.set(id, this.buildSnapshot(p, ctx))
+      if (p && p.role === 'viewer') out.set(id, this.buildSnapshot(p, ctx))
     }
     return out
   }
 
-  private snapshotContext(): { viewersJoined: number; lateViewers: number; remaining: Set<string> } {
+  private context(): Context {
     const g = this.game
     let viewersJoined = 0
+    let botsJoined = 0
     let lateViewers = 0
-    if (this.phase === 'lobby') viewersJoined = this.eligibleViewers().length
-    else {
+    if (this.phase === 'lobby') {
+      for (const v of this.eligibleViewers()) {
+        viewersJoined++
+        if (v.bot) botsJoined++
+      }
+    } else {
       for (const v of this.players.values()) {
         if (v.role !== 'viewer' || !v.connected) continue
         viewersJoined++
+        if (v.bot) botsJoined++
         if (g && !g.viewers.has(v.id)) lateViewers++
       }
     }
-    return { viewersJoined, lateViewers, remaining: new Set(g?.state.remaining ?? []) }
+    return { viewersJoined, botsJoined, lateViewers, remaining: new Set(g?.shown.remaining ?? []) }
   }
 
-  private buildSnapshot(p: Player, ctx: { viewersJoined: number; lateViewers: number; remaining: Set<string> }): Snapshot {
+  private buildSnapshot(p: Player, ctx: Context): Snapshot {
     const g = this.game
     return {
       room: this.code,
       phase: this.phase,
-      you: { id: p.id, role: p.role, status: this.statusOf(p, ctx.remaining), lastResult: p.lastResult },
+      you: { id: p.id, status: this.statusOf(p, ctx.remaining), lastResult: p.lastResult },
       viewersJoined: ctx.viewersJoined,
+      botsJoined: ctx.botsJoined,
       lateViewers: ctx.lateViewers,
       game: g && this.phase !== 'lobby' ? this.gameView(g, p) : null,
     }
   }
 
   private gameView(g: GameRecord, p: Player): GameView {
+    const round = this.publicRound()
     return {
       id: g.id,
       n: g.state.viewers.length,
+      bots: g.bots,
       plan: [...g.state.plan],
-      remaining: g.state.remaining.length,
-      hostSaves: g.state.hostSaves,
-      round: this.roundView(p),
+      remaining: g.shown.remaining.length,
+      hostSaves: g.shown.hostSaves,
+      round: round ? this.roundView(round, p) : null,
       reveal: this.phase === 'revealed' ? this.revealView(g, p) : null,
       final: this.phase === 'finished' ? this.finalView(g) : null,
       rematch: g.rematchOf !== null,
     }
   }
 
-  private roundView(p: Player): RoundView | null {
+  private publicRound(): PublicRound | null {
     const round = this.round
     if (!round) return null
-    const yours = round.cuts.get(p.id)
     const open = !round.closed
     return {
       played: round.played,
@@ -582,15 +749,25 @@ export class Room {
       open,
       cutCount: round.cuts.size,
       playerCount: round.viewers.size + 1,
-      youPlay: p.role === 'host' || round.viewers.has(p.id),
-      yourCut: yours ? { position: yours.position } : null,
+      hostCut: round.cuts.has(this.host.id),
     }
   }
 
+  private roundView(base: PublicRound, p: Player): RoundView {
+    const round = this.round as OpenRound
+    const yours = round.cuts.get(p.id)
+    return { ...base, youPlay: round.viewers.has(p.id), yourCut: yours ? { position: yours.position } : null }
+  }
+
   private revealView(g: GameRecord, p: Player): RevealView | null {
+    const pub = this.publicReveal(g)
+    return pub ? { ...pub, you: g.you.get(p.id) ?? null } : null
+  }
+
+  private publicReveal(g: GameRecord): PublicReveal | null {
     const result = g.result
     const round = this.round
-    if (!result || result.kind !== 'qualifying' || !round) return null
+    if (this.phase !== 'revealed' || !result || result.kind !== 'qualifying' || !round) return null
     if (!g.revealCache) {
       const cutView = (id: string): CutView | null => {
         const c = round.cuts.get(id)
@@ -638,13 +815,13 @@ export class Room {
         remaining: g.state.remaining.length,
       }
     }
-    return { ...g.revealCache, you: g.you.get(p.id) ?? null }
+    return g.revealCache
   }
 
   private finalView(g: GameRecord): FinalView | null {
     const result = g.result
     const round = this.round
-    if (!result || result.kind !== 'final' || !round) return null
+    if (this.phase !== 'finished' || !result || result.kind !== 'final' || !round) return null
     if (!g.finalCache) {
       const cutView = (id: string): CutView | null => {
         const c = round.cuts.get(id)
@@ -664,14 +841,59 @@ export class Room {
     return g.finalCache
   }
 
-  /** Progress for the Host's counter during a round. */
-  progress(): { played: number; cutCount: number; playerCount: number; viewersJoined: number } {
+  /** What may be on stream. */
+  stageSnapshot(): StageSnapshot {
+    const ctx = this.context()
+    const g = this.game
+    let game: PublicGame | null = null
+    if (g && this.phase !== 'lobby') {
+      game = {
+        id: g.id,
+        n: g.state.viewers.length,
+        bots: g.bots,
+        plan: [...g.state.plan],
+        remaining: g.shown.remaining.length,
+        hostSaves: g.shown.hostSaves,
+        rematch: g.rematchOf !== null,
+        round: this.publicRound(),
+        reveal: this.publicReveal(g),
+        final: this.finalView(g),
+        revealAgeMs: g.revealedAt === null ? null : this.deps.now() - g.revealedAt,
+      }
+    }
+    return {
+      room: this.code,
+      mode: this.mode,
+      phase: this.phase,
+      viewersJoined: ctx.viewersJoined,
+      botsJoined: ctx.botsJoined,
+      lateViewers: ctx.lateViewers,
+      game,
+    }
+  }
+
+  /** The Host's control: the stage's view plus the Host's own cut. */
+  controlSnapshot(controllers: number): ControlSnapshot {
+    const round = this.round
+    const mine = round && this.game ? round.cuts.get(this.host.id) : undefined
+    return {
+      ...this.stageSnapshot(),
+      yourCut: mine && round ? { played: round.played, position: mine.position } : null,
+      controllers,
+    }
+  }
+
+  /** The live counter for the stage and the control during a round. */
+  progress(): Progress {
     const r = this.round
+    const ctx = this.context()
     return {
       played: r?.played ?? -1,
       cutCount: r?.cuts.size ?? 0,
       playerCount: r ? r.viewers.size + 1 : 0,
-      viewersJoined: this.phase === 'lobby' ? this.eligibleViewers().length : this.connectedCount() - (this.host.connected ? 1 : 0),
+      hostCut: r ? r.cuts.has(this.host.id) : false,
+      viewersJoined: ctx.viewersJoined,
+      botsJoined: ctx.botsJoined,
     }
   }
 

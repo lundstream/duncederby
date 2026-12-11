@@ -1,23 +1,25 @@
 /**
- * The host screen: a 320 x 180 stage meant to be captured in a stream. Every state is readable in
- * a 320 x 180 thumbnail: the words that matter are drawn at 2x or larger.
+ * The stage: a 320 x 180 view loaded as a browser source in streaming software. It takes no
+ * input and draws only what may be on stream: the lobby with the join address and the room code,
+ * the cake, the clock, how many have cut, whether the Host has cut (a state, never where), and
+ * every reveal. Every state is readable in a 320 x 180 thumbnail.
  *
  * Layout: a left column (the Host and the round), the cake in the middle, a right column (Chat, the
- * clock, the Judge). Lines that mark column boundaries (cuts) are drawn by `overlay` at device
+ * clock, the Judge). Lines that mark column boundaries (cuts) are drawn by `stageOverlay` at device
  * resolution after the virtual frame is scaled.
  */
-import { tieLine, roundTitle, type CutView, type Snapshot } from '@duncederby/shared/protocol.ts'
+import { type CutView, type PublicReveal, type StageSnapshot, roundTitle, tieLine } from '@duncederby/shared/protocol.ts'
 import { resolveColor } from '@duncederby/shared/profile/palettes.ts'
 import { drawCastFigure } from '../common/cast-draw.ts'
 import { preparedCake } from '../common/cakes.ts'
-import type { CutSender } from '../common/net.ts'
 import { type Pen, arrow, boundaryMark, fill, fitScale, label, splitShort, splitText, stamp, text } from '../common/stage-draw.ts'
-import { type PreparedCake, type StageLayout, drawCutLine, drawKnife, drawPlate, knifeRestY } from '../half-baked/scene.ts'
+import { type PreparedCake, type StageLayout, drawPlate } from '../half-baked/scene.ts'
 import type { ScaleChoice } from '../profile/pixel-stage.ts'
 import { drawGrid, drawSprite } from '../profile/sprites/bank.ts'
+import { STAMP_LINES, privilegeSequence, privilegeStep } from './privilege.ts'
 
-export const HOST_W = 320
-export const HOST_H = 180
+export const STAGE_W = 320
+export const STAGE_H = 180
 /** Feet of the figures stand on this row; the floor starts below it. */
 export const FLOOR_Y = 172
 // Columns: left 0..100 (the Host), right 220..320 (Chat, the Judge); the cake (at most 112 px wide) between.
@@ -26,29 +28,32 @@ const RIGHT_X = 270 // center of the right column
 const COLUMN_W = 98
 
 /** While cutting: the cake on its plate in the middle. */
-export const ROUND_LAYOUT: StageLayout = { width: HOST_W, height: HOST_H, cakeCenter: { x: 160, y: 100 }, pivot: { x: 160, y: 200 } }
+export const ROUND_LAYOUT: StageLayout = { width: STAGE_W, height: STAGE_H, cakeCenter: { x: 160, y: 100 }, pivot: { x: 160, y: 200 } }
 /** At a reveal: the cake alone, under the headline, with room for the spread above and the tie below. */
-export const REVEAL_LAYOUT: StageLayout = { width: HOST_W, height: HOST_H, cakeCenter: { x: 160, y: 94 }, pivot: { x: 160, y: 200 } }
+export const REVEAL_LAYOUT: StageLayout = { width: STAGE_W, height: STAGE_H, cakeCenter: { x: 160, y: 94 }, pivot: { x: 160, y: 200 } }
+/** The final's cake: in the middle, under the result, with the reason below it. */
+export const FINAL_LAYOUT: StageLayout = { width: STAGE_W, height: STAGE_H, cakeCenter: { x: 160, y: 94 }, pivot: { x: 160, y: 200 } }
 
-export interface HostView {
-  snap: Snapshot
+export interface StageView {
+  snap: StageSnapshot
   /** Milliseconds left on the clock. */
   timeLeft: number
-  /** The boundary under the mouse while the Host aims, or null. */
-  aim: number | null
-  cut: CutSender
-  chatCut: number
-  chatTotal: number
-  /** e.g. "duncederby.example.com/BCDF" */
+  /** Confirmed cuts so far (the live counter), the Host's included. */
+  cutCount: number
+  hostCut: boolean
+  viewersJoined: number
+  botsJoined: number
+  /** e.g. "play.example.com/BCDF" */
   joinAddress: string
+  /** How long the current reveal has been showing, in ms (for the privilege sequence). */
+  revealAge: number
 }
 
-export function renderHost(pen: Pen, v: HostView): void {
-  fill(pen, 0, 0, HOST_W, HOST_H, 'stage')
-  fill(pen, 0, FLOOR_Y, HOST_W, HOST_H - FLOOR_Y, 'bg')
-  fill(pen, 0, FLOOR_Y, HOST_W, 1, 'outline')
-  const s = v.snap
-  switch (s.phase) {
+export function renderStage(pen: Pen, v: StageView): void {
+  fill(pen, 0, 0, STAGE_W, STAGE_H, 'stage')
+  fill(pen, 0, FLOOR_Y, STAGE_W, STAGE_H - FLOOR_Y, 'bg')
+  fill(pen, 0, FLOOR_Y, STAGE_W, 1, 'outline')
+  switch (v.snap.phase) {
     case 'lobby':
       lobby(pen, v)
       break
@@ -67,9 +72,14 @@ export function renderHost(pen: Pen, v: HostView): void {
   }
 }
 
+/** "7 test bots", or null without bots. */
+function botsText(bots: number): string | null {
+  return bots > 0 ? `${bots} test ${bots === 1 ? 'bot' : 'bots'}` : null
+}
+
 /* ---------- Lobby ---------- */
 
-function lobby(pen: Pen, v: HostView): void {
+function lobby(pen: Pen, v: StageView): void {
   drawSprite(pen.ctx, 'logo-wordmark', LEFT_X - 41, 14, pen.palette, 2)
   text(pen, 'Half Baked', LEFT_X, 104, { align: 'center', color: 'primary' })
   text(pen, 'Cut it 50/50', LEFT_X, 122, { align: 'center', color: 'text-muted' })
@@ -81,15 +91,18 @@ function lobby(pen: Pen, v: HostView): void {
   text(pen, v.joinAddress, cx, 26, { align: 'center', scale: addrScale, color: 'primary' })
   text(pen, 'Room code', cx, 66, { align: 'center', color: 'text-muted' })
   label(pen, v.snap.room, cx, 86, { scale: 3, fill: 'primary', ink: 'on-primary', padX: 8, padY: 6 })
-  const n = v.snap.viewersJoined
-  text(pen, `${n} joined`, cx, 136, { align: 'center', scale: 2, color: n > 0 ? 'success' : 'text-muted' })
+  const n = v.viewersJoined
+  text(pen, `${n} joined`, cx, 132, { align: 'center', scale: 2, color: n > 0 ? 'success' : 'text-muted' })
+  const bots = botsText(v.botsJoined)
+  if (bots) text(pen, bots, cx, 160, { align: 'center', color: 'accent' })
 }
 
 /* ---------- A round (open or closed) ---------- */
 
-function round(pen: Pen, v: HostView): void {
-  const r = v.snap.game?.round
-  if (!r) return
+function round(pen: Pen, v: StageView): void {
+  const g = v.snap.game
+  const r = g?.round
+  if (!g || !r) return
   const p = preparedCake(r.cakeSeed, ROUND_LAYOUT)
   const final = r.kind === 'final'
 
@@ -98,71 +111,72 @@ function round(pen: Pen, v: HostView): void {
   const sub = final ? 'Host vs Challenger' : r.replay ? 'New cake' : `${r.places} advance`
   text(pen, sub, 6, 38, { color: 'text' })
 
-  // The cake on its plate, and the Host's knife.
+  // The cake on its plate. No knife and no line: where the Host aims is never on stream.
   drawPlate(pen.ctx, p, pen.palette, true)
   drawGrid(pen.ctx, p.cakeGrid, p.origin.x, p.origin.y, pen.palette)
-  const knifeAt = hostKnife(v)
-  if (knifeAt !== null) drawKnife(pen.ctx, p.origin.x + knifeAt, knifeRestY(p), pen.palette)
 
   // The clock, or that the cuts are in.
   if (r.open) {
     const secs = Math.ceil(v.timeLeft / 1000)
-    text(pen, String(secs), HOST_W - 8, 0, { scale: 3, align: 'right', color: secs <= 5 ? 'danger' : 'text' })
+    text(pen, String(secs), STAGE_W - 8, 0, { scale: 3, align: 'right', color: secs <= 5 ? 'danger' : 'text' })
   } else {
-    text(pen, 'Cuts are in', HOST_W - 6, 6, { align: 'right', color: 'primary' })
-    text(pen, 'Reveal next', HOST_W - 6, 24, { align: 'right', color: 'text-muted' })
+    text(pen, 'Cuts are in', STAGE_W - 6, 6, { align: 'right', color: 'primary' })
+    text(pen, 'Reveal next', STAGE_W - 6, 24, { align: 'right', color: 'text-muted' })
   }
 
-  // The Host's status above the Host.
-  const hostLine = hostStatus(v)
+  // Whether the Host has cut, as a state only.
   text(pen, 'Host', LEFT_X, 88, { align: 'center', color: 'primary' })
-  text(pen, hostLine, LEFT_X, 104, { align: 'center', color: hostLine === 'Missed' ? 'danger' : 'text' })
+  const hostLine = v.hostCut ? 'Cut locked' : r.open ? 'Cutting' : 'No cut'
+  text(pen, hostLine, LEFT_X, 104, { align: 'center', color: v.hostCut ? 'success' : r.open ? 'text' : 'danger' })
   drawCastFigure(pen, 'host', LEFT_X, FLOOR_Y)
 
-  // Chat's counter, or the Challenger's status in the final.
+  const chatCut = Math.max(0, v.cutCount - (v.hostCut ? 1 : 0))
   if (final) {
     text(pen, 'Challenger', RIGHT_X, 88, { align: 'center', color: 'secondary' })
-    const done = v.chatCut > 0
-    text(pen, done ? 'Locked in' : r.open ? 'Cutting' : 'Missed', RIGHT_X, 104, { align: 'center', color: done ? 'success' : r.open ? 'text' : 'danger' })
+    const done = chatCut > 0
+    text(pen, done ? 'Cut locked' : r.open ? 'Cutting' : 'No cut', RIGHT_X, 104, {
+      align: 'center',
+      color: done ? 'success' : r.open ? 'text' : 'danger',
+    })
     drawCastFigure(pen, 'chat', RIGHT_X, FLOOR_Y)
   } else {
-    text(pen, 'Chat', RIGHT_X, 100, { align: 'center', color: 'secondary' })
-    const count = `${v.chatCut} / ${v.chatTotal}`
-    text(pen, count, RIGHT_X, 118, { align: 'center', scale: fitScale(pen, count, 88, [2, 1]) })
-    text(pen, 'cut', RIGHT_X, 152, { align: 'center', color: 'text-muted' })
+    text(pen, 'Chat', RIGHT_X, 92, { align: 'center', color: 'secondary' })
+    const count = `${chatCut} / ${r.playerCount - 1}`
+    text(pen, count, RIGHT_X, 110, { align: 'center', scale: fitScale(pen, count, 88, [2, 1]) })
+    text(pen, 'cut', RIGHT_X, 144, { align: 'center', color: 'text-muted' })
+    const bots = botsText(g.bots)
+    if (bots) text(pen, bots, RIGHT_X, 158, { align: 'center', color: 'accent' })
   }
-}
-
-/** Where the Host's knife is: the locked or sending cut, else the aim. */
-function hostKnife(v: HostView): number | null {
-  if (v.cut.state === 'locked' || v.cut.state === 'sending') return v.cut.position
-  const r = v.snap.game?.round
-  return r?.open ? v.aim : null
-}
-
-function hostStatus(v: HostView): string {
-  const r = v.snap.game?.round
-  if (v.cut.state === 'locked') return 'Locked in'
-  if (v.cut.state === 'sending') return 'Sending'
-  if (!r?.open) return 'Missed'
-  return 'Aiming'
 }
 
 /* ---------- Reveal of a qualifying round ---------- */
 
-function reveal(pen: Pen, v: HostView): void {
+/** In a reveal the Host stands at the left edge. */
+const REVEAL_HOST_X = 22
+/** The tie lines sit a little right of center. */
+const TIE_X = 164
+
+function reveal(pen: Pen, v: StageView): void {
   const rv = v.snap.game?.reveal
   if (!rv) return
   text(pen, roundTitle({ kind: 'qualifying', number: rv.number }), LEFT_X, 28, { align: 'center', color: 'text-muted' })
   const headline = rv.replay ? 'Nobody cut · new cake' : rv.next === 'final' ? 'Challenger found' : `${rv.advancing} advance`
   text(pen, headline, 160, 0, { align: 'center', scale: fitScale(pen, headline, 300, [2, 1]), color: 'primary' })
 
-  // The Host's result over the Host (who stands at the edge, to leave room for the stamp); the Judge on the right.
-  hostResult(pen, rv.host, 46)
+  const p = preparedCake(rv.cakeSeed, REVEAL_LAYOUT)
+  drawGrid(pen.ctx, p.cakeGrid, p.origin.x, p.origin.y, pen.palette)
+  if (rv.lines) for (const l of rv.lines) arrow(pen, p.origin.x + l.position, p.origin.y - 4, l.advanced ? 'success' : 'secondary')
+  if (rv.host) arrow(pen, p.origin.x + rv.host.position, p.origin.y - (rv.lines ? 10 : 4), 'primary')
   drawCastFigure(pen, 'host', REVEAL_HOST_X, FLOOR_Y)
   drawCastFigure(pen, 'judge', RIGHT_X, FLOOR_Y)
 
-  // Chat's side.
+  const seq = privilegeSequence(rv)
+  if (seq) {
+    savedReveal(pen, v, rv)
+    return
+  }
+
+  hostResult(pen, 'Host', rv.host, 46)
   text(pen, 'Chat', RIGHT_X, 46, { align: 'center', color: 'secondary' })
   if (rv.replay) {
     text(pen, 'Nobody is out', RIGHT_X, 64, { align: 'center' })
@@ -174,18 +188,10 @@ function reveal(pen: Pen, v: HostView): void {
     text(pen, `${rv.missedCount} missed`, RIGHT_X, y, { align: 'center', color: 'text-muted' })
     y += 18
   }
-  text(pen, `Best ${splitShortText(rv.best)}`, RIGHT_X, y, { align: 'center', color: 'text-muted' })
+  text(pen, `Best ${splitShort(rv.best)}`, RIGHT_X, y, { align: 'center', color: 'text-muted' })
 
-  const p = preparedCake(rv.cakeSeed, REVEAL_LAYOUT)
-  drawGrid(pen.ctx, p.cakeGrid, p.origin.x, p.origin.y, pen.palette)
-  if (rv.lines) {
-    // A marker above every line; the advancing ones in green, the Host's in yellow (drawn last, on top).
-    for (const l of rv.lines) arrow(pen, p.origin.x + l.position, p.origin.y - 4, l.advanced ? 'success' : 'secondary')
-  }
-  if (rv.host) arrow(pen, p.origin.x + rv.host.position, p.origin.y - (rv.lines ? 10 : 4), 'primary')
-
-  // Below the cake: the tie at the line if there was one (two lines, clear of the stamp), otherwise
-  // in the round that decides it, a label on the Challenger's line.
+  // Below the cake: the tie at the line if there was one, otherwise in the round that decides it,
+  // a label on the Challenger's line.
   const below = p.origin.y + p.cake.height + 6
   if (rv.tie) {
     const [count, method] = tieLine(rv.tie).split(' · ')
@@ -195,26 +201,56 @@ function reveal(pen: Pen, v: HostView): void {
     const ch = rv.lines.find((l) => l.advanced)
     if (ch) label(pen, 'Challenger', p.origin.x + ch.position, below, { fill: 'success', ink: 'on-success' })
   }
-
-  if (rv.hostSaved) stamp(pen, ['Saved by', 'streamer', 'privilege'], STAMP_X, 118)
 }
 
-/** In a reveal the Host stands at the left edge, with the privilege stamp beside him. */
-const REVEAL_HOST_X = 22
-const STAMP_X = 72
-/** The tie lines sit a little right of center, so they never run into the stamp. */
-const TIE_X = 164
+/**
+ * The privilege reveal, in sequence: the Host's cut over the Host, then the last advancing viewer's
+ * cut over the Judge, then the stamp across the bottom, then (first save only) what it changes.
+ */
+function savedReveal(pen: Pen, v: StageView, rv: PublicReveal): void {
+  const seq = privilegeSequence(rv)
+  if (!seq) return
+  const step = privilegeStep(v.revealAge)
 
-/** "Host" and the Host's split, centered over the left column. */
-function hostResult(pen: Pen, cut: CutView | null, top: number): void {
-  text(pen, 'Host', LEFT_X, top, { align: 'center', color: 'primary' })
+  // Step 1: the Host.
+  text(pen, seq.host.label, LEFT_X, 46, { align: 'center', color: 'primary' })
+  if (seq.host.missed) {
+    text(pen, 'Missed', LEFT_X, 64, { align: 'center', scale: 2, color: 'danger' })
+    text(pen, 'the cut', LEFT_X, 100, { align: 'center', color: 'danger' })
+  } else {
+    text(pen, seq.host.value, LEFT_X, 64, { align: 'center', scale: fitScale(pen, seq.host.value, COLUMN_W, [2, 1]), color: 'text' })
+  }
+
+  // Step 2: the last viewer who advanced (the Challenger, in the round that decides it).
+  if (step >= 2) {
+    const name = rv.next === 'final' ? 'Challenger' : seq.lastIn.label
+    text(pen, name, RIGHT_X, 46, { align: 'center', color: 'success' })
+    text(pen, seq.lastIn.value, RIGHT_X, 64, { align: 'center', scale: fitScale(pen, seq.lastIn.value, COLUMN_W, [2, 1]), color: 'text' })
+    const tie = rv.tie ? (rv.tie.method === 'random-draw' ? 'Tie: random draw' : 'Tie: earlier rounds') : `${rv.eliminated} out`
+    text(pen, tie, RIGHT_X, 100, { align: 'center', color: rv.tie ? 'accent' : 'text-muted' })
+  }
+
+  // Step 3: the stamp, between the figures, under the cake.
+  if (step >= 3) stamp(pen, STAMP_LINES, 160, STAMP_TOP)
+
+  // Step 4, first save only: what the save changes, on a caption band across the bottom.
+  if (step >= 4 && seq.note) {
+    fill(pen, 0, CAPTION_TOP - 1, STAGE_W, 1, 'outline')
+    fill(pen, 0, CAPTION_TOP, STAGE_W, STAGE_H - CAPTION_TOP, 'bg')
+    text(pen, seq.note, 160, CAPTION_TOP - 1, { align: 'center', color: 'accent', halo: null })
+  }
+}
+
+/** The privilege stamp's top row; cut lines stop above it once it shows. */
+export const STAMP_TOP = 124
+/** The first-save caption band, across the bottom of the stage. */
+const CAPTION_TOP = 162
+
+/** "Host" and a split, centered over the left column. */
+function hostResult(pen: Pen, name: string, cut: CutView | null, top: number): void {
+  text(pen, name, LEFT_X, top, { align: 'center', color: 'primary' })
   const s = splitText(cut)
   text(pen, s, LEFT_X, top + 18, { align: 'center', scale: fitScale(pen, s, COLUMN_W, [2, 1]), color: cut ? 'text' : 'danger' })
-}
-
-/** "32/68" or "Missed": short enough for a column. */
-function splitShortText(cut: CutView | null): string {
-  return splitShort(cut)
 }
 
 /* ---------- The final ---------- */
@@ -225,7 +261,7 @@ const FINAL_TEXT: Record<string, string> = {
   shared: 'Shared win',
 }
 
-const REASON_TEXT: Record<string, string> = {
+export const REASON_TEXT: Record<string, string> = {
   closer: 'Closer to 50/50',
   'tie-after-privilege': 'Exact tie · the Host was saved before',
   tie: 'Exact tie',
@@ -234,7 +270,10 @@ const REASON_TEXT: Record<string, string> = {
   'challenger-missed': 'The Challenger missed',
 }
 
-function finalReveal(pen: Pen, v: HostView): void {
+const CHALLENGER_X = 294
+const JUDGE_FINAL_X = 246
+
+function finalReveal(pen: Pen, v: StageView): void {
   const f = v.snap.game?.final
   if (!f) return
   text(pen, 'Final', LEFT_X, 28, { align: 'center', color: 'text-muted' })
@@ -248,7 +287,7 @@ function finalReveal(pen: Pen, v: HostView): void {
   const reason = REASON_TEXT[f.reason] ?? ''
   text(pen, reason, 160, Math.min(p.origin.y + p.cake.height + 6, FLOOR_Y - 18), { align: 'center', color: 'text' })
 
-  hostResult(pen, f.host, 46)
+  hostResult(pen, 'Host', f.host, 46)
   drawCastFigure(pen, 'host', LEFT_X, FLOOR_Y, { cap: f.capOn === 'host' })
 
   text(pen, 'Challenger', RIGHT_X, 46, { align: 'center', color: 'secondary' })
@@ -258,35 +297,27 @@ function finalReveal(pen: Pen, v: HostView): void {
   drawCastFigure(pen, 'chat', CHALLENGER_X, FLOOR_Y, { cap: f.capOn === 'challenger' })
 }
 
-const CHALLENGER_X = 294
-const JUDGE_FINAL_X = 246
-/** The final's cake: in the middle, under the result, with the reason below it. */
-export const FINAL_LAYOUT: StageLayout = { width: HOST_W, height: HOST_H, cakeCenter: { x: 160, y: 94 }, pivot: { x: 160, y: 200 } }
+/* ---------- Device-resolution overlay: cut lines (reveals only) ---------- */
 
-/* ---------- Device-resolution overlay: cut lines ---------- */
-
-export function hostOverlay(ctx: CanvasRenderingContext2D, choice: ScaleChoice, v: HostView, palette: Pen['palette']): void {
+export function stageOverlay(ctx: CanvasRenderingContext2D, choice: ScaleChoice, v: StageView, palette: Pen['palette']): void {
   const k = choice.deviceScale
   const s = v.snap
-  if (s.phase === 'round-open' || s.phase === 'final-open' || s.phase === 'round-closed' || s.phase === 'final-closed') {
-    const r = s.game?.round
-    if (!r) return
-    const p = preparedCake(r.cakeSeed, ROUND_LAYOUT)
-    const at = hostKnife(v)
-    if (at !== null) drawCutLine(ctx, p, at, k, palette)
-    return
-  }
   if (s.phase === 'revealed') {
     const rv = s.game?.reveal
     if (!rv || rv.replay) return
     const p = preparedCake(rv.cakeSeed, REVEAL_LAYOUT)
     const top = p.origin.y - 3
-    const bottom = p.origin.y + p.cake.height + 3
+    // Once the privilege stamp shows, the lines stop above it.
+    const stamped = privilegeSequence(rv) !== null && privilegeStep(v.revealAge) >= 3
+    const bottom = Math.min(p.origin.y + p.cake.height + 3, stamped ? STAMP_TOP - 1 : STAGE_H)
     if (rv.lines) {
       for (const l of rv.lines) if (!l.advanced) boundaryMark(ctx, palette, p.origin.x + l.position, top, bottom, k, 'secondary')
       for (const l of rv.lines) if (l.advanced) boundaryMark(ctx, palette, p.origin.x + l.position, top, bottom, k, 'success', 2)
     } else {
       spreadBars(ctx, palette, p, rv.spread, k)
+      if (privilegeSequence(rv) && rv.lastAdvancing && privilegeStep(v.revealAge) >= 2) {
+        boundaryMark(ctx, palette, p.origin.x + rv.lastAdvancing.position, top, bottom, k, 'success', 2)
+      }
     }
     if (rv.host) boundaryMark(ctx, palette, p.origin.x + rv.host.position, top - 6, bottom, k, 'primary', 2)
     return

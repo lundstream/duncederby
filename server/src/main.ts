@@ -1,14 +1,23 @@
 /**
- * Starts the game server from the environment: PORT (8090), LOG_DIR (data), ROUND_MS (15000),
- * MAX_ROOMS, MAX_ROOM_PLAYERS. Serves the built client from client/dist.
+ * Starts the game server from the environment (see the README for every variable):
+ * PORT, LOG_DIR, ROUND_MS, MAX_ROOMS, MAX_ROOM_PLAYERS, ORGANIZER_TOKEN, ADMIN_TOKEN, PUBLIC_URL.
+ * Serves the built client from client/dist.
  *   node --experimental-strip-types server/src/main.ts
  */
 import { fileURLToPath } from 'node:url'
 import { createGameServer } from './app.ts'
-import { configFromEnv } from './config.ts'
+import { type ServerConfig, configFromEnv } from './config.ts'
 
 const clientDir = fileURLToPath(new URL('../../client/dist', import.meta.url))
-const server = await createGameServer(configFromEnv(process.env, clientDir))
+let config: ServerConfig
+try {
+  config = configFromEnv(process.env, clientDir)
+} catch (e) {
+  // A wrong setting stops the server at start, with the reason (never the value).
+  console.error(`Dunce Derby server not started: ${(e as Error).message}`)
+  process.exit(1)
+}
+const server = await createGameServer(config)
 
 let stopping = false
 const stop = async (): Promise<void> => {

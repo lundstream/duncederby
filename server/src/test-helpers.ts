@@ -1,6 +1,7 @@
 /** Helpers for the server tests: a fake clock and scheduler, tokens, positions with known deviations. */
 import { bestCut, generateCake } from '@duncederby/shared/half-baked/cake.ts'
-import { GRACE_MS, ROUND_MS } from '@duncederby/shared/protocol.ts'
+import { GRACE_MS, ROUND_MS, type RoomMode } from '@duncederby/shared/protocol.ts'
+import { newSecret } from './control-auth.ts'
 import { MemoryEventLog } from './event-log.ts'
 import { Room, type RoomDeps } from './room.ts'
 
@@ -53,9 +54,14 @@ export function harness(overrides: Partial<RoomDeps> = {}): Harness {
 
 export const token = (i: number): string => i.toString(16).padStart(32, '0')
 
+/** A room on the harness (Measured unless told otherwise), with a fresh control secret. */
+export function newRoom(h: Harness, mode: RoomMode = 'measured', code = 'BCDF'): Room {
+  return new Room(code, h.deps, { mode, controlSecret: newSecret() })
+}
+
 /** A room with a connected host and `n` connected viewers in the lobby. */
-export function roomWithViewers(h: Harness, n: number): { room: Room; viewers: string[] } {
-  const room = new Room('BCDF', token(0), h.deps)
+export function roomWithViewers(h: Harness, n: number, mode: RoomMode = 'measured'): { room: Room; viewers: string[] } {
+  const room = newRoom(h, mode)
   room.setConnected(room.host, true)
   const viewers: string[] = []
   for (let i = 1; i <= n; i++) {

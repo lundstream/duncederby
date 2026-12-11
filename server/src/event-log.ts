@@ -3,7 +3,7 @@
  *
  * Every line has `t` (ISO time) and `type`. No personal data: player ids are random per room, and
  * nothing that identifies a device or a person (names, IP addresses, tokens, user agents) is ever
- * written. The statistics page reads this file (shared/src/stats.ts).
+ * written, and no control secret or session either. The statistics page reads this file (shared/src/stats.ts).
  */
 import { createWriteStream, mkdirSync, type WriteStream } from 'node:fs'
 import { join } from 'node:path'
@@ -23,7 +23,7 @@ export interface EventSink {
 }
 
 /** Keys that must never appear in a log line. A test checks every event the server writes. */
-export const FORBIDDEN_LOG_KEYS = ['token', 'ip', 'address', 'userAgent', 'name', 'email'] as const
+export const FORBIDDEN_LOG_KEYS = ['token', 'secret', 'session', 'ip', 'address', 'userAgent', 'name', 'email'] as const
 
 export const LOG_FILE_NAME = 'events.jsonl'
 

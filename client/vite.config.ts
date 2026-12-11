@@ -8,13 +8,15 @@ const root = fileURLToPath(new URL('.', import.meta.url))
 const SERVER = `http://localhost:${process.env.PORT ?? 8090}`
 
 /**
- * The game's paths, the same as the server serves them in production:
- * /host and /host/<CODE> the host screen, /<CODE> the phone, /stats and /specimen.
+ * The game's paths, the same as the server serves them in production: /host the organizer's page,
+ * /<CODE> the phone, /stage/<CODE> the stage, /control/<CODE> the Host's controls, /specimen.
+ * /stats is the server's (it checks the admin session), so the dev server forwards it.
  */
 export function pagePath(path: string): string | null {
   const clean = path.split('?')[0]?.replace(/\/+$/, '') ?? ''
-  if (clean === '/host' || /^\/host\/[A-Za-z]{4}$/.test(clean)) return '/host.html'
-  if (clean === '/stats') return '/stats.html'
+  if (clean === '/host') return '/host.html'
+  if (/^\/stage\/[A-Za-z]{4}$/.test(clean)) return '/stage.html'
+  if (/^\/control\/[A-Za-z]{4}$/.test(clean)) return '/control.html'
   if (clean === '/specimen') return '/specimen.html'
   const segment = clean.slice(1)
   if (ROOM_CODE_PATTERN.test(segment)) return '/play.html'
@@ -47,6 +49,8 @@ export default defineConfig({
       '/socket.io': { target: SERVER, ws: true },
       '/api': SERVER,
       '/health': SERVER,
+      // The statistics pages need the server's admin check (and a built client).
+      '/stats': SERVER,
     },
   },
   build: {
@@ -61,7 +65,10 @@ export default defineConfig({
         home: `${root}index.html`,
         host: `${root}host.html`,
         play: `${root}play.html`,
+        stage: `${root}stage.html`,
+        control: `${root}control.html`,
         stats: `${root}stats.html`,
+        admin: `${root}admin.html`,
         specimen: `${root}specimen.html`,
       },
     },

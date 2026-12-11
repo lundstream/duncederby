@@ -1,7 +1,8 @@
 /**
- * Server settings, from the environment with defaults. Limits are explained in decisions.md.
+ * Server settings, from the environment with defaults. Limits are explained in decisions.md and
+ * the README.
  */
-import { GRACE_MS, ROUND_MS } from '@duncederby/shared/protocol.ts'
+import { GRACE_MS, ROOM_IDLE_MS, ROUND_MS } from '@duncederby/shared/protocol.ts'
 
 export interface ServerConfig {
   port: number
@@ -12,10 +13,22 @@ export interface ServerConfig {
   clientDir: string | null
   roundMs: number
   graceMs: number
+  /** Creating a room needs this (ORGANIZER_TOKEN); null turns room creation off. */
+  organizerToken: string | null
+  /** The statistics, the log and their pages need this (ADMIN_TOKEN); null denies them to everyone. */
+  adminToken: string | null
+  /** The https origin every shown address is built from (PUBLIC_URL); null uses the page's own. */
+  publicUrl: string | null
   maxRooms: number
   /** Players in one room, the Host included. */
   maxRoomPlayers: number
-  /** A room with nobody connected for this long is removed. */
+  /** Stage pages connected to one room at once. */
+  maxStagesPerRoom: number
+  /** Control pages connected to one room at once. */
+  maxControlsPerRoom: number
+  /** Controller sessions one room keeps (the oldest is dropped). */
+  maxControlSessions: number
+  /** A room with no activity for this long is removed. */
   idleRoomMs: number
   /** Messages per second one connection may send on average, and the burst it may save up. */
   messagesPerSecond: number
@@ -24,8 +37,8 @@ export interface ServerConfig {
   maxDrops: number
   /** Largest message in bytes. */
   maxMessageBytes: number
-  /** Rooms one connection may create (refilled one per minute). */
-  roomsPerConnection: number
+  /** Wrong organizer or admin tokens the server takes per minute, all clients together. */
+  authFailuresPerMinute: number
 }
 
 export const DEFAULTS: ServerConfig = {
@@ -35,32 +48,66 @@ export const DEFAULTS: ServerConfig = {
   clientDir: null,
   roundMs: ROUND_MS,
   graceMs: GRACE_MS,
+  organizerToken: null,
+  adminToken: null,
+  publicUrl: null,
   maxRooms: 100,
   maxRoomPlayers: 5001,
-  idleRoomMs: 30 * 60_000,
+  maxStagesPerRoom: 4,
+  maxControlsPerRoom: 4,
+  maxControlSessions: 16,
+  idleRoomMs: ROOM_IDLE_MS,
   messagesPerSecond: 10,
   messageBurst: 20,
   maxDrops: 100,
   maxMessageBytes: 4096,
-  roomsPerConnection: 3,
+  authFailuresPerMinute: 10,
 }
 
-const int = (value: string | undefined, fallback: number, min: number): number => {
+/** The shortest organizer or admin token the server accepts. */
+export const MIN_TOKEN_LENGTH = 16
+
+const int = (name: string, value: string | undefined, fallback: number, min: number): number => {
   if (value === undefined || value === '') return fallback
   const n = Number(value)
-  if (!Number.isInteger(n) || n < min) throw new Error(`Expected a whole number >= ${min}, got "${value}"`)
+  if (!Number.isInteger(n) || n < min) throw new Error(`${name} must be a whole number >= ${min}.`)
   return n
+}
+
+/** An https origin such as https://play.example.com (no path, query or fragment), or null when unset. */
+export function parsePublicUrl(value: string | undefined): string | null {
+  if (value === undefined || value.trim() === '') return null
+  const hint = 'PUBLIC_URL must be an https origin such as https://play.example.com, with no path, query or fragment.'
+  let url: URL
+  try {
+    url = new URL(value.trim())
+  } catch {
+    throw new Error(hint)
+  }
+  if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || (url.pathname !== '/' && url.pathname !== '')) {
+    throw new Error(hint)
+  }
+  return url.origin
+}
+
+function token(name: string, value: string | undefined): string | null {
+  if (value === undefined || value === '') return null
+  if (value.length < MIN_TOKEN_LENGTH) throw new Error(`${name} must be at least ${MIN_TOKEN_LENGTH} characters long.`)
+  return value
 }
 
 export function configFromEnv(env: NodeJS.ProcessEnv, clientDir: string | null): ServerConfig {
   return {
     ...DEFAULTS,
-    port: int(env.PORT, DEFAULTS.port, 0),
+    port: int('PORT', env.PORT, DEFAULTS.port, 0),
     host: env.HOST || DEFAULTS.host,
     logDir: env.LOG_DIR || DEFAULTS.logDir,
     clientDir,
-    roundMs: int(env.ROUND_MS, DEFAULTS.roundMs, 1000),
-    maxRooms: int(env.MAX_ROOMS, DEFAULTS.maxRooms, 1),
-    maxRoomPlayers: int(env.MAX_ROOM_PLAYERS, DEFAULTS.maxRoomPlayers, 2),
+    roundMs: int('ROUND_MS', env.ROUND_MS, DEFAULTS.roundMs, 1000),
+    maxRooms: int('MAX_ROOMS', env.MAX_ROOMS, DEFAULTS.maxRooms, 1),
+    maxRoomPlayers: int('MAX_ROOM_PLAYERS', env.MAX_ROOM_PLAYERS, DEFAULTS.maxRoomPlayers, 2),
+    organizerToken: token('ORGANIZER_TOKEN', env.ORGANIZER_TOKEN),
+    adminToken: token('ADMIN_TOKEN', env.ADMIN_TOKEN),
+    publicUrl: parsePublicUrl(env.PUBLIC_URL),
   }
 }

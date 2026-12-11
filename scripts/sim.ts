@@ -16,12 +16,15 @@
 import { pathToFileURL } from 'node:url'
 import { bestCut, generateCake, splitAt } from '../shared/src/half-baked/cake.ts'
 import { judgeCut } from '../shared/src/half-baked/scoring.ts'
-import { createRng, type Rng } from '../shared/src/profile/rng.ts'
-import { C2S, type FinalView, type RevealView, type Reply, S2C, type Snapshot } from '../shared/src/protocol.ts'
+import { createRng } from '../shared/src/profile/rng.ts'
+import { C2S, type ControlSnapshot, type FinalView, type PublicReveal } from '../shared/src/protocol.ts'
 import { createGameServer } from '../server/src/app.ts'
 import { DEFAULTS } from '../server/src/config.ts'
-import { io as connect, type Socket } from 'socket.io-client'
 import { type GameStats, summarizeGames } from '../shared/src/stats.ts'
+import { type ViewerClient, createRoom, gauss, joinViewer, openHost, sleep, tokenFrom } from './lib/clients.ts'
+
+/** The organizer token of the simulation's own in-process server. */
+const SIM_ORGANIZER_TOKEN = 'simulation-organizer-token'
 
 export type Scenario = 'random' | 'one-confirms' | 'three-confirm' | 'nobody-confirms'
 
@@ -57,76 +60,9 @@ export interface SimResult {
   problems: string[]
 }
 
-const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
-
-interface Client {
-  socket: Socket
-  token: string
-  last: Snapshot | null
-  until(pred: (s: Snapshot) => boolean, ms: number): Promise<Snapshot>
-  send<T = unknown>(event: string, payload?: unknown): Promise<Reply<T> | null>
-}
-
-function tokenFrom(rng: Rng): string {
-  let t = ''
-  for (let i = 0; i < 4; i++) t += rng.uint32().toString(16).padStart(8, '0')
-  return t
-}
-
-async function openClient(url: string, token: string): Promise<Client> {
-  const socket = connect(url, { transports: ['websocket'], forceNew: true, reconnection: false })
-  const waiters = new Set<{ pred: (s: Snapshot) => boolean; resolve: (s: Snapshot) => void }>()
-  const c: Client = {
-    socket,
-    token,
-    last: null,
-    until(pred, ms) {
-      if (c.last && pred(c.last)) return Promise.resolve(c.last)
-      return new Promise((resolve, reject) => {
-        const w = {
-          pred,
-          resolve: (s: Snapshot) => {
-            clearTimeout(timer)
-            waiters.delete(w)
-            resolve(s)
-          },
-        }
-        const timer = setTimeout(() => {
-          waiters.delete(w)
-          reject(new Error(`timed out after ${ms} ms (phase ${c.last?.phase})`))
-        }, ms)
-        waiters.add(w)
-      })
-    },
-    async send(event, payload) {
-      if (!socket.connected) return null
-      return (await socket
-        .timeout(5000)
-        .emitWithAck(event, payload)
-        .catch(() => null)) as Reply | null
-    },
-  }
-  socket.on(S2C.state, (s: Snapshot) => {
-    c.last = s
-    for (const w of [...waiters]) if (w.pred(s)) w.resolve(s)
-  })
-  await new Promise<void>((resolve, reject) => {
-    socket.once('connect', () => resolve())
-    socket.once('connect_error', reject)
-  })
-  return c
-}
-
-/** A normally distributed number (Box-Muller) from the seeded generator. */
-function gauss(rng: Rng): number {
-  const u = Math.max(1e-9, rng.next())
-  const v = rng.next()
-  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v)
-}
-
 interface Viewer {
   index: number
-  client: Client
+  client: ViewerClient
   /** Standard deviation of the aim, in columns. */
   skill: number
   missRate: number
@@ -148,24 +84,26 @@ export async function runSimulation(options: SimOptions): Promise<SimResult> {
     if (!options.quiet) console.log(line)
   }
   const problems: string[] = []
-  const server = await createGameServer({ ...DEFAULTS, port: 0, host: '127.0.0.1', logDir: null, roundMs, maxRoomPlayers: n + 1 }, { quiet: true })
+  const server = await createGameServer(
+    { ...DEFAULTS, port: 0, host: '127.0.0.1', logDir: null, roundMs, maxRoomPlayers: n + 1, organizerToken: SIM_ORGANIZER_TOKEN },
+    { quiet: true },
+  )
   const rounds: SimRound[] = []
   const finals: FinalView[] = []
   const viewers: Viewer[] = []
+  // Simulated viewers talk WebSocket straight away (a thousand long-polling handshakes only slow the run down).
+  const ws = { transports: ['websocket' as const] }
   try {
-    const host = await openClient(server.url, tokenFrom(rng))
-    const hello = await host.send<{ room: string }>(C2S.hello, { token: host.token, role: 'host' })
-    if (!hello?.ok) throw new Error(`host hello failed: ${hello && !hello.ok ? hello.error : 'no reply'}`)
-    const room = hello.room
+    const created = await createRoom(server.url, SIM_ORGANIZER_TOKEN, 'measured')
+    const room = created.room
+    const host = await openHost(server.url, room, { secret: created.secret, token: tokenFrom(rng) }, ws)
 
     // Viewers join in batches.
     for (let start = 0; start < n; start += 100) {
       const batch = await Promise.all(
         Array.from({ length: Math.min(100, n - start) }, async (_, k) => {
           const index = start + k
-          const client = await openClient(server.url, tokenFrom(rng))
-          const r = await client.send(C2S.hello, { token: client.token, role: 'viewer', room })
-          if (!r?.ok) throw new Error(`viewer ${index} could not join`)
+          const client = await joinViewer(server.url, room, tokenFrom(rng), ws)
           const random = scenario === 'random'
           return {
             index,
@@ -187,7 +125,7 @@ export async function runSimulation(options: SimOptions): Promise<SimResult> {
 
     const games = options.rematch ? 2 : 1
     for (let game = 1; game <= games; game++) {
-      const started = await host.send(game === 1 ? C2S.start : C2S.playAgain)
+      const started = game === 1 ? await host.start() : await host.playAgain()
       if (!started?.ok) throw new Error(`could not start game ${game}: ${started && !started.ok ? started.error : 'no reply'}`)
       let roundIndex = 0
       for (;;) {
@@ -252,17 +190,12 @@ export async function runSimulation(options: SimOptions): Promise<SimResult> {
         await Promise.all(tasks)
 
         const closed = await host.until((s) => s.phase === 'round-closed' || s.phase === 'final-closed', roundMs + 10_000)
-        // Reveal on the space bar (the server ignores presses during its short cooldown).
-        for (let i = 0; i < 60; i++) {
-          const r = await host.send(C2S.advance)
-          if (r?.ok) break
-          await sleep(100)
-        }
+        // Reveal (the server ignores presses during its short cooldown; the helper presses again).
+        await host.advance()
         const after = await host.until((s) => s.phase === 'revealed' || s.phase === 'finished', 10_000)
         // Viewers who dropped out come back with their device token.
         for (const v of viewers.filter((x) => x.away)) {
-          v.client = await openClient(server.url, v.client.token)
-          await v.client.send(C2S.hello, { token: v.client.token, role: 'viewer', room })
+          v.client = await joinViewer(server.url, room, v.client.token, ws)
           v.away = false
         }
         await Promise.all(viewers.filter((v) => !v.gone).map((v) => v.client.until((s) => s.phase === after.phase, 10_000).catch(() => null)))
@@ -287,7 +220,7 @@ export async function runSimulation(options: SimOptions): Promise<SimResult> {
           checkFinal(f, problems)
           break
         }
-        const rv = after.game?.reveal as RevealView
+        const rv = after.game?.reveal as PublicReveal
         rounds.push({
           game,
           kind: 'qualifying',
@@ -316,11 +249,7 @@ export async function runSimulation(options: SimOptions): Promise<SimResult> {
           v.client.socket.disconnect()
           v.gone = true
         }
-        for (let i = 0; i < 60; i++) {
-          const r = await host.send(C2S.advance)
-          if (r?.ok) break
-          await sleep(100)
-        }
+        await host.advance()
         roundIndex++
       }
     }
@@ -350,7 +279,7 @@ export async function runSimulation(options: SimOptions): Promise<SimResult> {
   }
 }
 
-function checkReveal(rv: RevealView, closed: Snapshot, problems: string[]): void {
+function checkReveal(rv: PublicReveal, closed: ControlSnapshot, problems: string[]): void {
   const places = closed.game?.round?.places ?? 0
   if (rv.replay) {
     if (rv.cutCount !== 0 || rv.advancing !== 0 || rv.eliminated !== 0) problems.push('a replay must have nobody cutting, advancing or out')

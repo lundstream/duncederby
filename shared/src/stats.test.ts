@@ -171,3 +171,125 @@ describe('summarizeGames', () => {
     expect(median([])).toBeNull()
   })
 })
+
+/**
+ * The definitions of this version, on a log in the format the server writes now. Game g1 enrolls a
+ * to f; f was gone less than two minutes at the start and never comes back (absent). e disconnects
+ * after being eliminated and is away when the final opens. Game g2 is the rematch.
+ */
+function currentLog(): LogLine[] {
+  const closed = (played: number, number: number, kind: string, o: Record<string, unknown>): LogLine => ({
+    type: 'round_closed',
+    game: 'g1',
+    played,
+    kind,
+    number,
+    ...o,
+  })
+  return [
+    { type: 'room_created', room: 'BCDF', mode: 'measured' },
+    {
+      type: 'game_started',
+      room: 'BCDF',
+      mode: 'measured',
+      game: 'g1',
+      n: 6,
+      plan: [3, 1],
+      rematchOf: null,
+      players: ['a', 'b', 'c', 'd', 'e', 'f'],
+      connected: ['a', 'b', 'c', 'd', 'e'],
+      bots: ['c', 'd'],
+    },
+    { type: 'round_opened', game: 'g1', played: 0, kind: 'qualifying', number: 1 },
+    ...['a', 'b', 'c'].map((p) => ({ type: 'cut', game: 'g1', played: 0, player: p, role: 'viewer', timeMs: 2000 })),
+    closed(0, 1, 'qualifying', { players: 6, connectedOrCut: 5, cuts: 3, durationMs: 15501, early: false }),
+    { type: 'eliminated', game: 'g1', played: 0, players: ['d', 'e', 'f'], missed: ['d', 'e', 'f'] },
+    { type: 'connection', game: 'g1', player: 'e', connected: false, phase: 'revealed' },
+    { type: 'round_opened', game: 'g1', played: 1, kind: 'qualifying', number: 2 },
+    ...['a', 'b'].map((p) => ({ type: 'cut', game: 'g1', played: 1, player: p, role: 'viewer', timeMs: 3000 })),
+    closed(1, 2, 'qualifying', { players: 3, connectedOrCut: 3, cuts: 2, durationMs: 4200, early: true }),
+    { type: 'eliminated', game: 'g1', played: 1, players: ['b', 'c'], missed: ['c'] },
+    {
+      type: 'connections',
+      game: 'g1',
+      played: 2,
+      at: 'final',
+      remaining: { connected: 1, total: 1 },
+      eliminated: { connected: 3, total: 5 },
+      eliminatedIds: ['d', 'e', 'f', 'b', 'c'],
+      eliminatedConnected: ['d', 'b', 'c'],
+    },
+    { type: 'elimination_to_final', game: 'g1', waits: { d: 30000, e: 30000, f: 30000, b: 5000, c: 5000 } },
+    { type: 'round_opened', game: 'g1', played: 2, kind: 'final', number: 2 },
+    closed(2, 2, 'final', { players: 1, connectedOrCut: 1, cuts: 1, durationMs: 6000, early: true }),
+    { type: 'final_result', game: 'g1', winner: 'challenger', reason: 'tie-after-privilege', capOn: 'host' },
+    { type: 'game_ended', game: 'g1', absent: ['f'] },
+    { type: 'play_again', room: 'BCDF', previousGame: 'g1', game: 'g2' },
+    {
+      type: 'game_started',
+      room: 'BCDF',
+      mode: 'measured',
+      game: 'g2',
+      n: 5,
+      plan: [2, 1],
+      rematchOf: 'g1',
+      players: ['a', 'b', 'c', 'd', 'e'],
+      connected: ['a', 'b', 'c', 'd'],
+      bots: [],
+    },
+    { type: 'round_opened', game: 'g2', played: 0, kind: 'qualifying', number: 1 },
+    // b and d cut again; c stays connected without cutting; e is away.
+    ...['b', 'd', 'a'].map((p) => ({ type: 'cut', game: 'g2', played: 0, player: p, role: 'viewer', timeMs: 1500 })),
+  ]
+}
+
+describe('summarizeGames: the definitions of this version', () => {
+  const [g1, g2] = summarizeGames(currentLog())
+
+  it('counts enrolled, absent and test bots', () => {
+    expect(g1).toMatchObject({ n: 6, absent: 1, bots: 2, mode: 'measured' })
+    // e was connected at the start of g2 too? No: e is enrolled but never connected during g2 so far.
+    expect(g2).toMatchObject({ n: 5, absent: 1 })
+  })
+
+  it('leaves the absent viewer out of "still connected at the final" and shows both counts', () => {
+    // Eliminated before the final: d e f b c. f is absent. Connected when it opened: d b c.
+    expect(g1?.stillConnectedAtFinal).toEqual({ count: 3, of: 4 })
+    expect(formatRatio(g1?.stillConnectedAtFinal ?? null)).toBe('3 / 4')
+  })
+
+  it('leaves the absent viewer out of rematch participation: eliminated viewers who cut in the opening round', () => {
+    // Eliminated in g1 and not absent: d e b c. Cut in g2's opening round: b d. c stayed without cutting, e is away.
+    expect(g1?.rematchParticipation).toEqual({ count: 2, of: 4 })
+  })
+
+  it('shows N/A when the denominator is zero', () => {
+    const events: LogLine[] = [
+      { type: 'game_started', game: 'z1', n: 2, plan: [1], rematchOf: null, players: ['a', 'b'], connected: ['a'] },
+      { type: 'eliminated', game: 'z1', played: 0, players: ['b'], missed: ['b'] },
+      { type: 'connections', game: 'z1', played: 1, at: 'final', eliminatedIds: ['b'], eliminatedConnected: [] },
+    ]
+    const [z1] = summarizeGames(events)
+    expect(z1?.absent).toBe(1)
+    expect(z1?.stillConnectedAtFinal).toEqual({ count: 0, of: 0 })
+    expect(formatRatio(z1?.stillConnectedAtFinal ?? null)).toBe('N/A')
+  })
+
+  it('reports the actual duration of every round', () => {
+    expect(g1?.rounds.map((r) => [r.durationMs, r.early])).toEqual([
+      [15501, false],
+      [4200, true],
+      [6000, true],
+    ])
+  })
+
+  it('reports the time from elimination to the final, without the absent viewer', () => {
+    expect(g1?.eliminationToFinal).toEqual({ count: 4, medianMs: 17500, minMs: 5000, maxMs: 30000 })
+    expect(g2?.eliminationToFinal).toBeNull()
+  })
+
+  it('reads the room type from the game', () => {
+    const [r] = summarizeGames([{ type: 'game_started', game: 'r', mode: 'rehearsal', n: 1, plan: [], rematchOf: null, players: ['a'], connected: ['a'] }])
+    expect(r?.mode).toBe('rehearsal')
+  })
+})

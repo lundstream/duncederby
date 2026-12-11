@@ -1,0 +1,115 @@
+/* The Host's private controls: one column that fits a 360 x 800 phone; the cut pad runs edge to edge. */
+.control {
+  max-width: 44em;
+  margin: 0 auto;
+  padding: calc(var(--u) * 2) 0 calc(var(--u) * 8);
+}
+
+.control > :not(.control__pad, .control__copy) {
+  padding-inline: calc(var(--u) * 4);
+}
+
+.control__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--u) * 3);
+}
+
+.control__title {
+  font-size: var(--fs-lead);
+  line-height: var(--lh-lead);
+}
+
+.control__notice {
+  color: var(--c-on-danger);
+  background: var(--c-danger);
+  margin: calc(var(--u) * 2) calc(var(--u) * 4);
+  padding: 0 calc(var(--u) * 3);
+}
+
+.control__status {
+  font-size: var(--fs-lead);
+  line-height: var(--lh-lead);
+  color: var(--c-primary);
+}
+
+.control__counts,
+.control__hint {
+  color: var(--c-text-muted);
+}
+
+.control__pad,
+.control__mini {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.control__pad[hidden] {
+  display: none;
+}
+
+.control__pad-canvas,
+.control__mini-canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+
+.control__pad-canvas {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.control__pad-canvas:focus {
+  outline: none;
+}
+
+.control__pad-canvas:focus-visible {
+  outline: calc(var(--u) * 2) solid var(--c-focus);
+  outline-offset: calc(var(--u) * -2);
+}
+
+.control__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--u) * 3);
+  margin: calc(var(--u) * 2) 0;
+}
+
+.control__actions .btn {
+  font-size: var(--fs-lead);
+  line-height: var(--lh-lead);
+  min-width: 10em;
+}
+
+.control__copy {
+  margin: calc(var(--u) * 2) 0;
+}
+
+.control__more {
+  margin-top: calc(var(--u) * 4);
+}
+
+.control__more summary {
+  cursor: pointer;
+  color: var(--c-text-muted);
+}
+
+.control__link {
+  width: 100%;
+  font: inherit;
+  color: var(--c-text);
+  background: var(--c-surface);
+  border: var(--u) solid var(--c-border);
+  border-radius: 0;
+  padding: var(--u) calc(var(--u) * 2);
+}
+
+.btn kbd {
+  font-family: inherit;
+  color: inherit;
+}

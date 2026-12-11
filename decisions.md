@@ -48,15 +48,15 @@ area; newest at the bottom of each section.
 ## Server
 
 - **Phases `lobby`, `round-open`, `round-closed`, `revealed`, `final-open`, `final-closed`, `finished`.** The prompt's "final" is split into open and closed so the final also waits for the space bar before its reveal; the final's reveal is `finished`.
-- **The round lasts 15 s on every clock; the server accepts cuts for another 500 ms (`GRACE_MS`) and then closes the round.** A phone's clock starts when the round reaches it, so a cut made at its last moment arrives up to two network delays after the server's deadline; the allowance keeps such a cut from being recorded as missed.
-- **A round closes early once every player in it, the Host included, has a confirmed cut.** Nothing is left to wait for, and small test games move faster; the clock still runs its 15 s when anyone is missing.
+- **The round lasts 15 s on every clock; the server accepts cuts for another 500 ms (`GRACE_MS`) and then closes the round.** A phone's clock starts when the round reaches it, so a cut made at its last moment arrives up to two network delays after the server's deadline; the allowance keeps such a cut from being recorded as missed. *Superseded: see "Internet test with one invited streamer" below.*
+- **A round closes early once every player in it, the Host included, has a confirmed cut.** Nothing is left to wait for, and small test games move faster; the clock still runs its 15 s when anyone is missing. *Superseded: see "Internet test with one invited streamer" below.*
 - **The space bar is ignored for 800 ms after any phase change (`ADVANCE_COOLDOWN_MS`).** A double press would otherwise skip straight past a reveal, which is the streamer's moment.
 - **Who plays: viewers connected at the start, or disconnected for less than two minutes (`ABSENT_DROP_MS`); the same for "Play again".** Phones lock their screens while the streamer talks; dropping every viewer whose socket slept at the moment of the start would turn real players into spectators. A viewer gone longer is not counted in N.
 - **One device token per browser (`localStorage`), 32 hex characters, sent only in the hello message; the same token in the same room is the same player.** The prompt asks for a reconnect token in browser storage. The landing page's "no localStorage" rule was for a static page without players. Tokens are never logged or shown to anyone.
 - **The newest tab of a device wins; the older one is told ("replaced") and disconnected.** Two live tabs for one player would race their cuts.
 - **A confirmed cut is final: a second cut message for the same round returns the first cut's position.** That makes a resend after a reconnect safe, and a slip after confirming harmless.
 - **Player ids are random per room (`p` + 8 hex), game ids `g` + 8 hex, room codes four consonants.** The ids link a player's events within a room (needed for rematch participation) without any personal data.
-- **The host device cannot join its own room as a viewer (`host-device`).** One browser has one token; letting it be both would make the Host a viewer of themselves.
+- **The host device cannot join its own room as a viewer (`host-device`).** One browser has one token; letting it be both would make the Host a viewer of themselves. *Superseded: see "Internet test with one invited streamer" below.*
 - **Snapshots are personal and batched: the room marks who needs one, and one flush per tick sends each of them a single snapshot; the Host's cut counter is a separate `progress` message at most every 200 ms.** With thousands of viewers, a snapshot per cut to everyone would be millions of messages per round.
 - **Late joiners see the round but cannot cut (`not-playing`), and are counted apart (`lateViewers`, `late` in the log).** Addition 2.
 
@@ -64,20 +64,20 @@ area; newest at the bottom of each section.
 
 - **Message rate: a token bucket per connection, 10 messages per second with a burst of 20; a message over the limit is answered `rate-limited`, and after 100 such messages the connection is closed.** A phone sends a handful of messages per round; the burst covers a reconnect with a resent cut.
 - **Largest message 4 KB (`maxHttpBufferSize`).** The biggest legitimate message (hello) is under 100 bytes.
-- **At most 100 rooms per server (`MAX_ROOMS`), 3 room creations per connection (refilled one per minute).** A prototype server for a live test; one streamer needs one room.
+- **At most 100 rooms per server (`MAX_ROOMS`), 3 room creations per connection (refilled one per minute).** A prototype server for a live test; one streamer needs one room. *Superseded: see "Internet test with one invited streamer" below.*
 - **At most 5001 players per room, the Host included (`MAX_ROOM_PLAYERS`).** Large enough for the 5000-viewer example; a known device always gets back in, even into a full room.
-- **A room nobody has been connected to for 30 minutes is removed.** State is in memory only; abandoned rooms should not pile up.
+- **A room nobody has been connected to for 30 minutes is removed.** State is in memory only; abandoned rooms should not pile up. *Superseded: see "Internet test with one invited streamer" below.*
 - **No limit per IP address.** Viewers of one stream can share an address (mobile carriers, households), and the simulation runs every viewer from one address; the room size and message limits bound the damage instead.
 - **Socket.io pings every 10 s with a 10 s timeout.** A phone that vanishes without closing is seen as disconnected within about 20 s, which keeps the connection counts in the log honest.
 - **Security headers on every response: a strict Content-Security-Policy (`'self'` only, nothing inline), `nosniff`, `no-referrer`.** The pages need nothing from elsewhere.
 
 ## Host screen
 
-- **The stage sits at the top of the page at the largest whole-number scale that fits above a control bar; the bar (hint and one action button) is HTML outside the stage.** Streaming software captures or crops the stage alone; the Host's own prompts stay off stream. At 1280 x 800 the stage is 4x (exactly 1280 x 720).
+- **The stage sits at the top of the page at the largest whole-number scale that fits above a control bar; the bar (hint and one action button) is HTML outside the stage.** Streaming software captures or crops the stage alone; the Host's own prompts stay off stream. At 1280 x 800 the stage is 4x (exactly 1280 x 720). *Superseded: see "Internet test with one invited streamer" below.*
 - **Columns: the Host and the round on the left (0 to 100), the cake in the middle, Chat, the clock and the Judge on the right (220 to 320).** The Host and Chat face each other across the cake, and the largest cake (112 px) fits between the columns.
-- **The space bar reveals a closed round, opens the next round (or the replay, or the final) and reveals the final; Enter starts the game and plays again; every action is also the button in the bar.** The prompt fixes the space bar for reveals; one key for the whole show is easiest to remember, and a button covers a Host who uses the mouse.
-- **The Host cuts with one click, without a confirm step; the cut counts once the server acknowledges it ("Sending", then "Locked in").** A mouse click on a large stage is a deliberate act; the confirm step is the phone's answer to a slipping thumb (item 6).
-- **The Host's aim and knife are visible on the stage while the round is open, so on stream too.** The Host is the one person Chat can watch; copying the Host only gets you the Host's score, and the delay of a stream makes it hard anyway. Hiding it would need a second, private view.
+- **The space bar reveals a closed round, opens the next round (or the replay, or the final) and reveals the final; Enter starts the game and plays again; every action is also the button in the bar.** The prompt fixes the space bar for reveals; one key for the whole show is easiest to remember, and a button covers a Host who uses the mouse. *Superseded: see "Internet test with one invited streamer" below.*
+- **The Host cuts with one click, without a confirm step; the cut counts once the server acknowledges it ("Sending", then "Locked in").** A mouse click on a large stage is a deliberate act; the confirm step is the phone's answer to a slipping thumb (item 6). *Superseded: see "Internet test with one invited streamer" below.*
+- **The Host's aim and knife are visible on the stage while the round is open, so on stream too.** The Host is the one person Chat can watch; copying the Host only gets you the Host's score, and the delay of a stream makes it hard anyway. Hiding it would need a second, private view. *Superseded: see "Internet test with one invited streamer" below.*
 - **After a round closes the stage says "Cuts are in" and "Reveal next", with the cut count but no result.** Nothing is revealed before the space bar, as the prompt requires; the count was already visible during the round.
 - **The reveal shows the cake without its plate, under a centered headline ("4 advance", "Challenger found", "Nobody cut · new cake"); the Host's split over the Host; Chat's out, missed and best cut over the Judge; the tie line under the cake.** The headline is the one thing a thumbnail must carry; the plate added 12 px around the cake that the spread and the tie line need.
 - **Cut lines in a reveal are device-resolution marks with a dark core and colored edges (Chat blue, advancing green and twice as wide, the Host yellow), each with a small arrow above the cake; the Challenger's line gets a "Challenger" label under the cake (addition 3).** A boundary has no width in virtual pixels (profile section 11); colored edges keep lines apart on icing and crust alike, and the label says why that viewer meets the Host.
@@ -119,7 +119,7 @@ area; newest at the bottom of each section.
 - **"Median time to cut" is over every confirmed viewer cut in the game, the final included, measured by the server from the round's opening.** One number per game, from the server's clock, which every player shares.
 - **"Eliminated" means knocked out in a qualifying round (ranked out or missed); the loser of the final is not counted.** The Challenger was never eliminated; "still connected at the final" is about viewers already out when the final starts.
 - **Late joiners are logged with `late: true` and in their own `late` count in `connections`, and never enter "still connected at the final" or rematch participation (addition 2).** They were never eliminated; their experience is a different question.
-- **Rematch participation counts a valid cut in the rematch's first round: round 1 or any replay of it, or the final when the rematch starts there (N = 1); the denominator is everyone eliminated in the previous game, connected or not.** If nobody cut the rematch's round 1, the replay is the first round anyone actually played; counting only the very first round would report 0 although the eliminated viewers came back (found while writing the browser pass).
+- **Rematch participation counts a valid cut in the rematch's first round: round 1 or any replay of it, or the final when the rematch starts there (N = 1); the denominator is everyone eliminated in the previous game, connected or not.** If nobody cut the rematch's round 1, the replay is the first round anyone actually played; counting only the very first round would report 0 although the eliminated viewers came back (found while writing the browser pass). *Superseded: see "Internet test with one invited streamer" below.*
 - **The statistics are computed on request from the whole log, newest game first, at `/api/stats`; the page `/stats` renders them with DOM text only.** The log is small (thousands of lines per game at most) and stays the single source of truth.
 
 ## Simulation
@@ -146,3 +146,71 @@ area; newest at the bottom of each section.
 - **Every phone page is its own headless browser with its own profile.** Each needs its own device token, exactly like separate phones.
 - **The palette is checked twice per host frame: every pixel of the canvas (read back with `getImageData`), and every pixel of a screenshot inside the stage.** The first proves what was drawn, the second what the browser actually showed, overlay lines included.
 - **The rematch in the browser pass lets nobody cut its first round, so the replay ("Nobody cut · new cake") is exercised end to end; that round runs out its 15 seconds, so the pass takes about a minute.** It is the one path of the second message that only a waiting clock reaches.
+
+## Internet test with one invited streamer (third prompt)
+
+Two milestones: this work reaches the first (deployed and verified through the server port); the
+second (a dress rehearsal through the public HTTPS address) is Fredrik's, after the proxy.
+
+### Roles: stage, controls, viewer
+
+- **Three pages per room: `/stage/<CODE>` (the browser source), `/control/<CODE>` (the Host's private controls), `/<CODE>` (the phone, unchanged).** The old `/host/<CODE>` screen is gone; `/host` is now the organizer's page that creates a room. Separate pages are the only way to keep the Host's controls off stream when the stage is captured.
+- **The stage URL carries no secret.** It shows only what is on stream anyway (the server never sends it anything hidden), so a leaked stage URL reveals nothing; a secret there would only make the OBS setup harder.
+- **The stage takes no input and has no cursor; it fills the browser source at the largest whole-number scale (1280 x 720 is 4x).** The browser source size is the streamer's choice; the profile's integer scaling still applies.
+- **The stage never draws the Host's aim, knife or cut line during a round; it says "Host: Cutting", "Cut locked" or "No cut" (after the close).** The prompt: the Host's cut is a state only. "No cut" after the close is the same state (has not cut), not a result.
+- **The Host's cut on the control page uses the phone's two steps (drag or click to place, then Confirm) with mouse and touch alike; keyboard: arrows, Enter, Enter.** The prompt asks for a confirm step on touch; one path for both is less code and the same muscle memory. The aiming code moved to `client/src/common/aim-pad.ts`, shared with the phone (behaviour unchanged).
+- **The control page shows, in order: the state in one line, the viewer and bot counts, the cut pad (only while a round is open), the one action button, a small copy of the stage (the same renderer at 1x or 2x), then "Links and access" (copy player link, copy stage URL, revoke).** It fits a 360 x 800 phone with the pad at 2x; the copy of the stage is what the Host checks against the stream.
+- **Actions: Start and Play again (button and Enter), Reveal and the next round (button and the space bar on desktop).** The space bar never scrolls the control page or presses a focused button; it is the reveal key.
+- **After creating a room, `/host` shows three actions in this order: "Copy player link" (the primary button, a "Safe to share" badge), "Open private controls" (a link that opens a new tab), "Copy stage URL for OBS", each with one sentence, plus a warning that capturing a whole display or window broadcasts the controls.** The prompt's order and wording. The links are also shown in read-only fields, because the Clipboard API needs https or localhost and the first milestone is plain http.
+- **A device that has opened the controls cannot join its own room as a viewer (`host-device`).** The old rule, now keyed on the device token the control page sends.
+
+### The Host's credential
+
+- **The control secret is 32 random bytes (base64url, 43 characters) from `crypto.randomBytes`, made per room; only its SHA-256 digest is kept, compared with `timingSafeEqual`.** Strong and room-scoped; a secret for another room has another digest.
+- **The control page reads the secret from the fragment (`#k=`), removes it from the address bar at once (`history.replaceState`), and sends it in the socket hello; the server answers with a controller session (also 32 random bytes) that the page keeps in `localStorage` under the room code.** Fragments never reach the server in a request; the secret is gone from the address bar before anything is drawn, so a screenshot or a shared screen afterwards does not show it.
+- **The link stays valid until revoked; any number of devices can exchange it, up to 16 sessions per room (the oldest is dropped) and 4 open control pages at once.** The prompt wants the Host to reopen the controls on another device; the limits keep a leaked link from piling up sessions.
+- **"Revoke this link and make a new one" asks twice (a second press within 5 s), makes a new secret, ends every other session at once (their pages are told and disconnected) and shows the new link in a field with a copy button.** A dialog would need the page's focus; two presses are enough against a slip.
+- **Every privileged message (start, reveal, next, play again, revoke, the Host's cut) checks the socket's session against the room at the moment it arrives.** The prompt: not only the page load. A revoked session fails with `revoked` even on a socket that is still open.
+- **Secrets and sessions never go into the log; `secret` and `session` joined the forbidden log keys.**
+
+### Hidden information and recovery
+
+- **When a round closes, the rules engine moves on (as before), but every snapshot is built from the game state as of the last reveal (`shown`).** Found while writing the hidden-information test: the previous server sent `hostSaves`, `remaining` and every viewer's new status (out, challenger) at the close, before the reveal. Now nothing about the result, the Host's included, leaves the server before the Host reveals it.
+- **Reveal and next name the round they mean (`{ game, played }`); a repeat of either for a round already handled answers `{ ok: true, already: true }` and changes nothing; Play again names the game.** A control page that lost its acknowledgement while sleeping can press again without skipping the next reveal. The 800 ms cooldown after a phase change stays.
+- **The stage plays a reveal from the moment the server showed it: snapshots carry `revealAgeMs`.** A stage that reloads during the privilege sequence continues it; one that loads afterwards shows it settled. Nothing plays twice.
+
+### The phone's clock
+
+- **Zero on every clock is the server's deadline (`openedAt + 15 s`); a phone counts down from the snapshot's `endsInMs` minus half the measured round trip (at most 400 ms), so its visible zero falls on the server's.** The round trip is measured on the hello and on every cut acknowledgement.
+- **The server accepts a confirmation that arrives within 500 ms after zero (at 500 ms exactly, still), refuses anything later with `too-late`, and closes the round 1 ms after the allowance.** The prompt's boundary, tested on both sides; the deadline check does not depend on the closing timer.
+- **The start cue: for 1.5 s after a round reaches a phone that plays it, the headline "Cut now" sits on a bright primary band across the top, and the phone vibrates for 120 ms where the browser allows it.** Unmistakable without sound (no sound in this prototype). A phone that gets the round with less than a second left gets no cue.
+- **The countdown: the bar empties and the seconds stand next to it at 1x; at the visible zero the phone shows "Time is up", hides Confirm and stops aiming.** The headline stays the largest text. A cut already sending keeps "Sending your cut".
+
+### Who is in a game
+
+- **Enrolled players: viewers connected at the start or Play again, plus viewers who disconnected less than 2 minutes earlier (unchanged); stage and control pages are never players (they are not in the room's player list at all, the Host aside).**
+- **A round ends early only when the Host has confirmed and every enrolled player in the round who is connected right now has confirmed; the check runs on every cut and on every disconnect.** A player who drops is never waited for, and is missed if no confirmed cut exists at the close. With nobody connected, the Host's cut alone ends the round, which follows the rule as written.
+- **Absent: an enrolled viewer who was never connected while the game ran (not at its start, no connection event in a running phase, no cut). The server logs `game_ended` with the absent list; the statistics compute the same from the events, so unfinished games work too.**
+- **Every `round_closed` logs `durationMs` (open to close) and whether it closed early; at the final's opening `elimination_to_final` logs, per eliminated viewer, the time since the reveal that put them out.** Elimination is the reveal (when the viewer learns it), not the close.
+
+### Access and limits
+
+- **`POST /api/rooms` with `{ organizerToken, mode }` in a JSON body, typed into a password field on `/host` and never stored; `ORGANIZER_TOKEN` unset refuses creation (403).** Never in a URL. The page clears the field after creating.
+- **Tokens shorter than 16 characters stop the server at start, with the reason and never the value.** A short token is guessable; the generated ones are 43 characters.
+- **Wrong organizer or admin tokens are counted for all clients together: 10 per minute, then every attempt waits (429).** No IP addresses are kept (the prompt), so the limit cannot be per client. With long random tokens guessing is hopeless anyway; the limit only stops hammering, at the cost that someone hammering also delays the organizer for a minute.
+- **Rehearsal or Measured is chosen at creation, logged in `room_created` and `game_started`; `/api/stats` leaves rehearsal games out unless `?rehearsal=1`, and the page has a "Show rehearsal games" switch.** A query flag is not a secret.
+- **Rooms expire after 6 hours without activity: any accepted message, connection or disconnection counts; a stage left open is not activity. Their clients are told (`no-room`) and disconnected.** The prompt's rule; a stage source left on overnight must not keep a room alive forever.
+- **Limits, documented in the README: 100 rooms, 5001 players per room, 4 stage pages and 4 control pages per room, 16 controller sessions, 10 messages per second per connection (burst 20), 4 KB per message, 2 KB form bodies, 1 KB room creation bodies.** The old per-connection room creation limit is gone: creation is HTTP now and needs the token.
+- **The statistics need `ADMIN_TOKEN`: `/stats` serves a sign-in form (401) until a form post to `/stats/login` sets an HttpOnly, SameSite=Strict session cookie (12 hours; Secure when PUBLIC_URL is set); `/api/stats` and `/api/log` accept that cookie or `Authorization: Bearer <token>`. Unset, everything is denied. Page files are never served by name (`/stats.html` is 404).** The page itself is protected, not only its data; the cookie makes the log a plain download link; the header serves scripts and tests. There is no live feed.
+
+### Statistics
+
+- **"Still connected at the final": eliminated enrolled viewers connected when the final opens, out of eliminated enrolled viewers who were not absent; "Rematch participation": viewers eliminated in this game with an acknowledged cut in the next game's opening round (replays count once), out of viewers eliminated in this game who were not absent. Both show both counts; N/A when the denominator is zero or there was no rematch.** The prompt's definitions. The server now logs the ids at the final's opening so absent viewers can be taken out.
+- **Both are shown under the heading "Connection measures", with one sentence saying they count connections and cuts, not whether anyone watched or cared.**
+- **Shown per game: N, absent, test bots, round durations (with "everyone cut" for early closes), and the time from elimination to the final as median, range and count.** The raw values stay in the log.
+
+### Public address and the proxy
+
+- **`PUBLIC_URL` must be an https origin (no path, query or fragment) or empty; anything else stops the server at start. When set, every address shown (the join address on the stage, the three links on `/host`, the links on the control page) is built from it; when empty, from the page's own address. Fastify's `trustProxy` is off and no forwarded header is read.**
+- **Socket.io on `/socket.io/`, long polling first with an upgrade to WebSocket (the client's default order; the server allows both).** A proxy that does not pass the upgrade leaves a working, slower connection instead of none. The earlier `['websocket', 'polling']` would have failed outright behind such a proxy (socket.io 4.8 does not fall back without `tryAllTransports`).
+- **Heartbeat: ping every 10 s, 10 s timeout (unchanged). A proxy must keep an idle connection open for more than 20 s; 60 s is recommended.** See the README.

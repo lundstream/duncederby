@@ -43,8 +43,13 @@ export function renderPhone(pen: Pen, d: PhoneDraw): void {
   fill(pen, 0, 0, PHONE_W, PHONE_H, 'stage')
   const s = d.screen
   let y = 4
+  // The start cue: the headline on a bright band across the top, so the start is unmistakable.
+  if (s.cue) {
+    fill(pen, 0, 0, PHONE_W, 4 + s.headline.length * HEAD_LINE, 'primary')
+    fill(pen, 0, 4 + s.headline.length * HEAD_LINE, PHONE_W, 1, 'outline')
+  }
   for (const line of s.headline) {
-    text(pen, line, CX, y, { align: 'center', scale: 2, color: 'primary' })
+    text(pen, line, CX, y, s.cue ? { align: 'center', scale: 2, color: 'on-primary', halo: null } : { align: 'center', scale: 2, color: 'primary' })
     y += HEAD_LINE
   }
   const sc = s.scene
@@ -71,7 +76,7 @@ export function renderPhone(pen: Pen, d: PhoneDraw): void {
     let below = p.plateAt.y + p.plate.height + 4
     if (s.clock) {
       timeBar(pen, below, d.timeLeft, d.duration)
-      below += 10
+      below += 14
     }
     lines(pen, s.lines, below)
     if (s.confirm) confirmButton(pen, d.pressing)
@@ -96,15 +101,17 @@ function lines(pen: Pen, list: readonly string[], top: number): number {
   return y
 }
 
-/** The clock as a bar that empties; red for the last five seconds. */
+/** The phone's own countdown: a bar that empties and the seconds left; red for the last five seconds. */
 function timeBar(pen: Pen, top: number, left: number, total: number): void {
-  const w = 140
-  const x = CX - w / 2
+  const w = 124
+  const x = CX - 70
   fill(pen, x - 1, top - 1, w + 2, 6, 'outline')
   fill(pen, x, top, w, 4, 'bg')
   const share = total > 0 ? Math.max(0, Math.min(1, left / total)) : 0
   const color: ColorName = left <= 5000 ? 'danger' : 'primary'
   fill(pen, x, top, Math.round(w * share), 4, color)
+  const secs = Math.ceil(left / 1000)
+  text(pen, `${secs}`, x + w + 14, top - 7, { align: 'right', color: left <= 5000 ? 'danger' : 'text' })
 }
 
 function confirmButton(pen: Pen, pressed: boolean): void {

@@ -31,7 +31,7 @@ describe('statistics from a logged game and rematch', () => {
       room.cut(id, r.played, pos.away(i))
     })
     room.cut(room.host.id, r.played, pos.away(40))
-    h.tick(ROUND_MS + GRACE_MS)
+    h.tick(ROUND_MS + GRACE_MS + 1)
     h.tick(SPACE)
     room.advance()
     // A late joiner arrives during the game.
@@ -49,7 +49,7 @@ describe('statistics from a logged game and rematch', () => {
     room.cut(stillIn[0] as string, r.played, pos.away(0))
     room.cut(stillIn[1] as string, r.played, pos.away(3))
     room.cut(room.host.id, r.played, pos.away(1))
-    h.tick(ROUND_MS + GRACE_MS)
+    h.tick(ROUND_MS + GRACE_MS + 1)
     h.tick(SPACE)
     room.advance()
     // Two eliminated viewers close their tab before the final; the late joiner stays.

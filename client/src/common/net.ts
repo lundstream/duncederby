@@ -1,11 +1,12 @@
 /**
- * The connection to the game server, shared by the host screen and the phone.
+ * The connection to the game server, shared by the phone, the stage and the Host's controls.
  *
- * - The device token lives in localStorage, so a reload (or a dropped connection) comes back as the
- *   same player with the same confirmed cut.
+ * - Socket.io starts with long polling and upgrades to WebSocket (its default order), so a proxy
+ *   that does not pass the upgrade still leaves a working connection.
  * - Every (re)connect says hello again; the server answers with a fresh snapshot.
- * - The round clock is local: the snapshot says how much time is left, and the client counts down
- *   from the moment it received it.
+ * - The round clock is the phone's own: a snapshot says how much time was left when the server
+ *   sent it, and the client counts down from its arrival, minus half the measured round trip, so
+ *   the visible zero falls on the server's deadline.
  */
 import {
   C2S,
@@ -17,7 +18,7 @@ import {
   type Progress,
   type Reply,
   S2C,
-  type Snapshot,
+  SOCKET_PATH,
   isToken,
 } from '@duncederby/shared/protocol.ts'
 import { io, type Socket } from 'socket.io-client'
@@ -46,33 +47,47 @@ export function deviceToken(): string {
 }
 
 export type ConnectionStatus = 'connecting' | 'online' | 'offline' | 'failed'
+export type Joined = Extract<HelloReply, { ok: true }>
 
-export interface ConnectionEvents {
-  state(s: Snapshot): void
+export interface ConnectionEvents<S> {
+  state(s: S): void
   progress?(p: Progress): void
   status?(status: ConnectionStatus, error?: ErrorCode): void
-  joined?(reply: { room: string; you: string }): void
+  joined?(reply: Joined): void
 }
 
-export class Connection {
+/** The part of a round the clock needs. */
+export interface Clocked {
+  open: boolean
+  endsInMs: number
+}
+
+/** Half the round trip is taken off the clock, but never more than this. */
+const MAX_LATENCY_SHIFT_MS = 400
+
+export class Connection<S> {
   readonly socket: Socket
-  snapshot: Snapshot | null = null
+  snapshot: S | null = null
   /** performance.now() when the snapshot arrived (for the clock). */
   receivedAt = 0
   status: ConnectionStatus = 'connecting'
-  /** Set when the server refused us for good (no room, replaced by another tab). */
+  /** Set when the server refused us for good (no room, replaced by another tab, revoked). */
   error: ErrorCode | null = null
+  /** The last measured round trip of a message and its answer, in ms. */
+  rtt = 0
   private hello: () => HelloMessage
-  private readonly events: ConnectionEvents
+  private readonly events: ConnectionEvents<S>
   private readonly onlineHooks: Array<() => void> = []
 
-  constructor(hello: () => HelloMessage, events: ConnectionEvents) {
+  constructor(hello: () => HelloMessage, events: ConnectionEvents<S>) {
     this.hello = hello
     this.events = events
-    this.socket = io({ transports: ['websocket', 'polling'], reconnectionDelay: 500, reconnectionDelayMax: 3000 })
+    this.socket = io({ path: SOCKET_PATH, reconnectionDelay: 500, reconnectionDelayMax: 3000 })
     this.socket.on('connect', () => void this.sayHello())
-    this.socket.on('disconnect', () => this.setStatus('offline'))
-    this.socket.on(S2C.state, (s: Snapshot) => {
+    this.socket.on('disconnect', () => {
+      if (this.status !== 'failed') this.setStatus('offline')
+    })
+    this.socket.on(S2C.state, (s: S) => {
       this.snapshot = s
       this.receivedAt = performance.now()
       this.events.state(s)
@@ -95,6 +110,7 @@ export class Connection {
   }
 
   private async sayHello(): Promise<void> {
+    const t0 = performance.now()
     const reply = (await this.socket
       .timeout(5000)
       .emitWithAck(C2S.hello, this.hello())
@@ -103,6 +119,7 @@ export class Connection {
       this.socket.disconnect().connect()
       return
     }
+    this.rtt = performance.now() - t0
     if (!reply.ok) {
       this.error = reply.error
       this.setStatus('failed', reply.error)
@@ -120,20 +137,20 @@ export class Connection {
     this.events.status?.(status, error)
   }
 
-  /** Sends a host action; resolves with the server's reply, or null when it did not arrive. */
-  async action(event: string, payload?: unknown): Promise<Reply | null> {
+  /** Sends an action; resolves with the server's reply, or null when it did not arrive. */
+  async action<T = Record<never, never>>(event: string, payload?: unknown): Promise<Reply<T> | null> {
     if (!this.socket.connected) return null
     return (await this.socket
       .timeout(4000)
       .emitWithAck(event, payload)
-      .catch(() => null)) as Reply | null
+      .catch(() => null)) as Reply<T> | null
   }
 
-  /** Milliseconds left on the current round's clock. */
-  timeLeft(): number {
-    const r = this.snapshot?.game?.round
-    if (!r?.open) return 0
-    return Math.max(0, r.endsInMs - (performance.now() - this.receivedAt))
+  /** Milliseconds left on a round's clock (the round from the current snapshot). */
+  timeLeft(round: Clocked | null | undefined): number {
+    if (!round?.open) return 0
+    const shift = Math.min(MAX_LATENCY_SHIFT_MS, this.rtt / 2)
+    return Math.max(0, round.endsInMs - shift - (performance.now() - this.receivedAt))
   }
 }
 
@@ -150,11 +167,11 @@ export class CutSender {
   played = -1
   position = -1
   failure: ErrorCode | null = null
-  private readonly conn: Connection
+  private readonly conn: Connection<unknown>
   private readonly changed: () => void
   private timer: number | null = null
 
-  constructor(conn: Connection, changed: () => void) {
+  constructor(conn: Connection<unknown>, changed: () => void) {
     this.conn = conn
     this.changed = changed
     conn.onOnline(() => {
@@ -162,20 +179,19 @@ export class CutSender {
     })
   }
 
-  /** Brings the sender in line with a snapshot (a new round resets it; a snapshot with our cut locks it). */
-  sync(s: Snapshot): void {
-    const r = s.game?.round
-    if (!r) return
-    if (r.played !== this.played) {
-      this.played = r.played
+  /** Brings the sender in line with a snapshot: a new round resets it; a snapshot with our cut locks it. */
+  sync(round: { played: number; open: boolean } | null | undefined, yourCut: { position: number } | null): void {
+    if (!round) return
+    if (round.played !== this.played) {
+      this.played = round.played
       this.state = 'none'
       this.position = -1
       this.failure = null
     }
-    if (r.yourCut) {
+    if (yourCut) {
       this.state = 'locked'
-      this.position = r.yourCut.position
-    } else if (!r.open && this.state === 'sending') {
+      this.position = yourCut.position
+    } else if (!round.open && this.state === 'sending') {
       this.state = 'failed'
       this.failure = 'too-late'
     }
@@ -198,10 +214,12 @@ export class CutSender {
       this.timer = null
     }
     if (!this.conn.socket.connected) return // resent from onOnline
+    const t0 = performance.now()
     const reply = (await this.conn.socket
       .timeout(4000)
       .emitWithAck(C2S.cut, { played: this.played, position: this.position })
       .catch(() => null)) as CutReply | null
+    if (reply) this.conn.rtt = performance.now() - t0
     if (this.state !== 'sending') return
     if (reply?.ok) {
       if (reply.played === this.played) {

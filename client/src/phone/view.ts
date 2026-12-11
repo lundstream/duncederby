@@ -37,6 +37,8 @@ export interface PhoneScreen {
   clock?: boolean
   /** The Confirm button (after aiming). */
   confirm?: boolean
+  /** The round just started on this phone: the headline sits on a bright band. */
+  cue?: boolean
 }
 
 export interface PhoneLocal {
@@ -45,6 +47,10 @@ export interface PhoneLocal {
   cut: CutState
   /** The player has aimed and released: the cut waits for Confirm. */
   aimed: boolean
+  /** The phone's own start cue is showing (the first moments of a round it plays). */
+  cue?: boolean
+  /** The phone's own clock reached zero: confirming is over. */
+  timeUp?: boolean
 }
 
 export const LATE_HEADLINE = ['Spectating ·', 'You play', 'next game']
@@ -105,6 +111,9 @@ export function phoneScreen(s: Snapshot | null, local: PhoneLocal): PhoneScreen 
           }
         if (local.cut === 'failed')
           return { headline: ['Too late'], lines: ['Your cut did not count.', ...offline], scene: { kind: 'cut', interactive: false }, clock: true }
+        // At the visible zero the phone stops taking a confirmation: the server would refuse it.
+        if (local.timeUp)
+          return { headline: ['Time is up'], lines: ['No cut this round.', ...offline], scene: { kind: 'cut', interactive: false }, clock: true }
         if (local.aimed)
           return {
             headline: ['Tap Confirm'],
@@ -113,6 +122,7 @@ export function phoneScreen(s: Snapshot | null, local: PhoneLocal): PhoneScreen 
             clock: true,
             confirm: true,
           }
+        if (local.cue) return { headline: ['Cut now'], lines: [intro, ...offline], scene: { kind: 'cut', interactive: true }, clock: true, cue: true }
         return { headline: ['Drag to aim'], lines: [intro, ...offline], scene: { kind: 'cut', interactive: true }, clock: true }
       }
       const title = r?.kind === 'final' ? ['Final'] : ['You are out']

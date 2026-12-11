@@ -5,19 +5,67 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="%THEME_COLOR%" />
     <meta name="robots" content="noindex" />
-    <title>Dunce Derby: host screen</title>
+    <title>Dunce Derby: host a game</title>
     <link rel="icon" href="/favicon.ico" sizes="16x16 32x32" />
     <script type="module" src="/src/host/main.ts"></script>
   </head>
   <body>
-    <main class="host">
-      <div class="host__stage" id="stage"></div>
-      <div class="host__bar" id="bar">
-        <span class="host__notice" id="notice" role="alert" hidden></span>
-        <span class="host__hint" id="hint"></span>
-        <button class="btn" id="primary" type="button" hidden>Start</button>
-      </div>
-      <p class="visually-hidden" id="live" aria-live="polite"></p>
+    <main class="host stack">
+      <h1>Host a game</h1>
+
+      <form class="host__form panel stack" id="create" autocomplete="off">
+        <p>
+          <label for="organizer-token">Organizer token</label><br />
+          <input class="host__input" id="organizer-token" name="organizerToken" type="password" required autocomplete="off" spellcheck="false" />
+        </p>
+        <fieldset class="host__modes">
+          <legend>Room type</legend>
+          <label class="host__mode">
+            <input type="radio" name="mode" value="rehearsal" checked />
+            <span><strong>Rehearsal</strong>: logged, left out of the statistics. Test bots may join.</span>
+          </label>
+          <label class="host__mode">
+            <input type="radio" name="mode" value="measured" />
+            <span><strong>Measured</strong>: a real test, counted in the statistics. No bots.</span>
+          </label>
+        </fieldset>
+        <p><button class="btn" type="submit" id="create-button">Create room</button></p>
+        <p class="host__error" id="error" role="alert" hidden></p>
+      </form>
+
+      <section class="host__created stack" id="created" hidden>
+        <h2>Room <span id="room-code"></span> is ready <span class="badge" id="room-mode"></span></h2>
+        <ol class="host__actions">
+          <li class="panel stack host__action host__action--player">
+            <p>
+              <button class="btn" type="button" id="copy-player">Copy player link</button>
+              <span class="badge badge--success">Safe to share</span>
+            </p>
+            <p>Post it in chat: viewers open it on their phones to join and play.</p>
+            <p><input class="host__input host__link" id="player-link" type="text" readonly aria-label="Player link" /></p>
+          </li>
+          <li class="panel stack host__action">
+            <p><a class="btn btn--secondary" id="open-control" href="/host" target="_blank" rel="noopener">Open private controls</a></p>
+            <p>
+              Your controls: start, your own cut, reveal and play again. Anyone with this link controls the room, so open it on your
+              phone or in a window you do not capture.
+            </p>
+            <p class="text-small text-muted">
+              To open the controls on another device, long-press or right-click the button and copy its link there. The controls can revoke it
+              and make a new one.
+            </p>
+          </li>
+          <li class="panel stack host__action">
+            <p><button class="btn btn--secondary" type="button" id="copy-stage">Copy stage URL for OBS</button></p>
+            <p>Add it in your streaming software as a browser source, 1280 x 720. It shows the game to your viewers and takes no input.</p>
+            <p><input class="host__input host__link" id="stage-link" type="text" readonly aria-label="Stage URL" /></p>
+          </li>
+        </ol>
+        <p class="host__warning panel">
+          Capturing a whole display or a whole browser window would broadcast your private controls. Add the stage URL as a browser source
+          instead, and keep the controls on your phone or in a window you do not capture.
+        </p>
+      </section>
     </main>
   </body>
 </html>

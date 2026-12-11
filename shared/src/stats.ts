@@ -2,19 +2,30 @@
  * Statistics from the event log, per game. These numbers are the purpose of the prototype, so the
  * calculations are pure and tested (stats.test.ts).
  *
+ * Who counts. Enrolled viewers are the viewers in `game_started.players`. An enrolled viewer who
+ * was never connected at any moment while the game ran (not at its start, no connection event in a
+ * running phase, no cut) is absent from that game and is left out of every numerator and
+ * denominator below. Late joiners are never enrolled.
+ *
  * Per game:
- * - N, and per round the share of connected viewers who cut: viewers in the round with a confirmed
- *   cut, out of the viewers in the round who were connected when it opened or who cut anyway.
- * - The median time to cut (viewers' confirmed cuts, from the round opening).
- * - Privilege saves.
- * - "Still connected at the final": viewers eliminated in this game who were connected when the
- *   final started, out of all viewers eliminated in this game. Late joiners are not counted.
- * - Whether "Play again" was pressed.
- * - Rematch participation: of the viewers eliminated in this game, how many submitted a valid cut
- *   in the first round of the rematch (round 1 or a replay of it; the final if the rematch starts
- *   there), out of all viewers eliminated in this game. N/A when there was no rematch or nobody was
- *   eliminated. Late joiners are never in either number.
+ * - N, absent viewers and test bots.
+ * - Per round: its actual duration, and the share of connected viewers who cut (viewers in the
+ *   round with a confirmed cut, out of the viewers in the round who were connected when it opened
+ *   or who cut anyway).
+ * - The median time to cut (viewers' confirmed cuts, from the round opening). Privilege saves.
+ * - "Still connected at the final" (a connection measure): previously eliminated enrolled viewers
+ *   who are connected at the moment the final opens, out of all previously eliminated enrolled
+ *   viewers who were not absent. N/A when that denominator is zero.
+ * - "Rematch participation" (a connection measure): viewers eliminated in this game who make an
+ *   acknowledged cut in the opening round of the next game (round 1 or a replay of it, counted once
+ *   per viewer; the final if the rematch starts there), out of all viewers eliminated in this game
+ *   who were not absent. N/A when no rematch was started or the denominator is zero.
+ * - The time from elimination (the reveal that put a viewer out) to the opening of the final.
+ *
+ * Neither connection measure says anything about interest in the final: a connected phone may be
+ * in a pocket, and a cut in the rematch may come from someone who did not watch the final.
  */
+import type { RoomMode } from './protocol.ts'
 
 export interface LogLine {
   t?: string
@@ -40,32 +51,52 @@ export interface RoundStats {
   cuts: number
   /** cuts / connected, or null when nobody was connected. */
   share: number | null
+  /** From opening to closing, in ms (null in logs from before it was recorded). */
+  durationMs: number | null
+  /** Closed before the clock ran out (everybody connected had cut). */
+  early: boolean
+}
+
+export interface Spread {
+  count: number
+  medianMs: number
+  minMs: number
+  maxMs: number
 }
 
 export interface GameStats {
   game: string
   room: string
+  mode: RoomMode
   startedAt: string | null
   n: number
+  /** Enrolled viewers who were never connected during the game. */
+  absent: number
+  /** Test bots among the enrolled viewers. */
+  bots: number
   plan: number[]
   rematchOf: string | null
   rounds: RoundStats[]
   medianCutMs: number | null
   privilegeSaves: number
-  /** Null when the final never started. */
+  /** Null when the final never opened. A ratio with `of` 0 is shown as N/A. */
   stillConnectedAtFinal: Ratio | null
   playAgain: boolean
-  /** Null means N/A: no rematch, or nobody was eliminated. */
+  /** Null means N/A: see `rematchNote`. */
   rematchParticipation: Ratio | null
-  /** Why rematch participation is N/A, if it is. */
   rematchNote: 'no rematch' | 'nobody eliminated' | null
   /** Viewers who joined while this game ran (they spectated). */
   lateJoiners: number
+  /** Time from elimination to the final's opening over the eliminated viewers; null before the final. */
+  eliminationToFinal: Spread | null
   final: { winner: string; reason: string; capOn: string | null } | null
 }
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '')
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
+const ids = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : [])
+
+const RUNNING = new Set(['round-open', 'round-closed', 'revealed', 'final-open', 'final-closed'])
 
 export function median(values: readonly number[]): number | null {
   if (values.length === 0) return null
@@ -74,64 +105,92 @@ export function median(values: readonly number[]): number | null {
   return s.length % 2 === 1 ? (s[mid] as number) : ((s[mid - 1] as number) + (s[mid] as number)) / 2
 }
 
+interface Work {
+  stats: GameStats
+  enrolled: Set<string>
+  seen: Set<string>
+  eliminated: Set<string>
+  cutTimes: number[]
+  firstRoundPlayed: Set<number>
+  firstRoundCutters: Set<string>
+  sawQualifying: boolean
+  final: { ids: string[]; connected: string[] } | null
+  finalFallback: Ratio | null
+  waits: Record<string, number> | null
+}
+
 export function summarizeGames(events: readonly LogLine[]): GameStats[] {
-  const games = new Map<string, GameStats>()
+  const work = new Map<string, Work>()
   const order: string[] = []
-  const eliminated = new Map<string, Set<string>>()
-  const cutTimes = new Map<string, number[]>()
-  const firstRoundCutters = new Map<string, Set<string>>()
-  const firstRoundPlayed = new Map<string, Set<number>>()
-  const sawQualifying = new Set<string>()
 
   for (const e of events) {
-    const game = str(e.game)
+    const w = work.get(str(e.game))
     switch (e.type) {
       case 'game_started': {
-        games.set(game, {
-          game,
-          room: str(e.room),
-          startedAt: e.t ?? null,
-          n: num(e.n),
-          plan: Array.isArray(e.plan) ? (e.plan as number[]) : [],
-          rematchOf: typeof e.rematchOf === 'string' ? e.rematchOf : null,
-          rounds: [],
-          medianCutMs: null,
-          privilegeSaves: 0,
-          stillConnectedAtFinal: null,
-          playAgain: false,
-          rematchParticipation: null,
-          rematchNote: null,
-          lateJoiners: 0,
+        const game = str(e.game)
+        const players = ids(e.players)
+        work.set(game, {
+          stats: {
+            game,
+            room: str(e.room),
+            mode: e.mode === 'rehearsal' ? 'rehearsal' : 'measured',
+            startedAt: e.t ?? null,
+            n: num(e.n),
+            absent: 0,
+            bots: ids(e.bots).length,
+            plan: Array.isArray(e.plan) ? (e.plan as number[]) : [],
+            rematchOf: typeof e.rematchOf === 'string' ? e.rematchOf : null,
+            rounds: [],
+            medianCutMs: null,
+            privilegeSaves: 0,
+            stillConnectedAtFinal: null,
+            playAgain: false,
+            rematchParticipation: null,
+            rematchNote: null,
+            lateJoiners: 0,
+            eliminationToFinal: null,
+            final: null,
+          },
+          enrolled: new Set(players),
+          // Logs from before `connected` was recorded: count everyone as seen.
+          seen: new Set(Array.isArray(e.connected) ? ids(e.connected) : players),
+          eliminated: new Set(),
+          cutTimes: [],
+          firstRoundPlayed: new Set(),
+          firstRoundCutters: new Set(),
+          sawQualifying: false,
           final: null,
+          finalFallback: null,
+          waits: null,
         })
         order.push(game)
-        eliminated.set(game, new Set())
-        cutTimes.set(game, [])
-        firstRoundCutters.set(game, new Set())
-        firstRoundPlayed.set(game, new Set())
+        break
+      }
+      case 'connection': {
+        if (w && e.connected === true && RUNNING.has(str(e.phase))) w.seen.add(str(e.player))
         break
       }
       case 'round_opened': {
-        // The first round: round 1 and its replays, or the final when the game starts there (N = 1).
-        const played = firstRoundPlayed.get(game)
-        if (!played) break
+        if (!w) break
+        // The opening round: round 1 and its replays, or the final when the game starts there (N = 1).
         const qualifying = e.kind !== 'final'
-        if ((qualifying && num(e.number) === 1) || (!qualifying && !sawQualifying.has(game))) played.add(num(e.played))
-        if (qualifying) sawQualifying.add(game)
+        if ((qualifying && num(e.number) === 1) || (!qualifying && !w.sawQualifying)) w.firstRoundPlayed.add(num(e.played))
+        if (qualifying) w.sawQualifying = true
         break
       }
       case 'cut': {
-        if (e.role !== 'viewer') break
-        cutTimes.get(game)?.push(num(e.timeMs))
-        if (firstRoundPlayed.get(game)?.has(num(e.played))) firstRoundCutters.get(game)?.add(str(e.player))
+        if (!w || e.role !== 'viewer') break
+        const player = str(e.player)
+        w.seen.add(player)
+        w.cutTimes.push(num(e.timeMs))
+        if (w.firstRoundPlayed.has(num(e.played))) w.firstRoundCutters.add(player)
         break
       }
       case 'round_closed': {
-        const g = games.get(game)
-        if (!g) break
+        if (!w) break
         const connected = num(e.connectedOrCut)
         const cuts = num(e.cuts)
-        g.rounds.push({
+        w.stats.rounds.push({
           played: num(e.played),
           kind: e.kind === 'final' ? 'final' : 'qualifying',
           number: num(e.number),
@@ -140,77 +199,100 @@ export function summarizeGames(events: readonly LogLine[]): GameStats[] {
           connected,
           cuts,
           share: connected > 0 ? cuts / connected : null,
+          durationMs: typeof e.durationMs === 'number' ? e.durationMs : null,
+          early: e.early === true,
         })
         break
       }
       case 'nobody_cut': {
-        const g = games.get(game)
-        const r = g?.rounds.find((x) => x.played === num(e.played))
+        const r = w?.stats.rounds.find((x) => x.played === num(e.played))
         if (r) r.replay = true
         break
       }
       case 'privilege_save': {
-        const g = games.get(game)
-        if (g) g.privilegeSaves++
+        if (w) w.stats.privilegeSaves++
         break
       }
       case 'eliminated': {
-        const set = eliminated.get(game)
-        if (set && Array.isArray(e.players)) for (const p of e.players) set.add(String(p))
+        if (w) for (const p of ids(e.players)) w.eliminated.add(p)
         break
       }
       case 'connections': {
-        const g = games.get(game)
-        if (g && e.at === 'final') {
+        if (!w || e.at !== 'final') break
+        if (Array.isArray(e.eliminatedIds)) w.final = { ids: ids(e.eliminatedIds), connected: ids(e.eliminatedConnected) }
+        else {
           const el = (e.eliminated ?? {}) as { connected?: unknown; total?: unknown }
-          g.stillConnectedAtFinal = { count: num(el.connected), of: num(el.total) }
+          w.finalFallback = { count: num(el.connected), of: num(el.total) }
         }
         break
       }
+      case 'elimination_to_final': {
+        if (w && typeof e.waits === 'object' && e.waits !== null) w.waits = e.waits as Record<string, number>
+        break
+      }
       case 'final_result': {
-        const g = games.get(game)
-        if (g) g.final = { winner: str(e.winner), reason: str(e.reason), capOn: typeof e.capOn === 'string' ? e.capOn : null }
+        if (w) w.stats.final = { winner: str(e.winner), reason: str(e.reason), capOn: typeof e.capOn === 'string' ? e.capOn : null }
         break
       }
       case 'play_again': {
-        const g = games.get(str(e.previousGame))
-        if (g) g.playAgain = true
+        const prev = work.get(str(e.previousGame))
+        if (prev) prev.stats.playAgain = true
         break
       }
       case 'viewer_joined': {
-        if (e.late !== true) break
-        const g = games.get(game)
-        if (g) g.lateJoiners++
+        if (e.late === true && w) w.stats.lateJoiners++
         break
       }
     }
   }
 
+  const absentOf = (w: Work): Set<string> => new Set([...w.enrolled].filter((id) => !w.seen.has(id)))
+
   for (const id of order) {
-    const g = games.get(id) as GameStats
-    g.medianCutMs = median(cutTimes.get(id) ?? [])
-    const out = eliminated.get(id) ?? new Set<string>()
-    const rematch = order.map((x) => games.get(x) as GameStats).find((x) => x.rematchOf === id)
+    const w = work.get(id) as Work
+    const g = w.stats
+    const absent = absentOf(w)
+    g.absent = absent.size
+    g.medianCutMs = median(w.cutTimes)
+    if (w.final) {
+      const of = w.final.ids.filter((p) => !absent.has(p))
+      const connected = new Set(w.final.connected)
+      g.stillConnectedAtFinal = { count: of.filter((p) => connected.has(p)).length, of: of.length }
+    } else if (w.finalFallback) {
+      g.stillConnectedAtFinal = w.finalFallback
+    }
+    if (w.waits) {
+      const values = Object.entries(w.waits)
+        .filter(([p]) => !absent.has(p))
+        .map(([, ms]) => num(ms))
+      g.eliminationToFinal = values.length
+        ? { count: values.length, medianMs: median(values) as number, minMs: Math.min(...values), maxMs: Math.max(...values) }
+        : null
+    }
+    const rematch = order.map((x) => work.get(x) as Work).find((x) => x.stats.rematchOf === id)
+    const out = [...w.eliminated].filter((p) => !absent.has(p))
     if (!rematch) {
       g.rematchNote = 'no rematch'
-    } else if (out.size === 0) {
+    } else if (out.length === 0) {
       g.rematchNote = 'nobody eliminated'
     } else {
-      const cutters = firstRoundCutters.get(rematch.game) ?? new Set<string>()
-      let count = 0
-      for (const p of out) if (cutters.has(p)) count++
-      g.rematchParticipation = { count, of: out.size }
+      g.rematchParticipation = { count: out.filter((p) => rematch.firstRoundCutters.has(p)).length, of: out.length }
     }
   }
-  return order.map((id) => games.get(id) as GameStats)
+  return order.map((id) => (work.get(id) as Work).stats)
 }
 
-/** "3 / 7" or "N/A". */
+/** "3 / 7", or "N/A" when there is nothing to count. */
 export function formatRatio(r: Ratio | null): string {
-  return r ? `${r.count} / ${r.of}` : 'N/A'
+  return r && r.of > 0 ? `${r.count} / ${r.of}` : 'N/A'
 }
 
 /** A share as a whole percentage, or "N/A". */
 export function formatShare(share: number | null): string {
   return share === null ? 'N/A' : `${Math.round(share * 100)}%`
+}
+
+/** "12.3 s", or "N/A". */
+export function formatSeconds(ms: number | null): string {
+  return ms === null ? 'N/A' : `${(ms / 1000).toFixed(1)} s`
 }

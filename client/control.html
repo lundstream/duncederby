@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="%THEME_COLOR%" />
+    <meta name="robots" content="noindex" />
+    <title>Dunce Derby: private controls</title>
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32" />
+    <script type="module" src="/src/control/main.ts"></script>
+  </head>
+  <body>
+    <main class="control">
+      <header class="control__head">
+        <h1 class="control__title">Controls <span id="room"></span></h1>
+        <span class="badge" id="mode"></span>
+      </header>
+      <p class="control__notice" id="notice" role="alert" hidden></p>
+      <p class="control__status" id="status" aria-live="polite">Connecting</p>
+      <p class="control__counts" id="counts"></p>
+      <div class="control__pad" id="pad" hidden></div>
+      <div class="control__actions">
+        <button class="btn" id="primary" type="button" hidden>Start</button>
+        <p class="control__hint" id="hint" aria-live="polite"></p>
+      </div>
+      <section class="control__copy" aria-label="What the stage shows">
+        <div class="control__mini" id="mini"></div>
+      </section>
+      <details class="control__more">
+        <summary>Links and access</summary>
+        <p><button class="btn btn--secondary" id="copy-player" type="button">Copy player link</button></p>
+        <p><button class="btn btn--secondary" id="copy-stage" type="button">Copy stage URL for OBS</button></p>
+        <p class="text-small text-muted">
+          Revoking makes a new private control link and closes these controls on every other device. The old link stops working.
+        </p>
+        <p><button class="btn btn--accent" id="revoke" type="button">Revoke this link and make a new one</button></p>
+        <div id="new-link" hidden>
+          <p class="text-small">The new private control link. Keep it off stream.</p>
+          <p><input class="control__link" id="new-link-text" type="text" readonly aria-label="New private control link" /></p>
+          <p><button class="btn btn--secondary" id="copy-control" type="button">Copy new control link</button></p>
+        </div>
+      </details>
+    </main>
+  </body>
+</html>

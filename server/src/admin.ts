@@ -1,0 +1,181 @@
+/**
+ * The organizer's and the admin's HTTP routes.
+ *
+ * Room creation (POST /api/rooms) needs ORGANIZER_TOKEN in the request body, typed into a form on
+ * /host, never in a URL. Unset, creation is refused.
+ *
+ * The statistics need ADMIN_TOKEN: the /stats page, its data (GET /api/stats), and the log
+ * download (GET /api/log). The token is sent in a form (POST /stats/login, which sets an HttpOnly
+ * session cookie) or in an `Authorization: Bearer` header (scripts), never in a URL. Unset,
+ * everything is denied. There is no live feed.
+ *
+ * Wrong tokens are counted for all clients together (no IP addresses are kept): past
+ * `authFailuresPerMinute`, every attempt is refused until the bucket refills.
+ */
+import { randomBytes, createHash } from 'node:crypto'
+import { existsSync, readFileSync } from 'node:fs'
+import { type LogLine, summarizeGames } from '@duncederby/shared/stats.ts'
+import type { RoomMode } from '@duncederby/shared/protocol.ts'
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
+import type { ServerConfig } from './config.ts'
+import { sameSecret } from './control-auth.ts'
+import type { MemoryEventLog } from './event-log.ts'
+import { TokenBucket } from './rate-limit.ts'
+import type { RoomRegistry } from './rooms.ts'
+
+export const ADMIN_COOKIE = 'dd_admin'
+const ADMIN_SESSION_MS = 12 * 60 * 60_000
+
+export function readLogLines(path: string | null, memory: MemoryEventLog): LogLine[] {
+  if (path && existsSync(path)) {
+    return readFileSync(path, 'utf8')
+      .split('\n')
+      .filter((l) => l.trim())
+      .flatMap((l) => {
+        try {
+          const v = JSON.parse(l) as unknown
+          return typeof v === 'object' && v !== null && typeof (v as LogLine).type === 'string' ? [v as LogLine] : []
+        } catch {
+          return []
+        }
+      })
+  }
+  return memory.events
+}
+
+function cookie(req: FastifyRequest, name: string): string | null {
+  const header = req.headers.cookie
+  if (!header) return null
+  for (const part of header.split(';')) {
+    const i = part.indexOf('=')
+    if (i > 0 && part.slice(0, i).trim() === name) return part.slice(i + 1).trim()
+  }
+  return null
+}
+
+function bearer(req: FastifyRequest): string | null {
+  const h = req.headers.authorization
+  return typeof h === 'string' && h.startsWith('Bearer ') ? h.slice(7) : null
+}
+
+export interface AdminOptions {
+  config: ServerConfig
+  registry: RoomRegistry
+  logPath: () => string | null
+  memory: MemoryEventLog
+  /** Serves a page of the built client, or null when the client is not built. */
+  sendPage: ((reply: FastifyReply, file: string, status?: number) => FastifyReply) | null
+  now?: () => number
+}
+
+export function registerAdmin(app: FastifyInstance, o: AdminOptions): void {
+  const { config } = o
+  const now = o.now ?? Date.now
+  const failures = new TokenBucket(config.authFailuresPerMinute, config.authFailuresPerMinute / 60, now)
+  /** Admin session digest (hex) -> expiry. */
+  const sessions = new Map<string, number>()
+  const digest = (v: string): string => createHash('sha256').update(v, 'utf8').digest('hex')
+  const secure = config.publicUrl !== null
+
+  // Forms post as application/x-www-form-urlencoded; small bodies only.
+  app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string', bodyLimit: 2048 }, (_req, body, done) => {
+    done(null, Object.fromEntries(new URLSearchParams(body as string)))
+  })
+
+  const isAdmin = (req: FastifyRequest): boolean => {
+    if (!config.adminToken) return false
+    const b = bearer(req)
+    if (b !== null) return sameSecret(b, config.adminToken)
+    const c = cookie(req, ADMIN_COOKIE)
+    if (!c) return false
+    const key = digest(c)
+    const until = sessions.get(key)
+    if (until === undefined) return false
+    if (until < now()) {
+      sessions.delete(key)
+      return false
+    }
+    return true
+  }
+
+  const deny = (reply: FastifyReply) =>
+    reply.code(401).header('Cache-Control', 'no-store').send({ ok: false, error: 'unauthorized', message: 'The admin token is missing or not right.' })
+
+  /* ---------- Rooms ---------- */
+
+  app.post('/api/rooms', { bodyLimit: 1024 }, async (req, reply) => {
+    reply.header('Cache-Control', 'no-store')
+    if (!config.organizerToken) {
+      return reply.code(403).send({ ok: false, error: 'creation-off', message: 'Room creation is turned off on this server: ORGANIZER_TOKEN is not set.' })
+    }
+    if (!failures.peek()) return reply.code(429).send({ ok: false, error: 'rate-limited', message: 'Too many wrong tokens. Wait a minute and try again.' })
+    const body = (req.body ?? {}) as { organizerToken?: unknown; mode?: unknown }
+    if (!sameSecret(body.organizerToken, config.organizerToken)) {
+      failures.take()
+      return reply.code(401).send({ ok: false, error: 'bad-token', message: 'That organizer token is not right.' })
+    }
+    const mode = body.mode
+    if (mode !== 'rehearsal' && mode !== 'measured') return reply.code(400).send({ ok: false, error: 'bad-request', message: 'Choose Rehearsal or Measured.' })
+    const created = o.registry.create(mode as RoomMode)
+    if (!created) return reply.code(503).send({ ok: false, error: 'too-many-rooms', message: 'The server is full. Try again later.' })
+    return reply.code(201).send({ ok: true, room: created.room.code, mode, secret: created.secret, publicUrl: config.publicUrl })
+  })
+
+  /* ---------- Statistics ---------- */
+
+  app.get('/stats', async (req, reply) => {
+    reply.header('Cache-Control', 'no-store')
+    if (!o.sendPage) return reply.code(503).type('text/plain').send('The client is not built. Run npm run build.')
+    return isAdmin(req) ? o.sendPage(reply, 'stats.html') : o.sendPage(reply, 'admin.html', 401)
+  })
+
+  app.post('/stats/login', async (req, reply) => {
+    reply.header('Cache-Control', 'no-store')
+    const body = (req.body ?? {}) as { token?: unknown }
+    if (!config.adminToken) return reply.redirect('/stats?off=1', 303)
+    if (!failures.peek()) return reply.redirect('/stats?wait=1', 303)
+    if (!sameSecret(body.token, config.adminToken)) {
+      failures.take()
+      return reply.redirect('/stats?denied=1', 303)
+    }
+    const session = randomBytes(32).toString('base64url')
+    sessions.set(digest(session), now() + ADMIN_SESSION_MS)
+    for (const [k, until] of sessions) if (until < now()) sessions.delete(k)
+    reply.header('Set-Cookie', `${ADMIN_COOKIE}=${session}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${ADMIN_SESSION_MS / 1000}${secure ? '; Secure' : ''}`)
+    return reply.redirect('/stats', 303)
+  })
+
+  app.post('/stats/logout', async (req, reply) => {
+    const c = cookie(req, ADMIN_COOKIE)
+    if (c) sessions.delete(digest(c))
+    reply.header('Set-Cookie', `${ADMIN_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${secure ? '; Secure' : ''}`)
+    return reply.redirect('/stats', 303)
+  })
+
+  app.get<{ Querystring: { rehearsal?: string } }>('/api/stats', async (req, reply) => {
+    if (!isAdmin(req)) return deny(reply)
+    reply.header('Cache-Control', 'no-store')
+    const events = readLogLines(o.logPath(), o.memory)
+    const includeRehearsal = req.query.rehearsal === '1'
+    const all = summarizeGames(events)
+    const games = all.filter((g) => includeRehearsal || g.mode !== 'rehearsal')
+    // Newest game first on the page.
+    return {
+      generatedAt: new Date(now()).toISOString(),
+      events: events.length,
+      includeRehearsal,
+      rehearsalGames: all.filter((g) => g.mode === 'rehearsal').length,
+      games: games.reverse(),
+    }
+  })
+
+  app.get('/api/log', async (req, reply) => {
+    if (!isAdmin(req)) return deny(reply)
+    reply.header('Cache-Control', 'no-store')
+    reply.header('Content-Disposition', 'attachment; filename="events.jsonl"')
+    reply.type('application/x-ndjson; charset=utf-8')
+    const path = o.logPath()
+    if (path && existsSync(path)) return reply.send(readFileSync(path))
+    return reply.send(o.memory.events.map((e) => JSON.stringify(e)).join('\n') + (o.memory.events.length ? '\n' : ''))
+  })
+}

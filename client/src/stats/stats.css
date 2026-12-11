@@ -43,3 +43,37 @@
   color: var(--c-text-muted);
   font-weight: 400;
 }
+
+.stats__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--u) * 4);
+  margin: calc(var(--u) * 4) 0;
+}
+
+.stats__bar form {
+  margin: 0;
+}
+
+.stats__note {
+  grid-column: 1 / -1;
+  color: var(--c-text-muted);
+}
+
+.stats__input {
+  width: 100%;
+  max-width: 30em;
+  font: inherit;
+  color: var(--c-text);
+  background: var(--c-surface);
+  border: var(--u) solid var(--c-border);
+  border-radius: 0;
+  padding: var(--u) calc(var(--u) * 2);
+}
+
+.stats__error {
+  color: var(--c-on-danger);
+  background: var(--c-danger);
+  padding: 0 calc(var(--u) * 3);
+}

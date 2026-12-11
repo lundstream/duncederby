@@ -1,0 +1,37 @@
+/* The stage: the 320 x 180 canvas alone, centered, at the largest whole-number scale. No cursor, no scrolling. */
+html,
+body {
+  overflow: hidden;
+  height: 100%;
+  background: var(--c-stage);
+}
+
+.stage {
+  min-height: 100vh;
+  min-height: 100svh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.stage__stage {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.stage__canvas {
+  display: block;
+  image-rendering: pixelated;
+  cursor: none;
+}
+
+.stage__notice {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  margin: 0;
+  padding: 0 calc(var(--u) * 3);
+  color: var(--c-on-danger);
+  background: var(--c-danger);
+}

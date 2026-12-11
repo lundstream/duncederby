@@ -1,17 +1,28 @@
 /** All rooms on this server, by code. */
+import type { RoomMode } from '@duncederby/shared/protocol.ts'
 import { createRng } from '@duncederby/shared/profile/rng.ts'
 import { randomRoomCode } from '@duncederby/shared/room-code.ts'
+import { newSecret } from './control-auth.ts'
 import { Room, type RoomDeps } from './room.ts'
+
+export interface CreatedRoom {
+  room: Room
+  /** The control link's secret. Returned once, to the organizer; only its digest is kept. */
+  secret: string
+}
 
 export class RoomRegistry {
   private readonly rooms = new Map<string, Room>()
   private readonly deps: RoomDeps
   private readonly maxRooms: number
-  private readonly idleSince = new Map<string, number>()
+  private readonly maxControlSessions: number
+  /** Told about every room that is removed (the socket layer closes its connections). */
+  onRemove: ((room: Room) => void) | null = null
 
-  constructor(deps: RoomDeps, maxRooms: number) {
+  constructor(deps: RoomDeps, maxRooms: number, maxControlSessions = 16) {
     this.deps = deps
     this.maxRooms = maxRooms
+    this.maxControlSessions = maxControlSessions
   }
 
   get count(): number {
@@ -28,7 +39,7 @@ export class RoomRegistry {
     return this.rooms.get(code)
   }
 
-  create(hostToken: string): Room | null {
+  create(mode: RoomMode): CreatedRoom | null {
     if (this.rooms.size >= this.maxRooms) return null
     const rng = createRng(this.deps.random32())
     let code = randomRoomCode(rng)
@@ -36,29 +47,23 @@ export class RoomRegistry {
       if (i > 1000) return null
       code = randomRoomCode(rng)
     }
-    const room = new Room(code, hostToken, this.deps)
+    const secret = newSecret()
+    const room = new Room(code, this.deps, { mode, controlSecret: secret, maxControlSessions: this.maxControlSessions })
     this.rooms.set(code, room)
-    return room
+    return { room, secret }
   }
 
-  /** Removes rooms nobody has been connected to for `idleMs`. Returns the removed codes. */
+  /** Removes rooms without any activity for `idleMs`. Returns the removed codes. */
   sweep(idleMs: number): string[] {
     const now = this.deps.now()
     const removed: string[] = []
     for (const [code, room] of this.rooms) {
-      if (room.connectedCount() > 0) {
-        this.idleSince.delete(code)
-        continue
-      }
-      const since = this.idleSince.get(code) ?? now
-      this.idleSince.set(code, since)
-      if (now - since >= idleMs) {
-        room.dispose()
-        this.rooms.delete(code)
-        this.idleSince.delete(code)
-        this.deps.log({ type: 'room_closed', room: code })
-        removed.push(code)
-      }
+      if (now - room.lastActivity < idleMs) continue
+      room.dispose()
+      this.rooms.delete(code)
+      this.deps.log({ type: 'room_closed', room: code, reason: 'idle' })
+      this.onRemove?.(room)
+      removed.push(code)
     }
     return removed
   }

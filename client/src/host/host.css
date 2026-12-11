@@ -1,53 +1,67 @@
-/* The host screen: the stage at the top left (easy to crop in streaming software), a control bar below. */
+/* The organizer's page: a form, then the three actions for the room, one under the other. */
 .host {
+  max-width: 40em;
+  margin: 0 auto;
+  padding: calc(var(--u) * 8) calc(var(--u) * 4);
+}
+
+.host__input {
+  width: 100%;
+  font: inherit;
+  color: var(--c-text);
+  background: var(--c-surface);
+  border: var(--u) solid var(--c-border);
+  border-radius: 0;
+  padding: var(--u) calc(var(--u) * 2);
+}
+
+.host__input:focus-visible {
+  outline: calc(var(--u) * 2) solid var(--c-focus);
+  outline-offset: 0;
+}
+
+.host__modes {
+  border: 0;
+  margin: 0;
+  padding: 0;
   display: grid;
-  grid-template-rows: auto auto;
-  justify-items: start;
-  min-height: 100svh;
-  align-content: start;
+  gap: calc(var(--u) * 2);
 }
 
-.host__stage {
-  width: 100%;
+.host__mode {
   display: flex;
-  justify-content: center;
+  gap: calc(var(--u) * 2);
+  align-items: baseline;
 }
 
-.host__canvas {
-  display: block;
-  image-rendering: pixelated;
-  cursor: crosshair;
+.host__mode strong {
+  font-weight: 400;
+  color: var(--c-primary);
 }
 
-.host__bar {
-  width: 100%;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: calc(var(--u) * 4);
-  padding: calc(var(--u) * 2) calc(var(--u) * 4);
-  min-height: calc(var(--u) * 24);
-  font-size: var(--fs-lead);
-  line-height: var(--lh-lead);
-}
-
-.host__bar .btn {
-  font-size: inherit;
-  line-height: inherit;
-}
-
-.host__hint {
-  color: var(--c-text-muted);
-}
-
-.host__notice {
+.host__error {
   color: var(--c-on-danger);
   background: var(--c-danger);
   padding: 0 calc(var(--u) * 3);
 }
 
-.btn kbd {
-  font-family: inherit;
-  color: inherit;
+.host__actions {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: calc(var(--u) * 4);
+}
+
+.host__action--player .btn {
+  font-size: var(--fs-lead);
+  line-height: var(--lh-lead);
+}
+
+.host__link {
+  color: var(--c-text-muted);
+}
+
+.host__warning {
+  color: var(--c-text);
+  border-left: calc(var(--u) * 2) solid var(--c-danger);
 }

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="%THEME_COLOR%" />
+    <meta name="robots" content="noindex" />
+    <title>Dunce Derby: statistics sign in</title>
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32" />
+    <script type="module" src="/src/stats/admin.ts"></script>
+  </head>
+  <body>
+    <main class="stats stack">
+      <h1>Statistics</h1>
+      <p>The statistics and the event log need the admin token.</p>
+      <form class="panel stack" method="post" action="/stats/login" autocomplete="off">
+        <p>
+          <label for="admin-token">Admin token</label><br />
+          <input class="stats__input" id="admin-token" name="token" type="password" required autocomplete="off" spellcheck="false" />
+        </p>
+        <p><button class="btn" type="submit">Sign in</button></p>
+      </form>
+      <p class="stats__error" id="error" role="alert" hidden></p>
+    </main>
+  </body>
+</html>

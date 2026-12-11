@@ -12,6 +12,11 @@
   <body>
     <main class="stats">
       <h1>Statistics</h1>
+      <div class="stats__bar">
+        <label class="stats__switch"><input type="checkbox" id="rehearsal" /> Show rehearsal games</label>
+        <a class="btn btn--secondary" href="/api/log" download="events.jsonl">Download the event log</a>
+        <form method="post" action="/stats/logout"><button class="btn btn--secondary" type="submit">Sign out</button></form>
+      </div>
       <p class="stats__muted" id="status" aria-live="polite">Reading the event log.</p>
       <div id="games"></div>
     </main>

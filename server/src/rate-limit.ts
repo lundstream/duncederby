@@ -14,12 +14,22 @@ export class TokenBucket {
     this.last = now()
   }
 
-  take(): boolean {
+  private refill(): void {
     const t = this.now()
     this.tokens = Math.min(this.capacity, this.tokens + (t - this.last) * this.perMs)
     this.last = t
+  }
+
+  take(): boolean {
+    this.refill()
     if (this.tokens < 1) return false
     this.tokens -= 1
     return true
+  }
+
+  /** Whether a token is available, without taking it. */
+  peek(): boolean {
+    this.refill()
+    return this.tokens >= 1
   }
 }

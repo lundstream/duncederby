@@ -20,6 +20,7 @@ function round(o: Partial<RoundView> = {}): RoundView {
     playerCount: 9,
     youPlay: true,
     yourCut: null,
+    hostCut: false,
     ...o,
   }
 }
@@ -55,13 +56,14 @@ function snap(phase: Snapshot['phase'], status: Snapshot['you']['status'], game:
   return {
     room: 'BCDF',
     phase,
-    you: { id: 'p1', role: 'viewer', status, lastResult: null },
+    you: { id: 'p1', status, lastResult: null },
     viewersJoined: 8,
+    botsJoined: 0,
     lateViewers: 0,
     game:
       game === null
         ? null
-        : { id: 'g1', n: 8, plan: [4, 2, 1], remaining: 8, hostSaves: 0, round: round(), reveal: null, final: null, rematch: false, ...game },
+        : { id: 'g1', n: 8, bots: 0, plan: [4, 2, 1], remaining: 8, hostSaves: 0, round: round(), reveal: null, final: null, rematch: false, ...game },
   }
 }
 
@@ -181,5 +183,32 @@ describe('phone screens: the largest text says what to do or what happened', () 
       ),
     ]
     for (const s of screens) for (const t of [...s.headline, ...s.lines]) expect(t).not.toContain('–')
+  })
+})
+
+describe('the phone is the player clock', () => {
+  it('gives its own start cue on a bright band, then asks to drag', () => {
+    const cue = phoneScreen(snap('round-open', 'playing'), local({ cue: true }))
+    expect(head(cue)).toBe('Cut now')
+    expect(cue.cue).toBe(true)
+    expect(cue.scene).toEqual({ kind: 'cut', interactive: true })
+    expect(cue.clock).toBe(true)
+    // Once the player has aimed, the cue gives way to the confirm step.
+    expect(head(phoneScreen(snap('round-open', 'playing'), local({ cue: true, aimed: true })))).toBe('Tap Confirm')
+  })
+
+  it('stops taking a confirmation at its own visible zero', () => {
+    const s = phoneScreen(snap('round-open', 'playing'), local({ aimed: true, timeUp: true }))
+    expect(head(s)).toBe('Time is up')
+    expect(s.confirm).toBeFalsy()
+    expect(s.scene).toEqual({ kind: 'cut', interactive: false })
+    // A cut already on its way is still being sent; one already acknowledged stays locked.
+    expect(head(phoneScreen(snap('round-open', 'playing'), local({ cut: 'sending', timeUp: true })))).toBe('Sending your cut')
+    expect(head(phoneScreen(snap('round-open', 'playing'), local({ cut: 'locked', timeUp: true })))).toBe('Cut locked')
+  })
+
+  it('tells a late viewer at once that they spectate and play next game', () => {
+    const s = phoneScreen(snap('round-open', 'late'), local())
+    expect(s.headline.join(' ')).toBe('Spectating · You play next game')
   })
 })

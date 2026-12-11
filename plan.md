@@ -1,7 +1,8 @@
 # Plan
 
-Work items from the build prompt, in order, with the three additions that arrived during item 1
-(confirmed cuts only, late joiners, the deciding reveal). Status: todo, in progress, done.
+Work items and their status: todo, in progress, done.
+
+## First playable prototype (build prompt)
 
 | # | Item | Status |
 |---|------|--------|
@@ -9,15 +10,32 @@ Work items from the build prompt, in order, with the three additions that arrive
 | 2 | Graphic profile and Half Baked copied from the landing repository, tests passing here | done |
 | 3 | Rules engine in shared (places, ranking, privilege, final, advanceGame) with exhaustive tests | done |
 | 4 | Server: rooms, phases, clock, scoring, reconnects, limits, health endpoint | done |
-| 5 | Host screen (320 x 180) | done |
+| 5 | Host screen (320 x 180) | done (replaced by the stage and the controls below) |
 | 6 | Phone screen (180 x 320) | done |
 | 7 | Cast sprites: build script from the reference PNGs, dunce cap overlay, Chat figure, specimen page | done |
 | 8 | Event log and statistics page | done |
 | 9 | Simulation (`npm run sim -- N`) | done |
 | 10 | Verification and delivery: tests, build, Docker, headless browser pass, docs/verification.md | done |
 
-## Additions (second message)
+Additions of the second message: only confirmed cuts advance; late joiners spectate; the deciding reveal
+draws every cut line.
 
-1. Only confirmed cuts can advance; places capped by remaining viewers; one viewer left goes to the final; nobody cut replays the round on a new cake ("Nobody cut · new cake").
-2. Late joiners spectate with "Spectating · You play next game" and play from the next game; kept apart in the log and the statistics.
-3. The reveal of the last qualifying round, and any reveal with 8 or fewer viewers cutting, draws every viewer's cut line on the cake with the advancing line marked.
+## Internet test with one invited streamer (third prompt)
+
+Two milestones. Milestone 1 (this work): deployed and verified through the server port. Milestone 2
+(Fredrik): a dress rehearsal through the public HTTPS address after the proxy is configured.
+
+| # | Item | Status |
+|---|------|--------|
+| 1 | Split the stage (browser source, no input) from the Host's private controls; viewer unchanged; the three actions after creating a room | done |
+| 2 | Host credential: room-scoped secret in the link's fragment, exchanged for a controller session; revoke; every privileged action authorized | done |
+| 3 | Recovery of a pending reveal after the controls sleep, reload or reconnect | done |
+| 4 | The phone is the player's clock: own start cue, countdown, confirmation; zero disables confirming; 500 ms allowance | done |
+| 5 | Who is in a game: enrolled players, early close only with every connected player, absent viewers; round durations and waits logged | done |
+| 6 | The privilege reveal explains the unfairness, in sequence, readable at 320 x 180 | done |
+| 7 | Access and limits: ORGANIZER_TOKEN, Rehearsal or Measured, 6 hour expiry, occupancy and rate limits, ADMIN_TOKEN on every statistics route | done |
+| 8 | Statistics definitions: the two connection measures with both counts, N/A, durations, elimination to final | done |
+| 9 | PUBLIC_URL, proxy-safe sockets (WebSocket with long-polling fallback), heartbeat documented, no IP addresses | done |
+| R | Rehearsal bots (fourth message): `npm run rehearse`, Rehearsal rooms only, bot counts on stage and controls, expected statistics | todo |
+| 10 | Verification: tests, hidden information, the eight-viewer acceptance game, long polling, browser pass, statistics with known answers, the bots, Docker | todo |
+| 11 | Secret scan, push, Portainer stack, verification through the server port with bots | todo |

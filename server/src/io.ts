@@ -1,16 +1,32 @@
 /**
  * The socket layer: turns socket.io messages into room actions and sends snapshots back.
  *
- * One socket is one browser tab. A tab identifies its device with a token kept in browser storage;
- * the same token in the same room is the same player, so a reload keeps the player's place and
- * confirmed cut. If a second tab of the same device connects, the newest wins and the older one is
- * told so ('kicked' with 'replaced').
+ * One socket is one browser tab, of one of three kinds:
+ * - viewer: identified by a device token kept in browser storage; the same token in the same room
+ *   is the same player, so a reload keeps the place and the confirmed cut. The newest tab of a
+ *   device wins; the older one is told ('kicked' with 'replaced').
+ * - stage: the browser source on stream. No input, no identity; gets the public snapshot.
+ * - control: the Host's private controls, bound to a controller session (control-auth.ts). Every
+ *   privileged message is checked against the room's sessions when it arrives, so a revoked
+ *   session stops working at once, not at the next page load.
  *
  * Every message counts against a per-connection token bucket; a connection that keeps flooding is
  * closed. Snapshots are batched: the room asks for an update, and one flush per tick sends each
- * affected player one snapshot.
+ * affected client one snapshot.
  */
-import { C2S, type CutMessage, type ErrorCode, type HelloMessage, type Progress, S2C, isToken } from '@duncederby/shared/protocol.ts'
+import {
+  C2S,
+  type ControlHello,
+  type CutMessage,
+  type ErrorCode,
+  type GameRef,
+  type Progress,
+  type RoundRef,
+  S2C,
+  type StageHello,
+  type ViewerHello,
+  isToken,
+} from '@duncederby/shared/protocol.ts'
 import { normalizeRoomCode } from '@duncederby/shared/room-code.ts'
 import type { Server, Socket } from 'socket.io'
 import type { ServerConfig } from './config.ts'
@@ -20,38 +36,57 @@ import type { RoomRegistry } from './rooms.ts'
 
 type Ack = (reply: unknown) => void
 
-interface Session {
-  room: Room
-  player: Player
+type Session = { kind: 'viewer'; room: Room; player: Player } | { kind: 'stage'; room: Room } | { kind: 'control'; room: Room; session: string }
+
+interface LiveRoom {
+  viewers: Map<string, Socket>
+  stages: Set<Socket>
+  /** Control socket -> its controller session. */
+  controls: Map<Socket, string>
 }
 
-/** How often the Host's cut counter may update during a round. */
+/** How often the live cut counter may update during a round. */
 const PROGRESS_EVERY_MS = 200
 
 export function attachGame(io: Server, registry: RoomRegistry, config: ServerConfig): void {
-  /** The live socket of each player, by `${room}:${player}`. */
-  const live = new Map<string, Socket>()
-  const key = (room: Room, player: Player): string => `${room.code}:${player.id}`
+  const lives = new Map<string, LiveRoom>()
   const wired = new WeakSet<Room>()
+
+  function liveOf(room: Room): LiveRoom {
+    let l = lives.get(room.code)
+    if (!l) {
+      l = { viewers: new Map(), stages: new Set(), controls: new Map() }
+      lives.set(room.code, l)
+    }
+    return l
+  }
 
   function wire(room: Room): void {
     if (wired.has(room)) return
     wired.add(room)
+    const live = liveOf(room)
     let pendingAll = false
+    let pendingPublic = false
     const pendingIds = new Set<string>()
     let flushScheduled = false
     let progressTimer: NodeJS.Timeout | null = null
 
     const flush = (): void => {
       flushScheduled = false
-      const ids = pendingAll ? [...room.allPlayers()].map((p) => p.id) : [...pendingIds]
+      const ids = pendingAll ? [...live.viewers.keys()] : [...pendingIds]
+      const publicToo = pendingAll || pendingPublic
       pendingAll = false
+      pendingPublic = false
       pendingIds.clear()
-      const snaps = room.snapshotsFor(ids)
-      for (const [id, snap] of snaps) {
-        const p = room.player(id)
-        if (!p) continue
-        live.get(key(room, p))?.emit(S2C.state, snap)
+      for (const [id, snap] of room.snapshotsFor(ids)) live.viewers.get(id)?.emit(S2C.state, snap)
+      if (!publicToo) return
+      if (live.stages.size) {
+        const s = room.stageSnapshot()
+        for (const socket of live.stages) socket.emit(S2C.state, s)
+      }
+      if (live.controls.size) {
+        const c = room.controlSnapshot(live.controls.size)
+        for (const socket of live.controls.keys()) socket.emit(S2C.state, c)
       }
     }
     const schedule = (): void => {
@@ -64,8 +99,12 @@ export function attachGame(io: Server, registry: RoomRegistry, config: ServerCon
         pendingAll = true
         schedule()
       },
-      some(ids) {
+      players(ids) {
         for (const id of ids) pendingIds.add(id)
+        schedule()
+      },
+      public() {
+        pendingPublic = true
         schedule()
       },
       progress() {
@@ -73,15 +112,27 @@ export function attachGame(io: Server, registry: RoomRegistry, config: ServerCon
         progressTimer = setTimeout(() => {
           progressTimer = null
           const p: Progress = room.progress()
-          live.get(key(room, room.host))?.emit(S2C.progress, p)
+          for (const socket of live.stages) socket.emit(S2C.progress, p)
+          for (const socket of live.controls.keys()) socket.emit(S2C.progress, p)
         }, PROGRESS_EVERY_MS)
       },
     }
   }
 
+  // An expired room: tell its clients and close their connections.
+  registry.onRemove = (room) => {
+    const live = lives.get(room.code)
+    lives.delete(room.code)
+    if (!live) return
+    const sockets = [...live.viewers.values(), ...live.stages, ...live.controls.keys()]
+    for (const s of sockets) {
+      s.emit(S2C.kicked, { error: 'no-room' })
+      s.disconnect(true)
+    }
+  }
+
   io.on('connection', (socket) => {
     const bucket = new TokenBucket(config.messageBurst, config.messagesPerSecond)
-    const creations = new TokenBucket(config.roomsPerConnection, 1 / 60)
     let drops = 0
     let session: Session | null = null
 
@@ -104,84 +155,171 @@ export function attachGame(io: Server, registry: RoomRegistry, config: ServerCon
           console.error(`[io] ${event} failed:`, e)
           reply = fail('bad-request')
         }
+        if (session && (reply as { ok?: boolean } | null)?.ok) session.room.touch()
         ack?.(reply)
       })
     }
 
-    const bind = (room: Room, player: Player): void => {
+    const findRoom = (code: unknown): Room | undefined => {
+      const c = normalizeRoomCode(code)
+      return c ? registry.get(c) : undefined
+    }
+
+    const welcome = (room: Room, you: string | null, extra: Record<string, unknown> = {}) => ({
+      ok: true,
+      room: room.code,
+      you,
+      mode: room.mode,
+      publicUrl: config.publicUrl,
+      ...extra,
+    })
+
+    const helloViewer = (msg: Partial<ViewerHello>): unknown => {
+      if (!isToken(msg.token) || (msg.bot !== undefined && typeof msg.bot !== 'boolean')) return fail('bad-request')
+      const room = findRoom(msg.room)
+      if (!room) return fail('no-room')
+      const joined = room.join(msg.token, config.maxRoomPlayers, { bot: msg.bot === true })
+      if (!joined.ok) return joined
       wire(room)
-      const k = key(room, player)
-      const previous = live.get(k)
+      const live = liveOf(room)
+      const player = joined.player
+      const previous = live.viewers.get(player.id)
       if (previous && previous.id !== socket.id) {
         previous.emit(S2C.kicked, { error: 'replaced' })
         previous.disconnect(true)
       }
-      live.set(k, socket)
-      session = { room, player }
+      live.viewers.set(player.id, socket)
+      session = { kind: 'viewer', room, player }
       room.setConnected(player, true)
-      room.listener?.some([player.id, room.host.id])
+      room.listener?.players([player.id])
+      return welcome(room, player.id)
+    }
+
+    const helloStage = (msg: Partial<StageHello>): unknown => {
+      const room = findRoom(msg.room)
+      if (!room) return fail('no-room')
+      wire(room)
+      const live = liveOf(room)
+      if (live.stages.size >= config.maxStagesPerRoom) return fail('too-many-stages')
+      live.stages.add(socket)
+      session = { kind: 'stage', room }
+      room.touch()
+      room.listener?.public()
+      return welcome(room, null)
+    }
+
+    const helloControl = (msg: Partial<ControlHello>): unknown => {
+      if (!isToken(msg.token)) return fail('bad-request')
+      const room = findRoom(msg.room)
+      if (!room) return fail('no-room')
+      let controllerSession: string
+      if (msg.session !== undefined && room.control.hasSession(msg.session)) controllerSession = msg.session
+      else if (msg.secret !== undefined && room.control.checkSecret(msg.secret)) controllerSession = room.control.createSession()
+      else return fail('not-host')
+      wire(room)
+      const live = liveOf(room)
+      if (live.controls.size >= config.maxControlsPerRoom) return fail('too-many-controls')
+      room.registerHostDevice(msg.token)
+      live.controls.set(socket, controllerSession)
+      session = { kind: 'control', room, session: controllerSession }
+      room.setConnected(room.host, true)
+      room.listener?.public()
+      return welcome(room, room.host.id, { session: controllerSession })
     }
 
     on(C2S.hello, (payload) => {
-      const msg = payload as Partial<HelloMessage> | undefined
       if (session) return fail('bad-request')
-      if (!msg || !isToken(msg.token) || (msg.role !== 'host' && msg.role !== 'viewer')) return fail('bad-request')
-      if (msg.role === 'host') {
-        if (msg.room === undefined) {
-          if (!creations.take()) return fail('rate-limited')
-          const room = registry.create(msg.token)
-          if (!room) return fail('too-many-rooms')
-          bind(room, room.host)
-          return { ok: true, room: room.code, you: room.host.id }
-        }
-        const code = normalizeRoomCode(msg.room)
-        const room = code ? registry.get(code) : undefined
-        if (!room) return fail('no-room')
-        if (room.host.token !== msg.token) return fail('not-host')
-        bind(room, room.host)
-        return { ok: true, room: room.code, you: room.host.id }
-      }
-      const code = normalizeRoomCode(msg.room)
-      const room = code ? registry.get(code) : undefined
-      if (!room) return fail('no-room')
-      const joined = room.join(msg.token, config.maxRoomPlayers)
-      if (!joined.ok) return joined
-      bind(room, joined.player)
-      return { ok: true, room: room.code, you: joined.player.id }
+      const msg = payload as { role?: unknown } | undefined
+      if (!msg || typeof msg !== 'object') return fail('bad-request')
+      if (msg.role === 'viewer') return helloViewer(msg as Partial<ViewerHello>)
+      if (msg.role === 'stage') return helloStage(msg as Partial<StageHello>)
+      if (msg.role === 'control') return helloControl(msg as Partial<ControlHello>)
+      return fail('bad-request')
     })
 
-    const asHost = (action: (room: Room) => unknown) => (): unknown => {
-      if (!session) return fail('not-joined')
-      if (session.player.role !== 'host') return fail('not-host')
-      return action(session.room)
+    /** A privileged action: only a control socket whose session is still valid right now. */
+    const asControl =
+      (action: (room: Room, payload: unknown, s: { session: string }) => unknown) =>
+      (payload: unknown): unknown => {
+        if (!session) return fail('not-joined')
+        if (session.kind !== 'control') return fail('not-host')
+        if (!session.room.control.hasSession(session.session)) return fail('revoked')
+        return action(session.room, payload, session)
+      }
+
+    const roundRef = (payload: unknown): RoundRef | null => {
+      const m = payload as Partial<RoundRef> | undefined
+      return m && typeof m.game === 'string' && Number.isInteger(m.played) ? (m as RoundRef) : null
     }
+
     on(
       C2S.start,
-      asHost((room) => room.start()),
+      asControl((room) => room.start()),
     )
     on(
-      C2S.advance,
-      asHost((room) => room.advance()),
+      C2S.reveal,
+      asControl((room, payload) => {
+        const ref = roundRef(payload)
+        return ref ? room.reveal(ref.game, ref.played) : fail('bad-request')
+      }),
+    )
+    on(
+      C2S.next,
+      asControl((room, payload) => {
+        const ref = roundRef(payload)
+        return ref ? room.next(ref.game, ref.played) : fail('bad-request')
+      }),
     )
     on(
       C2S.playAgain,
-      asHost((room) => room.playAgain()),
+      asControl((room, payload) => {
+        const m = payload as Partial<GameRef> | undefined
+        return m && typeof m.game === 'string' ? room.playAgain(m.game) : fail('bad-request')
+      }),
+    )
+    on(
+      C2S.revoke,
+      asControl((room, _payload, s) => {
+        const secret = room.control.revoke(s.session)
+        const live = liveOf(room)
+        for (const [other, otherSession] of [...live.controls]) {
+          if (otherSession === s.session) continue
+          other.emit(S2C.kicked, { error: 'revoked' })
+          other.disconnect(true)
+        }
+        room.listener?.public()
+        return { ok: true, secret }
+      }),
     )
 
     on(C2S.cut, (payload) => {
       if (!session) return fail('not-joined')
       const msg = payload as Partial<CutMessage> | undefined
       if (!msg || !Number.isInteger(msg.played) || !Number.isInteger(msg.position)) return fail('bad-request')
-      return session.room.cut(session.player.id, msg.played as number, msg.position as number)
+      if (session.kind === 'viewer') return session.room.cut(session.player.id, msg.played as number, msg.position as number)
+      if (session.kind === 'control') {
+        if (!session.room.control.hasSession(session.session)) return fail('revoked')
+        return session.room.cut(session.room.host.id, msg.played as number, msg.position as number)
+      }
+      return fail('not-playing')
     })
 
     socket.on('disconnect', () => {
-      if (!session) return
-      const { room, player } = session
-      const k = key(room, player)
-      if (live.get(k)?.id !== socket.id) return
-      live.delete(k)
-      room.setConnected(player, false)
+      const s = session
+      if (!s) return
+      const live = lives.get(s.room.code)
+      if (!live) return
+      if (s.kind === 'viewer') {
+        if (live.viewers.get(s.player.id)?.id !== socket.id) return
+        live.viewers.delete(s.player.id)
+        s.room.setConnected(s.player, false)
+      } else if (s.kind === 'stage') {
+        live.stages.delete(socket)
+      } else {
+        live.controls.delete(socket)
+        if (live.controls.size === 0) s.room.setConnected(s.room.host, false)
+        else s.room.listener?.public()
+      }
     })
   })
 }
