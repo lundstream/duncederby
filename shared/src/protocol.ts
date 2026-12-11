@@ -15,6 +15,7 @@
  * The game's parts of a message (`task`, `yours`, entry views, `show`) are opaque here: each game
  * types them in its own `view.ts`.
  */
+import type { FormatId } from './game/contract.ts'
 import type { FinalReason, FinalWinner } from './rules/final.ts'
 
 /** A confirmation that arrives within this long after the clock's zero still counts. */
@@ -33,6 +34,8 @@ export const PING_TIMEOUT_MS = 10_000
 export type Phase = 'lobby' | 'round-open' | 'round-closed' | 'revealed' | 'final-open' | 'final-closed' | 'finished'
 /** Rehearsal rooms are logged but left out of the statistics by default; only they admit bots. */
 export type RoomMode = 'rehearsal' | 'measured'
+/** Stream: the Elimination format, the Host protected, generated labels. Party: the Points format, names, the stage on a TV. */
+export type RoomPreset = 'stream' | 'party'
 export type ClientRole = 'viewer' | 'stage' | 'control'
 
 /**
@@ -68,6 +71,8 @@ export type ErrorCode =
   | 'too-many-controls'
   | 'no-game'
   | 'already-locked'
+  | 'roster-too-small'
+  | 'bad-name'
   | 'no-action'
 
 /* ---------- Client to server ---------- */
@@ -108,6 +113,12 @@ export type HelloReply = Reply<{
   mode: RoomMode
   /** The public origin addresses are built from (PUBLIC_URL), or null to use the page's own. */
   publicUrl: string | null
+  preset: RoomPreset
+  format: FormatId
+  /** The room asks for names (Party by default). */
+  names: boolean
+  /** Viewers: the room asks for names and this player has none yet. */
+  needsName?: boolean
   /** Control only: the controller session to keep. */
   session?: string
 }>
@@ -154,6 +165,8 @@ export const C2S = {
   reveal: 'reveal',
   next: 'next',
   playAgain: 'play-again',
+  name: 'name',
+  playToo: 'play-too',
   revoke: 'revoke',
 } as const
 
@@ -294,6 +307,57 @@ export interface LastResult {
   advanced: boolean
 }
 
+/** One participant's line in a Points reveal: place, entry and points of the round. */
+export interface PointsRow {
+  label: string
+  /** The game's entry view, or null for "No entry". */
+  entry: unknown | null
+  /** 1-based place among the valid entries (ties share it), or null for "No entry". */
+  place: number | null
+  /** "4", "1.5", "0". */
+  points: string
+}
+
+export interface StandingRow {
+  label: string
+  /** "7.5" */
+  total: string
+  place: number
+}
+
+/** The Points format's view of a session (the Party preset). */
+export interface PointsView {
+  /** Rounds in the playlist. */
+  rounds: number
+  /** The round being revealed (phase `revealed`), or null. */
+  reveal: {
+    number: number
+    game: string
+    seed: number
+    task: unknown
+    show: unknown
+    /** Whether the round gave points (enough valid entries). */
+    counted: boolean
+    entries: number
+    minEntries: number
+    rows: PointsRow[]
+    /** The last round: the next step is the final standings. */
+    last: boolean
+  } | null
+  /** Totals after the rounds revealed so far, best first. */
+  standings: StandingRow[]
+  /** The end (phase `finished`): the winner first, then the cap. */
+  end: { winners: string[]; cap: string | null; sharedLast: boolean; allEqual: boolean } | null
+}
+
+/** A participant's own line in the Points view. */
+export interface PointsYou {
+  /** This round (at a reveal), or null. */
+  round: { entry: unknown | null; place: number | null; points: string } | null
+  total: string
+  place: number
+}
+
 export interface GameView {
   id: string
   /** Viewers who play in this game. */
@@ -309,6 +373,9 @@ export interface GameView {
   reveal: RevealView | null
   final: FinalView | null
   rematch: boolean
+  format: FormatId
+  /** The Points format's view (Party), or null in Elimination. */
+  points: (PointsView & { you: PointsYou | null }) | null
 }
 
 /** A viewer's snapshot. */
@@ -324,6 +391,9 @@ export interface Snapshot {
   lateViewers: number
   /** The game the room plays next (in the lobby) or now. */
   next: string
+  preset: RoomPreset
+  format: FormatId
+  playlist: string[]
   game: GameView | null
 }
 
@@ -338,6 +408,8 @@ export interface PublicGame {
   round: PublicRound | null
   reveal: PublicReveal | null
   final: FinalView | null
+  format: FormatId
+  points: PointsView | null
   /** How long ago the current reveal was shown, when this message was made; null before it. */
   revealAgeMs: number | null
 }
@@ -346,12 +418,18 @@ export interface PublicGame {
 export interface StageSnapshot {
   room: string
   mode: RoomMode
+  preset: RoomPreset
+  format: FormatId
+  /** The room's playlist: game ids in order. */
+  playlist: string[]
   phase: Phase
   viewersJoined: number
   botsJoined: number
   lateViewers: number
   /** The game the room plays next (in the lobby) or now. */
   next: string
+  /** With names on: who has joined (labels, in join order, the playing organizer first). Null with names off. */
+  names: string[] | null
   game: PublicGame | null
 }
 
@@ -361,6 +439,8 @@ export interface ControlSnapshot extends StageSnapshot {
   yours: { played: number; locked: unknown } | null
   /** The Host's own private state in the game (its `privateView`). */
   mine: unknown | null
+  /** The Host plays (always in Stream; in Party when the organizer plays too). */
+  hostPlays: boolean
   /** Control pages connected right now. */
   controllers: number
 }

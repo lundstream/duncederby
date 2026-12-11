@@ -17,7 +17,8 @@ import { PixelStage } from '../profile/pixel-stage.ts'
 import { redrawWhenFontsLoad } from '../profile/pixel-text.ts'
 import { currentFont, currentPalette, initTheme } from '../profile/theme.ts'
 import { privilegeSequence, privilegeStep, privilegeWords } from './privilege.ts'
-import { STAGE_H, STAGE_W, type StageView, reasonText, renderStage, stageOverlay } from './render.ts'
+import { describeParty } from './party.ts'
+import { STAGE_H, STAGE_W, type StageView, partyView, reasonText, renderStage, stageOverlay } from './render.ts'
 import type { GameClient } from '../kit/contract.ts'
 import { gameNow, loadGame } from '../kit/games.ts'
 
@@ -49,6 +50,7 @@ const conn = new Connection<StageSnapshot>(() => ({ role: 'stage', room }), {
     if (s.game?.revealAgeMs !== null && s.game?.revealAgeMs !== undefined) revealStart = performance.now() - s.game.revealAgeMs
     if (progress && s.game?.round && progress.played !== s.game.round.played) progress = null
     const id = s.game?.round?.game ?? s.next
+    for (const p of s.playlist) if (!gameNow(p)) void loadGame(p).then(() => draw())
     if (!gameNow(id)) void loadGame(id).then(() => draw())
     draw()
   },
@@ -94,11 +96,13 @@ function view(): StageView | null {
     botsJoined: p?.botsJoined ?? s.botsJoined,
     joinAddress: `${base.replace(/^https?:\/\//, '')}/${s.room}`,
     revealAge: performance.now() - revealStart,
+    titles: s.playlist.map((p) => gameNow(p)?.facts.title ?? p),
   }
 }
 
 /** What the stage shows, in words (the screen reader, and the browser checks). */
 function describe(v: StageView): string {
+  if (v.snap.format === 'points') return describeParty(partyView(v))
   const s = v.snap
   const r = s.game?.round
   switch (s.phase) {
@@ -152,7 +156,7 @@ function draw(): void {
 // Redraw while a clock runs or a reveal sequence plays.
 function tick(): void {
   const s = snapshot
-  if (s?.game?.round?.open || (s?.phase === 'revealed' && performance.now() - revealStart < 8000)) draw()
+  if (s?.game?.round?.open || ((s?.phase === 'revealed' || s?.phase === 'finished') && performance.now() - revealStart < 8000)) draw()
   requestAnimationFrame(tick)
 }
 requestAnimationFrame(tick)

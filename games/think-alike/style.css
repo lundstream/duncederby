@@ -1,0 +1,70 @@
+/* Think Like Everyone Else: the vote. Palette tokens only; spacing in --u units. Scoped to `.ta`. */
+
+.ta {
+  max-width: 34em;
+  margin: 0 auto;
+  padding: calc(var(--u) * 3);
+}
+
+.ta-title {
+  margin: calc(var(--u) * 2) 0;
+  color: var(--c-primary);
+}
+
+.ta-note,
+.ta-clock {
+  color: var(--c-text-muted);
+}
+
+.ta-clock--soon {
+  color: var(--c-danger);
+}
+
+.ta-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: calc(var(--u) * 3);
+  margin: calc(var(--u) * 4) 0;
+}
+
+.ta-pic {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--u);
+  padding: calc(var(--u) * 2);
+  background: var(--c-surface);
+  color: var(--c-text);
+  border: 0;
+  box-shadow: var(--pixel-ring);
+  font: inherit;
+  cursor: pointer;
+}
+
+.ta-pic[aria-pressed="true"] {
+  background: var(--c-primary);
+  color: var(--c-on-primary);
+}
+
+.ta-pic:focus-visible {
+  outline: calc(var(--u) * 2) solid var(--c-focus);
+  outline-offset: calc(var(--u) * 2);
+}
+
+.ta-pic:disabled {
+  cursor: not-allowed;
+}
+
+.ta-vote {
+  display: flex;
+  justify-content: center;
+  width: calc(100% - var(--u) * 2);
+}
+
+.ta-picked {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(var(--u) * 2);
+  margin: calc(var(--u) * 4) 0;
+}

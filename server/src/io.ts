@@ -172,6 +172,9 @@ export function attachGame(io: Server, registry: RoomRegistry, config: ServerCon
       you,
       mode: room.mode,
       publicUrl: config.publicUrl,
+      preset: room.preset,
+      format: room.format,
+      names: room.names,
       ...extra,
     })
 
@@ -193,7 +196,7 @@ export function attachGame(io: Server, registry: RoomRegistry, config: ServerCon
       session = { kind: 'viewer', room, player }
       room.setConnected(player, true)
       room.listener?.players([player.id])
-      return welcome(room, player.id)
+      return welcome(room, player.id, room.names && player.name === null ? { needsName: true } : {})
     }
 
     const helloStage = (msg: Partial<StageHello>): unknown => {
@@ -291,6 +294,19 @@ export function attachGame(io: Server, registry: RoomRegistry, config: ServerCon
         room.listener?.public()
         return { ok: true, secret }
       }),
+    )
+
+    // Rooms with names: a viewer gives a name (plain text, at most 12 characters, never logged).
+    on(C2S.name, (payload) => {
+      if (!session) return fail('not-joined')
+      if (session.kind !== 'viewer') return fail('bad-request')
+      return session.room.setName(session.player, (payload as { name?: unknown } | undefined)?.name)
+    })
+
+    // Party: the organizer plays too (with a name) or stops playing, from the control page.
+    on(
+      C2S.playToo,
+      asControl((room, payload) => room.setHostPlays((payload as { name?: unknown } | undefined)?.name ?? null)),
     )
 
     on(C2S.act, (payload) => {

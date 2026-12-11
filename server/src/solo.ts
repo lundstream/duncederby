@@ -116,7 +116,7 @@ export function registerSolo(app: FastifyInstance, o: SoloOptions): void {
     if (a.sub !== null && a.finishedAt && (g.resultReady ? g.resultReady(task, a.state) : true)) {
       const subs = new Map<string, unknown>([[a.player, a.sub]])
       const outcomes = g.resolve(task, subs)
-      result = { entry: g.entryView(task, a.sub), show: g.show(task, subs, outcomes, { marked: new Set(), host: null }) }
+      result = { entry: g.entryView(task, a.sub, subs), show: g.show(task, subs, outcomes, { marked: new Set(), host: null }) }
     }
     const states = statesFor(a.player, g)
     const nextStep = steps[a.step + 1]

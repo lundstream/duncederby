@@ -129,8 +129,8 @@ export interface GameServer<Task = unknown, Sub = unknown, State = unknown> {
   resolve(task: Task, subs: ReadonlyMap<string, Sub | null>): Map<string, Outcome>
   /** What the owner sees of their own locked submission while the round is open: never its outcome. */
   lockedView(task: Task, sub: Sub): unknown
-  /** The public view of one locked submission at the reveal, outcome included. */
-  entryView(task: Task, sub: Sub): unknown
+  /** The public view of one locked submission at the reveal, outcome included; `all` is every submission of the round (games whose entry depends on the others). */
+  entryView(task: Task, sub: Sub, all: ReadonlyMap<string, Sub | null>): unknown
   /** The public picture of the whole round at the reveal (everything the reveal shows besides the entries). */
   show(task: Task, subs: ReadonlyMap<string, Sub | null>, outcomes: ReadonlyMap<string, Outcome>, ctx: RevealContext): unknown
   /** Plain fields for the event log about one entry (never free text). */

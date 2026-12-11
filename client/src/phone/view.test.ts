@@ -71,10 +71,27 @@ function snap(phase: Snapshot['phase'], status: Snapshot['you']['status'], game:
     botsJoined: 0,
     lateViewers: 0,
     next: 'half-baked',
+    preset: 'stream',
+    format: 'elimination',
+    playlist: ['half-baked'],
     game:
       game === null
         ? null
-        : { id: 'g1', n: 8, bots: 0, plan: [4, 2, 1], remaining: 8, hostSaves: 0, round: round(), reveal: null, final: null, rematch: false, ...game },
+        : {
+            id: 'g1',
+            n: 8,
+            bots: 0,
+            plan: [4, 2, 1],
+            remaining: 8,
+            hostSaves: 0,
+            round: round(),
+            reveal: null,
+            final: null,
+            rematch: false,
+            format: 'elimination',
+            points: null,
+            ...game,
+          },
   }
 }
 

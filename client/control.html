@@ -18,6 +18,10 @@
       <p class="control__notice" id="notice" role="alert" hidden></p>
       <p class="control__status" id="status" aria-live="polite">Connecting</p>
       <p class="control__counts" id="counts"></p>
+      <form class="control__play-too panel stack" id="play-too" autocomplete="off" hidden>
+        <p><label for="host-name">Play too</label><br /><input class="control__name" id="host-name" maxlength="24" placeholder="Your name" spellcheck="false" /></p>
+        <p class="cluster"><button class="btn btn--secondary" type="submit" id="play-too-button">Play too</button> <span id="play-too-state"></span></p>
+      </form>
       <div class="control__pad" id="pad" hidden></div>
       <div class="control__actions">
         <button class="btn" id="primary" type="button" hidden>Start</button>

@@ -65,3 +65,20 @@
   color: var(--c-text);
   border-left: calc(var(--u) * 2) solid var(--c-danger);
 }
+
+.host__small {
+  color: var(--c-text-muted);
+}
+
+.host__playlist {
+  margin: 0;
+  padding-left: calc(var(--u) * 10);
+}
+
+.host__playlist li {
+  margin: calc(var(--u) * 2) 0;
+}
+
+.host__remove {
+  margin-left: calc(var(--u) * 2);
+}

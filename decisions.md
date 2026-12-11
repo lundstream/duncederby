@@ -414,3 +414,76 @@ The game:
   by skill), calls, and answers with the majority of its rules (slipping more at low skill).**
 - **Not ported: the lab's own statistics section for this game.** The fifth prompt's statistics are
   the foundation's (item 5); the actions are in the log (`action` events) for a later analysis.
+
+### Item 3: Party, the Points format, playlists, names, Think Like Everyone Else
+
+How the contract changed for it:
+
+- **`entryView(task, sub, all)`: the reveal's view of an entry gets every submission of the round,
+  and the room makes the views at the close.** Think Like Everyone Else's entry says how many others
+  picked the same picture, which only the whole room knows. Nothing else changed: Points needed no
+  game function, only the outcomes every game already gives.
+
+The room:
+
+- **A room has a preset (Stream or Party), a format that follows from it (Elimination or Points), a
+  playlist and a names setting.** The names setting never changes the format. `POST /api/rooms`
+  takes `preset`, `playlist` and `names` (a single `game` still works); every game must play in
+  rooms and in the format, or the room is refused with the game's title in the message.
+- **Stream playlists: the qualifying rounds go through the entries before the last, in order (again
+  from the first when there are more rounds than entries); a replay plays its round's entry again;
+  the final plays the last entry; with one entry every round plays it.** When the rules skip to the
+  final because one viewer is left, the final still plays the last entry (tested).
+- **Validation at the start: every game is still there, plays in rooms and this format, and the
+  roster is at least each game's smallest number of entries** (`roster-too-small`, `no-game`).
+- **Points (`shared/src/formats/points.ts`, tested): rank points N - 1 down to 0 for a roster of N,
+  tied places share the average, "No entry" 0 and below every valid entry, every round the same
+  weight; a round with fewer valid entries than its game needs gives nobody points and the playlist
+  moves on.** Halves are kept exactly (totals doubled internally). The end: the winner first (joint
+  winners for a shared first place), then the cap on a clear last place only; a shared last place
+  is said and nobody is drawn; equal totals, nobody wears the cap.
+- **The Points session keeps its own record (roster, totals, the closed round's points) beside a
+  plain state that only numbers the rounds**, so the room's phases, the clock, entries, actions,
+  checkpoints and the hidden-information rule are the same code for both formats. After the last
+  round's reveal the Host's next press shows the final standings (phase `finished`).
+- **The organizer plays too from the control page ("Play too" with a name, in the lobby); the
+  roster then starts with the organizer.** The control page shows the game's input only when the
+  organizer plays. A stage is never a player.
+- **The roster is fixed at the start; anyone who joins later watches and plays the next session.**
+- **Names: at most 12 characters after control characters, zero-width and direction marks are
+  removed and spaces collapsed; duplicates are allowed and numbered in join order ("Anna (2)",
+  the playing organizer counted first); rendered as plain text; never logged** (the `name` key was
+  already forbidden in the log; a test checks the names are nowhere in it). Party asks for a name
+  before anything else on the phone, offering the last name used on that device. Stream rooms keep
+  generated labels ("Lurker #4"), names off unless asked for.
+- **Events: `points_round` (counted, entries, the game's minimum, places and points by id) and
+  `party_result` (winners, cap, shared last place, equal totals, totals by id); ids, never names.**
+
+The Party screens:
+
+- **The TV stage: a left column for the standings (during a round) or the round's places and points
+  (at a reveal), and a wider area for the game (210 x 120 instead of the stream stage's 120 x 120).**
+  The lobby lists the playlist and who has joined by name. A round that did not count says how many
+  entries there were and what the round needs. The end shows the winner first; the cap follows 2 s
+  later, on the plain figure with the loser's name over it, or "Shared last place" / "Everyone tied"
+  with "Nobody wears the cap". The Judge stands at the right at the end.
+- **In a Party reveal of up to 8 entries the game shows each entry (Half Baked: every cut line, the
+  round's winners in green), otherwise the crowd's picture, as the stream stage does.**
+- **The phone in Points: "+2.5 points", the place in the round and the running total and place;
+  "No entry"; "No points this round" with the reason; at the end "You win", "Joint winners", "You
+  wear the cap" (the cap at 3x), or who won and what happened to the cap.**
+- **`/host`: Stream or Party, a playlist built by adding games in order (removable), and "Ask for
+  names" (on for Party unless changed).**
+
+Think Like Everyone Else:
+
+- **Ported from the lab with its 27 pictures and its pixel pen; the three days' sets become three
+  sets a room draws from by the round's seed, in an order shuffled by the seed.**
+- **Rooms only, Points only, three valid votes needed, 30 s rounds.** An elimination by popularity
+  would knock out the original thinkers first; the prompt declares Points only.
+- **Outcome: rank = valid votes minus the others who picked the same picture; equal counts tie.**
+- **The vote: tap a picture, then "Vote for Mug"; final once confirmed (the lab's two steps).**
+- **The reveal: the nine pictures with a bar each as long as its votes and the count; the most
+  picked framed.** The phone shows the same grid with counts and the player's pick framed.
+- **The bot picks one of the lab's plausible favourites with a chance equal to its skill, otherwise
+  any picture; seeded.**

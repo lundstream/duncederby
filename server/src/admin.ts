@@ -63,6 +63,8 @@ export interface AdminOptions {
   config: ServerConfig
   registry: RoomRegistry
   games: GameRegistry
+  /** Whether a game may be started by ordinary visitors and organizers (the visibility setting). */
+  visible(id: string): boolean
   logPath: () => string | null
   memory: MemoryEventLog
   /** Serves a page of the built client, or null when the client is not built. */
@@ -113,20 +115,36 @@ export function registerAdmin(app: FastifyInstance, o: AdminOptions): void {
       return reply.code(403).send({ ok: false, error: 'creation-off', message: 'Room creation is turned off on this server: ORGANIZER_TOKEN is not set.' })
     }
     if (!failures.peek()) return reply.code(429).send({ ok: false, error: 'rate-limited', message: 'Too many wrong tokens. Wait a minute and try again.' })
-    const body = (req.body ?? {}) as { organizerToken?: unknown; mode?: unknown; game?: unknown }
+    const body = (req.body ?? {}) as { organizerToken?: unknown; mode?: unknown; game?: unknown; preset?: unknown; playlist?: unknown; names?: unknown }
     if (!sameSecret(body.organizerToken, config.organizerToken)) {
       failures.take()
       return reply.code(401).send({ ok: false, error: 'bad-token', message: 'That organizer token is not right.' })
     }
     const mode = body.mode
     if (mode !== 'rehearsal' && mode !== 'measured') return reply.code(400).send({ ok: false, error: 'bad-request', message: 'Choose Rehearsal or Measured.' })
-    // The game: the one asked for, or the first game that can be played in a Stream room.
-    const playable = o.games.list().filter((g) => g.facts.modes.includes('room') && g.facts.formats.includes('elimination'))
-    const game = body.game === undefined ? playable[0]?.facts.id : playable.find((g) => g.facts.id === body.game)?.facts.id
-    if (!game) return reply.code(400).send({ ok: false, error: 'bad-game', message: 'That game cannot be played in a room.' })
-    const created = o.registry.create(mode as RoomMode, game)
+    const preset = body.preset === undefined ? 'stream' : body.preset
+    if (preset !== 'stream' && preset !== 'party') return reply.code(400).send({ ok: false, error: 'bad-request', message: 'Choose Stream or Party.' })
+    if (body.names !== undefined && typeof body.names !== 'boolean')
+      return reply.code(400).send({ ok: false, error: 'bad-request', message: 'Names are on or off.' })
+    const format = preset === 'party' ? 'points' : 'elimination'
+    // The playlist: as asked, a single game, or the first game that can be played in this format.
+    const playable = o.games.list().filter((g) => g.facts.modes.includes('room') && g.facts.formats.includes(format) && o.visible(g.facts.id))
+    const asked = Array.isArray(body.playlist) ? body.playlist : body.game !== undefined ? [body.game] : [playable[0]?.facts.id]
+    if (asked.length === 0 || asked.length > 20) return reply.code(400).send({ ok: false, error: 'bad-playlist', message: 'A playlist has 1 to 20 games.' })
+    const playlist: string[] = []
+    for (const id of asked) {
+      const g = playable.find((x) => x.facts.id === id)
+      if (!g) {
+        const title = typeof id === 'string' ? (o.games.get(id)?.facts.title ?? id) : 'That game'
+        return reply
+          .code(400)
+          .send({ ok: false, error: 'bad-game', message: `${title} cannot be played in a ${preset === 'party' ? 'Party' : 'Stream'} room.` })
+      }
+      playlist.push(g.facts.id)
+    }
+    const created = o.registry.create(mode as RoomMode, { preset, playlist, ...(body.names === undefined ? {} : { names: body.names as boolean }) })
     if (!created) return reply.code(503).send({ ok: false, error: 'too-many-rooms', message: 'The server is full. Try again later.' })
-    return reply.code(201).send({ ok: true, room: created.room.code, mode, secret: created.secret, publicUrl: config.publicUrl })
+    return reply.code(201).send({ ok: true, room: created.room.code, mode, preset, playlist, secret: created.secret, publicUrl: config.publicUrl })
   })
 
   /* ---------- Statistics ---------- */

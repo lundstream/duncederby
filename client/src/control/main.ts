@@ -76,6 +76,7 @@ const conn = new Connection<ControlSnapshot>(
       if (progress && s.game?.round && progress.played !== s.game.round.played) progress = null
       const r = s.game?.round
       const id = r?.game ?? s.next
+      for (const p of s.playlist) if (!gameNow(p)) void loadGame(p).then(() => update())
       if (!gameNow(id)) void loadGame(id).then(() => update())
       sender.sync(r, s.yours && r && s.yours.played === r.played ? s.yours.locked : null)
       update()
@@ -204,6 +205,7 @@ function stageView(): StageView | null {
     botsJoined: p?.botsJoined ?? s.botsJoined,
     joinAddress: `${base().replace(/^https?:\/\//, '')}/${s.room}`,
     revealAge: performance.now() - revealStart,
+    titles: s.playlist.map((p) => gameNow(p)?.facts.title ?? p),
   }
 }
 
@@ -227,9 +229,38 @@ function update(): void {
   primary.disabled = busy
   statusEl.textContent = conn.status === 'failed' ? 'Not connected' : controlStatus(snapshot, v?.timeLeft ?? 0, v?.lockedCount ?? 0, game())
   countsEl.textContent = v ? controlCounts(snapshot, v.viewersJoined, v.botsJoined) : ''
+  updatePlayToo()
   drawPad()
   drawMini()
 }
+
+/* ---------- Party: the organizer plays too ---------- */
+
+const playTooForm = $<HTMLFormElement>('play-too')
+const hostNameInput = $<HTMLInputElement>('host-name')
+const playTooButton = $<HTMLButtonElement>('play-too-button')
+const playTooState = $('play-too-state')
+let playing = false
+
+function updatePlayToo(): void {
+  const s = snapshot
+  playTooForm.hidden = s?.format !== 'points' || s.phase !== 'lobby'
+  playTooButton.textContent = playing ? 'Stop playing' : 'Play too'
+  hostNameInput.disabled = playing
+}
+
+playTooForm.addEventListener('submit', async (e) => {
+  e.preventDefault()
+  const name = playing ? null : hostNameInput.value
+  const reply = await conn.action<{ label: string }>(C2S.playToo, { name })
+  if (!reply?.ok) {
+    playTooState.textContent = reply && !reply.ok && reply.error === 'bad-name' ? 'Type a name, up to 12 characters.' : 'That did not work.'
+    return
+  }
+  playing = name !== null
+  playTooState.textContent = playing ? `You play as ${reply.label}.` : 'You only run the room.'
+  update()
+})
 
 async function act(): Promise<void> {
   const s = snapshot

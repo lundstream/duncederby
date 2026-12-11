@@ -147,6 +147,7 @@ export async function createGameServer(config: ServerConfig, options: GameServer
     config,
     registry,
     games,
+    visible: () => true,
     logPath: () => (config.logDir ? logFilePath(config.logDir) : null),
     memory,
     sendPage,

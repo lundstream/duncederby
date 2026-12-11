@@ -14,6 +14,7 @@ import { type Pen, fill, fitScale, label, stamp, text } from '../common/stage-dr
 import type { GameClient, Mark, Rect, RoundPicture } from '../kit/contract.ts'
 import type { ScaleChoice } from '../profile/pixel-stage.ts'
 import { drawSprite } from '../profile/sprites/bank.ts'
+import { PARTY_AREA, type PartyView, partyRevealPicture, renderParty } from './party.ts'
 import { STAMP_LINES, privilegeSequence, privilegeStep } from './privilege.ts'
 
 export const STAGE_W = 320
@@ -45,11 +46,17 @@ export interface StageView {
   botsJoined: number
   /** e.g. "play.example.com/BCDF" */
   joinAddress: string
+  /** Titles of the playlist's games, in order (Party's lobby). */
+  titles?: string[]
   /** How long the current reveal has been showing, in ms (for the privilege sequence). */
   revealAge: number
 }
 
 export function renderStage(pen: Pen, v: StageView): void {
+  if (v.snap.format === 'points') {
+    renderParty(pen, partyView(v))
+    return
+  }
   fill(pen, 0, 0, STAGE_W, STAGE_H, 'stage')
   fill(pen, 0, FLOOR_Y, STAGE_W, STAGE_H - FLOOR_Y, 'bg')
   fill(pen, 0, FLOOR_Y, STAGE_W, 1, 'outline')
@@ -368,6 +375,10 @@ function finalReveal(pen: Pen, v: StageView): void {
 /* ---------- Device-resolution overlay: the game's lines (reveals only) ---------- */
 
 export function stageOverlay(ctx: CanvasRenderingContext2D, choice: ScaleChoice, v: StageView, palette: Pen['palette']): void {
+  if (v.snap.format === 'points') {
+    partyOverlay(ctx, choice, v, palette)
+    return
+  }
   const s = v.snap
   const game = v.game
   if (!game?.stageOverlay) return
@@ -381,4 +392,28 @@ export function stageOverlay(ctx: CanvasRenderingContext2D, choice: ScaleChoice,
     const f = s.game?.final
     if (f) game.stageOverlay(ctx, choice, FINAL_AREA, finalPicture(f, v.revealAge), palette)
   }
+}
+
+/* ---------- The Points format (Party) ---------- */
+
+/** The Party stage's view of the stage view. */
+export function partyView(v: StageView): PartyView {
+  return {
+    snap: v.snap,
+    game: v.game,
+    titles: v.titles ?? [],
+    timeLeft: v.timeLeft,
+    lockedCount: v.lockedCount,
+    viewersJoined: v.viewersJoined,
+    botsJoined: v.botsJoined,
+    joinAddress: v.joinAddress,
+    revealAge: v.revealAge,
+  }
+}
+
+/** The game's lines at device resolution in a Party reveal (a spread of cuts, for example). */
+function partyOverlay(ctx: CanvasRenderingContext2D, choice: ScaleChoice, v: StageView, palette: Pen['palette']): void {
+  const rv = v.snap.game?.points?.reveal
+  if (v.snap.phase !== 'revealed' || !rv || !v.game?.stageOverlay) return
+  v.game.stageOverlay(ctx, choice, PARTY_AREA, partyRevealPicture(rv, v.revealAge), palette)
 }

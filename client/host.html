@@ -18,9 +18,29 @@
           <label for="organizer-token">Organizer token</label><br />
           <input class="host__input" id="organizer-token" name="organizerToken" type="password" required autocomplete="off" spellcheck="false" />
         </p>
+        <fieldset class="host__modes">
+          <legend>Preset</legend>
+          <label class="host__mode">
+            <input type="radio" name="preset" value="stream" checked />
+            <span><strong>Stream</strong>: elimination, the Host protected, generated labels, private controls.</span>
+          </label>
+          <label class="host__mode">
+            <input type="radio" name="preset" value="party" />
+            <span><strong>Party</strong>: names, the stage on a TV, points for every round.</span>
+          </label>
+        </fieldset>
+        <div class="stack">
+          <p>
+            <label for="game">Add a game</label><br />
+            <select class="host__input" id="game" name="game"></select>
+            <button class="btn btn--secondary" type="button" id="add-game">Add</button>
+          </p>
+          <p class="host__small" id="playlist-hint">Playlist: the games in order. Empty plays the game above once.</p>
+          <ol class="host__playlist" id="playlist"></ol>
+          <p class="host__small" id="final-hint" hidden>In a Stream room the last game is the final's.</p>
+        </div>
         <p>
-          <label for="game">Game</label><br />
-          <select class="host__input" id="game" name="game"></select>
+          <label class="host__mode"><input type="checkbox" id="names" /> <span>Ask for names (12 characters, shown to everyone)</span></label>
         </p>
         <fieldset class="host__modes">
           <legend>Room type</legend>

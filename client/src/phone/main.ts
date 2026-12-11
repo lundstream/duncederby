@@ -11,7 +11,7 @@
  */
 import '../profile/style.ts'
 import './phone.css'
-import type { Snapshot } from '@duncederby/shared/protocol.ts'
+import { C2S, type Snapshot } from '@duncederby/shared/protocol.ts'
 import { normalizeRoomCode } from '@duncederby/shared/room-code.ts'
 import { Connection, SubmitSender, deviceToken, sendAct } from '../common/net.ts'
 import type { Pen } from '../common/stage-draw.ts'
@@ -74,8 +74,53 @@ const conn = new Connection<Snapshot>(() => ({ role: 'viewer', token: deviceToke
   status() {
     draw()
   },
+  joined(reply) {
+    // Rooms with names: ask for one first (the last name used on this device is offered).
+    needsName = reply.needsName === true
+    showNameForm()
+  },
 })
 const sender = new SubmitSender(conn as Connection<unknown>, () => draw())
+
+/* ---------- The name (rooms with names) ---------- */
+
+const NAME_KEY = 'duncederby-name'
+const nameForm = document.getElementById('name-form') as HTMLFormElement
+const nameInput = document.getElementById('name') as HTMLInputElement
+const nameError = document.getElementById('name-error') as HTMLElement
+let needsName = false
+
+function showNameForm(): void {
+  nameForm.hidden = !needsName
+  if (needsName) {
+    host.hidden = true
+    inputHost.hidden = true
+    try {
+      if (!nameInput.value) nameInput.value = localStorage.getItem(NAME_KEY) ?? ''
+    } catch {
+      // Storage blocked: type it.
+    }
+    nameInput.focus()
+  } else draw()
+}
+
+nameForm.addEventListener('submit', async (e) => {
+  e.preventDefault()
+  nameError.hidden = true
+  const reply = await conn.action<{ label: string }>(C2S.name, { name: nameInput.value })
+  if (!reply?.ok) {
+    nameError.textContent = reply && !reply.ok && reply.error === 'bad-name' ? 'Type a name, up to 12 characters.' : 'That did not work. Try again.'
+    nameError.hidden = false
+    return
+  }
+  try {
+    localStorage.setItem(NAME_KEY, nameInput.value.trim())
+  } catch {
+    // See above.
+  }
+  needsName = false
+  showNameForm()
+})
 
 function round() {
   return snapshot?.game?.round ?? null
@@ -97,7 +142,7 @@ function picture(s: PhoneScreen): RoundPicture | null {
     return { task: g.round.task, show: null, marks: [], others: null, stopAt: null, locked: g.round.yours ?? null, winnerLabel: null }
   }
   if (sc.kind === 'result') {
-    const src = sc.final ? g?.final : g?.reveal
+    const src = g?.points ? g.points.reveal : sc.final ? g?.final : g?.reveal
     if (!src) return null
     return { task: src.task, show: src.show, marks: sc.marks, others: sc.others, stopAt: null, locked: null, winnerLabel: null }
   }
@@ -146,6 +191,7 @@ function syncInput(s: PhoneScreen): void {
 let lastLive = ''
 function draw(): void {
   const s = screen()
+  if (needsName) return
   syncInput(s)
   if (input) {
     input.handle.update()

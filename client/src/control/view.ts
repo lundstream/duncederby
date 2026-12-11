@@ -27,6 +27,8 @@ export function controlAction(s: ControlSnapshot | null, game: Words = null): Co
     case 'final-closed':
       return { kind: 'reveal', label: 'Reveal', key: 'Space' }
     case 'revealed': {
+      const pr = s.game?.points?.reveal
+      if (pr) return { kind: 'next', label: pr.last ? 'Final standings' : 'Next round', key: 'Space' }
       const rv = s.game?.reveal
       const label = rv?.next === 'final' ? 'Final' : rv?.replay ? (game?.words.replayShort ?? 'New round') : 'Next round'
       return { kind: 'next', label, key: 'Space' }
@@ -44,6 +46,21 @@ export function controlStatus(s: ControlSnapshot | null, timeLeftMs: number, loc
   const w = game?.words
   const g = s.game
   const r = g?.round
+  if (s.format === 'points') {
+    const pv = g?.points
+    if (s.phase === 'lobby') return s.viewersJoined > 0 ? 'Lobby. Start when everyone is in.' : 'Lobby. Waiting for players to join.'
+    if (s.phase === 'revealed' && pv?.reveal) {
+      const rv = pv.reveal
+      return rv.counted
+        ? `Round ${rv.number} revealed. ${rv.last ? 'The final standings are next.' : 'Next round when you are ready.'}`
+        : `Round ${rv.number}: ${rv.entries} ${rv.entries === 1 ? 'entry' : 'entries'}, no points.`
+    }
+    if (s.phase === 'finished' && pv?.end) {
+      const e = pv.end
+      const win = e.winners.length > 1 ? `Joint winners: ${e.winners.join(', ')}.` : `${e.winners[0]} wins.`
+      return `${win} ${e.cap ? `${e.cap} wears the cap.` : e.allEqual ? 'Everyone tied: nobody wears the cap.' : 'Shared last place: nobody wears the cap.'}`
+    }
+  }
   switch (s.phase) {
     case 'lobby':
       return s.viewersJoined > 0 ? 'Lobby. Start when Chat is in.' : 'Lobby. Waiting for Chat to join.'
@@ -79,7 +96,7 @@ export function controlStatus(s: ControlSnapshot | null, timeLeftMs: number, loc
 /** Whether the Host's own input (the round's game on the pad) shows: only while a round is open. */
 export function inputOpen(s: ControlSnapshot | null): boolean {
   const r = s?.game?.round
-  return !!s && !!r && r.open && (s.phase === 'round-open' || s.phase === 'final-open')
+  return !!s && !!r && r.open && s.hostPlays && (s.phase === 'round-open' || s.phase === 'final-open')
 }
 
 /** "8 viewers · 7 test bots" (and who joined late), from the live counts. */

@@ -38,6 +38,7 @@ body {
 
 /* The game's input: a canvas game fills it like the phone stage; an HTML game scrolls inside it. */
 .phone__input {
+  justify-content: flex-start;
   display: flex;
   flex-direction: column;
   align-self: stretch;
@@ -48,4 +49,24 @@ body {
 
 .phone__input > canvas {
   margin: auto;
+}
+
+/* The name (rooms with names), before anything else. */
+.phone__name {
+  width: min(100% - var(--u) * 8, 30em);
+  margin: auto;
+}
+
+.phone__name-input {
+  width: 100%;
+  font: inherit;
+  font-size: var(--fs-lead);
+  padding: calc(var(--u) * 2) calc(var(--u) * 3);
+  color: var(--c-text);
+  background: var(--c-bg);
+  border: var(--u) solid var(--c-border);
+}
+
+.phone__name-error {
+  color: var(--c-danger);
 }

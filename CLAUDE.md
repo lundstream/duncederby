@@ -17,10 +17,11 @@ Challenger. State lives in memory; only the event log is written to disk.
 | Path | Contents |
 |------|----------|
 | `shared/src/profile/` | Graphic profile data copied from the landing repository: palettes, fonts, defaults, RNG, color math, sprite grids, the asset manifest and its art. |
-| `games/<id>/` | One mini-game per folder: `game.ts` (facts), `server.ts` (task, submission, resolution: never in the browser), `client.ts` (screens), `bot.ts`, its own tests: `games/half-baked/`, `games/judge-rule/`. |
+| `games/<id>/` | One mini-game per folder: `game.ts` (facts), `server.ts` (task, submission, resolution: never in the browser), `client.ts` (screens), `bot.ts`, its own tests: `games/half-baked/`, `games/judge-rule/`, `games/think-alike/`. |
 | `shared/src/game/contract.ts` | The game contract (server half and bot); `client/src/kit/contract.ts` is the browser half. |
 | `shared/src/rules/` | The Elimination format: places per round, ranking and tie-breaks, streamer privilege, the final, `advanceGame`, over generic entries. Pure functions, no network or timers. |
 | `shared/src/solo.ts` | Solo steps: calendar dates in TIME_ZONE, which steps are open. |
+| `shared/src/formats/points.ts` | The Points format (Party): rank points, ties, the end and the cap. `shared/src/names.ts`: names and labels. |
 | `shared/src/protocol.ts` | Socket messages and snapshots shared by server and client. |
 | `shared/src/stats.ts` | Statistics computed from the event log (pure, tested). |
 | `server/src/` | Fastify + socket.io: the games registry (`games.ts`), rooms, phases, the clock, reconnects, rate limits, solo play (`solo.ts`, `solo-store.ts`), the event log, `/health`, `/api/stats`, the built client. |

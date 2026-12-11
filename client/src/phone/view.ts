@@ -11,6 +11,7 @@
 import { type ErrorCode, type Snapshot, tieLine } from '@duncederby/shared/protocol.ts'
 import type { ConnectionStatus } from '../common/net.ts'
 import type { GameClient, Mark } from '../kit/contract.ts'
+import { pointsScreen } from './points-view.ts'
 
 /** What the view needs of the game: its words and how it writes an entry. */
 export type GameText = Pick<GameClient, 'words' | 'entryText'>
@@ -76,6 +77,7 @@ export function phoneScreen(s: Snapshot | null, local: PhoneLocal, game: GameTex
     }
   }
   if (!s) return { headline: ['Joining'], lines: [], scene: { kind: 'text', logo: true } }
+  if (s.format === 'points') return pointsScreen(s, local, game)
   const offline = local.status === 'offline' ? ['Connection lost. Reconnecting.'] : []
   const g = s.game
   const status = s.you.status
