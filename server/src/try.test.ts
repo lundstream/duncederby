@@ -4,7 +4,7 @@
  * room with server-run bots, what hiding stops and what it keeps, the stored setting, and the
  * history of a game whose folder is gone.
  */
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -198,6 +198,21 @@ describe('visibility', () => {
     expect([later.isVisible('a-game'), later.isVisible('b-game'), later.isVisible('c-game')]).toEqual([true, false, false])
     // Without a data folder: in memory, everything visible.
     expect(new Visibility(null, ['x']).isVisible('x')).toBe(true)
+  })
+
+  it('hides every game when its file cannot be read, until the setting is saved again', () => {
+    const dir = tempDir()
+    writeFileSync(join(dir, VISIBILITY_FILE_NAME), '{ not json')
+    const warn = console.warn
+    console.warn = () => undefined
+    try {
+      const v = new Visibility(dir, ['a-game', 'b-game'])
+      expect(v.list()).toEqual([])
+      v.set('a-game', true)
+      expect(JSON.parse(readFileSync(join(dir, VISIBILITY_FILE_NAME), 'utf8'))).toEqual({ visible: ['a-game'] })
+    } finally {
+      console.warn = warn
+    }
   })
 
   it('after a game folder is gone, the rest works and its history stays readable', async () => {

@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { bestCut, generateCake } from '../../games/half-baked/cake.ts'
 import { type GameServer, createGameServer } from './app.ts'
 import { DEFAULTS } from './config.ts'
+import { summarizeSolo } from '@duncederby/shared/stats.ts'
 import { playerKey } from './solo-store.ts'
 import { HALF_BAKED, fixtureGames } from './test-helpers.ts'
 
@@ -100,5 +101,38 @@ describe('solo play', () => {
     expect((await json(s, 'GET', '/api/solo', { player: 'not-an-id' })).status).toBe(400)
     expect((await json(s, 'POST', '/api/admin/clock', { body: { days: 1 }, admin: true })).status).toBe(404)
     expect((await json(s, 'POST', '/api/solo/no-such-game/0', { player: '0'.repeat(32), body: {} })).status).toBe(404)
+  })
+
+  it('counts, per step, who started and finished, and of those who finished: back later, started the next, finished the next', async () => {
+    const s = await start()
+    const newPlayer = async () => (await json(s, 'POST', '/api/solo/player')).body.id as string
+    const play = async (player: string, step: number) => {
+      await json(s, 'POST', `/api/solo/${HALF_BAKED}/${step}`, { player, body: {} })
+      return json(s, 'POST', `/api/solo/${HALF_BAKED}/${step}/submit`, { player, body: { submission: { position: 5 } } })
+    }
+    const ann = await newPlayer()
+    const bo = await newPlayer()
+    const cy = await newPlayer()
+    // Day 1: Ann and Bo finish step 1; Cy starts it and stops.
+    await play(ann, 0)
+    await play(bo, 0)
+    await json(s, 'POST', `/api/solo/${HALF_BAKED}/0`, { player: cy, body: {} })
+    // Day 2: Ann plays step 2 to the end; Bo only looks at the list.
+    await json(s, 'POST', '/api/admin/clock', { body: { days: 1 }, admin: true })
+    expect((await play(ann, 1)).body.view).toMatchObject({ finished: true })
+    await json(s, 'GET', '/api/solo', { player: bo })
+    // Day 3: Ann comes back and starts step 3 without finishing it.
+    await json(s, 'POST', '/api/admin/clock', { body: { days: 2 }, admin: true })
+    await json(s, 'POST', `/api/solo/${HALF_BAKED}/2`, { player: ann, body: {} })
+
+    const [hb] = summarizeSolo(s.memory.events)
+    expect(hb?.minigame).toBe(HALF_BAKED)
+    expect(hb?.players).toBe(3)
+    expect(hb?.steps).toEqual([
+      // Of the two who finished step 1, both came back on a later date, one started and finished step 2.
+      { step: 0, started: 3, finished: 2, returnedLater: 2, startedNext: 1, finishedNext: 1 },
+      { step: 1, started: 1, finished: 1, returnedLater: 1, startedNext: 1, finishedNext: 0 },
+      { step: 2, started: 1, finished: 0, returnedLater: 0, startedNext: 0, finishedNext: 0 },
+    ])
   })
 })

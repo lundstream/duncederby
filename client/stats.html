@@ -13,11 +13,21 @@
     <main class="stats">
       <h1>Statistics</h1>
       <div class="stats__bar">
-        <label class="stats__switch"><input type="checkbox" id="rehearsal" /> Show rehearsal games</label>
+        <label class="stats__switch"><input type="checkbox" id="rehearsal" /> Show rehearsal games (Rehearsal and Try rooms, test bots)</label>
         <a class="btn btn--secondary" href="/api/log" download="events.jsonl">Download the event log</a>
+        <a class="btn btn--secondary" href="/try">Try</a>
         <form method="post" action="/stats/logout"><button class="btn btn--secondary" type="submit">Sign out</button></form>
       </div>
       <p class="stats__muted" id="status" aria-live="polite">Reading the event log.</p>
+      <h2>Rounds per game</h2>
+      <div id="rounds"></div>
+      <h2>Solo</h2>
+      <div id="solo"></div>
+      <h2>Sessions</h2>
+      <p class="stats__muted text-small">
+        A session is one run of a room's playlist, from Start or Play again to its final or its final standings. Its result and its rematch
+        belong to the session, not to each game in it.
+      </p>
       <div id="games"></div>
     </main>
   </body>

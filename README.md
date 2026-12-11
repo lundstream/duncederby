@@ -149,13 +149,29 @@ final), `elimination_to_final`, `revealed`, `final_result`, `game_ended` (the ab
 `play_again`, `room_closed`. Player ids are random per room; nothing personal, no token, secret,
 session or IP address is logged.
 
-`/stats` (sign in with the admin token) shows each game, newest first: N, absent viewers and test
-bots, the share of connected viewers who cut and the duration of each round, the median time to
-cut, privilege saves, the two connection measures ("Still connected at the final" and "Rematch
-participation", both counts, N/A when there is nothing to count), and the time from elimination
-to the final. Rehearsal games are hidden unless "Show rehearsal games" is on. "Download the event
-log" saves `events.jsonl`. Scripts can send `Authorization: Bearer <ADMIN_TOKEN>` to `/api/stats`
-and `/api/log` instead of signing in.
+The mini-game of each round is in `round_opened`, `entry` and `round_closed` (`minigame`); Party
+rounds add `points_round` and the end `party_result`; solo play logs `solo_visit`,
+`solo_started`, `solo_finished` and `solo_action` with a one-way digest of the player id and the
+calendar date; the Try page logs `try_started` and `try_finished`, which no statistic reads.
+
+`/stats` (sign in with the admin token) reads that one log in three views (definitions in
+`shared/src/stats.ts`):
+
+- **Rounds per game**: per mini-game, across sessions: rounds, sessions, entries out of connected
+  viewers, the median time to an entry and round length, rounds replayed because nobody entered
+  (Elimination) and rounds that gave no points (Points).
+- **Solo**: per mini-game and step, who started and who finished it, and among those who finished
+  it, who came back on a later date, who started the next step and who finished it.
+- **Sessions**, newest first: one run of a room's playlist. N, absent viewers and test bots, the
+  share of connected viewers who entered and the duration of each round, the median time to an
+  entry, privilege saves, the result (the final, or the final standings in Party), the two
+  connection measures ("Still connected at the final" or "at the final standings", and "Rematch
+  participation", both counts, N/A when there is nothing to count), and the time from elimination
+  to the final. A mixed playlist has one result and one rematch: they belong to the session.
+
+Rehearsal rooms (Try rooms and every test bot with them) are hidden unless "Show rehearsal games"
+is on. "Download the event log" saves `events.jsonl`. Scripts can send
+`Authorization: Bearer <ADMIN_TOKEN>` to `/api/stats` and `/api/log` instead of signing in.
 
 ## Try a game, add a game
 
@@ -277,7 +293,14 @@ docker compose up -d --build     # with ORGANIZER_TOKEN and ADMIN_TOKEN in .env
 VERIFY_ORGANIZER_TOKEN=... VERIFY_ADMIN_TOKEN=... npm run verify:browser -- http://localhost:8090
 VERIFY_ORGANIZER_TOKEN=... VERIFY_ADMIN_TOKEN=... npm run verify:rehearse -- http://localhost:8090
 VERIFY_ORGANIZER_TOKEN=... VERIFY_ADMIN_TOKEN=... npm run verify:rehearse -- http://localhost:8090 pages
+VERIFY_ORGANIZER_TOKEN=... VERIFY_ADMIN_TOKEN=... npm run verify:games -- http://localhost:8090 --data <LOG_DIR>
 ```
+
+`verify:games` plays every game: a Party session with a duplicate name, a tie and a "No entry";
+a Stream game with eight server-run bots; each solo game across three dates (the server needs
+`ALLOW_TEST_CLOCK=1`); the Try page replaying one seed with a different own input; a game hidden
+during a session; and, with `--data` (the local server's data folder, read only), the history after
+the game's folder is removed in a temporary copy.
 
 `verify:browser` is the acceptance pass: a stage page, a control page and eight phone pages at
 360 x 800 (each its own browser profile) play a scripted game through 8, 4, 2, 1 with three

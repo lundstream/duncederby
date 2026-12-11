@@ -558,3 +558,36 @@ The contract did not change in this item. The foundation gained:
 - **`npm run rehearse` learned the Points format** (each round's place and points per bot, the final
   standings, `--games N` counts finished Party sessions) and the scripts' room creation takes a
   preset and a playlist; its bots use the same delay rule as the server-run bots.
+
+### Item 5: statistics and verification
+
+- **A session is one run of a room's playlist (the log's `game`), and the session statistics keep
+  every earlier definition.** The final or the final standings, "Still connected", "Play again" and
+  "Rematch participation" are the session's, whatever games the playlist mixes.
+- **Points sessions get the same two connection measures, defined where nobody is eliminated:**
+  "Still connected at the final standings" (enrolled viewers connected when the standings are shown,
+  out of those not absent; `party_result.connectedIds` logs who, by id) and "Rematch participation"
+  (enrolled viewers who enter the rematch's first round, out of those not absent). The result is
+  counts and flags only (how many winners, cap on a clear last place, shared last, everyone tied),
+  so names never reach the statistics either.
+- **Round statistics per mini-game are separate and add up every round the mini-game was played in,
+  across sessions:** rounds, sessions, viewers in rounds, connected or entered, entries and their
+  share, the median time to an entry (viewers' own entries; at-close entries count at the close),
+  rounds closed early, the median round length, Elimination replays, Points rounds without points.
+  They follow the session filter: a round of a Rehearsal session is left out with its session.
+- **The organizer's own entries (Party, playing too) are left out of the viewers' numbers,** as the
+  Host's always were: the measures are about viewers.
+- **The solo funnel counts distinct players per step: started, finished; and among those who
+  finished step N, separately: came back on a later date (any solo event of theirs on a later
+  calendar date, a visit to the list included), started N+1, finished N+1.** Dates are the ones the
+  server logged in TIME_ZONE. The last step's "next" columns read "N/A (last step)" while the game
+  is on the server; a removed game shows its numbers without that note.
+- **Left out by default: Rehearsal rooms (so every test bot and every Try room); solo Try runs are
+  never counted (their own event types).** "Show rehearsal games" brings back the rooms; there is no
+  switch for solo Try runs, which have no player and no date.
+- **A removed game's history shows by id:** titles come from the games on the server; the log keeps
+  ids only.
+- **`npm run verify:games` is the browser pass of this work,** separate from `verify:browser` (which
+  stays the acceptance pass of the Stream flow). Its folder-removal part runs only against a local
+  server and only with `--data`, the server's data folder, which it copies and never changes; it
+  builds and starts a copy without the game under `.tmp/` and stops it by its own handle.

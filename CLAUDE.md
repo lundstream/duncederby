@@ -25,11 +25,11 @@ visibility setting are written to disk.
 | `shared/src/solo.ts` | Solo steps: calendar dates in TIME_ZONE, which steps are open. |
 | `shared/src/formats/points.ts` | The Points format (Party): rank points, ties, the end and the cap. `shared/src/names.ts`: names and labels. |
 | `shared/src/protocol.ts` | Socket messages and snapshots shared by server and client. |
-| `shared/src/stats.ts` | Statistics computed from the event log (pure, tested). |
+| `shared/src/stats.ts` | Statistics computed from the event log (pure, tested): sessions per room, rounds per mini-game, the solo funnel. |
 | `server/src/` | Fastify + socket.io: the games registry (`games.ts`), rooms, phases, the clock, reconnects, rate limits, server-run test bots (`room-bots.ts`), solo play (`solo.ts`, `solo-store.ts`), the Try routes (`try.ts`), the visibility setting (`visibility.ts`), the event log, `/health`, `/api/stats`, the built client. |
 | `client/` | Vite, vanilla TypeScript, canvas. Pages: `/` (home and the solo games), `/solo/<game>/<step>`, `/host` (the organizer creates a room), `/stage/<CODE>` (the browser source), `/control/<CODE>` (the private controls), `/<CODE>` (phone), `/stats` and `/try` (admin), `/specimen`. `client/src/kit/` holds what games use (contract, loader, build guard). |
 | `client/src/profile/` | Browser half of the profile: pixel stage, pixel text, stage UI, theme, sprite drawing, CSS. |
-| `scripts/` | `build-sprites.ts`, `sim.ts`, `bots.ts` and `rehearse.ts` (rehearsal bots), `new-game.ts` and `new-game/template/` (the game scaffold), `verify-browser.mjs`, `verify-hidden.ts`, `verify-rehearse.mjs`, `lib/clients.ts` (socket clients), `lib/pages.mjs` and `lib/cdp.mjs` (headless browser). |
+| `scripts/` | `build-sprites.ts`, `sim.ts`, `bots.ts` and `rehearse.ts` (rehearsal bots), `new-game.ts` and `new-game/template/` (the game scaffold), `verify-browser.mjs`, `verify-games.mjs`, `verify-hidden.ts`, `verify-rehearse.mjs`, `lib/clients.ts` (socket clients), `lib/pages.mjs` and `lib/cdp.mjs` (headless browser). |
 | `docs/graphic-profile.md` | The graphic profile (copied from the landing repository, game notes at the end). |
 | `docs/adding-a-game.md` | Adding, trying, showing, hiding and deleting a game. |
 | `docs/verification.md` | What was verified and what could not be. |

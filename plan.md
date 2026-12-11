@@ -50,5 +50,5 @@ Each item is a stopping point: tests, type check, lint and build pass, and it is
 | 2 | The Judge's Rule ported from the lab: solo on rolling steps, rooms with private investigation, the call, 60 s and 80 s, entries, outcomes, the reveal; hidden-answer tests | done |
 | 3 | Party preset, Points format, playlists, names; Think Like Everyone Else for rooms (Points only); mixed playlist | done |
 | 4 | Development loop: Try page, server-run bots in Rehearsal rooms, replay a round, `npm run new-game`, visibility, docs/adding-a-game.md | done |
-| 5 | Statistics (round per game, session per room, solo funnel) and verification (tests, sim, browser passes), docs/verification.md | todo |
+| 5 | Statistics (round per game, session per room, solo funnel) and verification (tests, sim, browser passes), docs/verification.md | done |
 | 6 | Health with the commit, `npm run deploy`, secret scan, push, deploy, Try runs through the server port, the public address | todo |

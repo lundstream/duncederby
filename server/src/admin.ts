@@ -14,7 +14,7 @@
  */
 import { randomBytes, createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
-import { type LogLine, summarizeGames } from '@duncederby/shared/stats.ts'
+import { type LogLine, summarizeGames, summarizeRoundsByGame, summarizeSolo } from '@duncederby/shared/stats.ts'
 import type { RoomMode } from '@duncederby/shared/protocol.ts'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { ServerConfig } from './config.ts'
@@ -197,15 +197,28 @@ export function registerAdmin(app: FastifyInstance, o: AdminOptions): AdminAcces
     reply.header('Cache-Control', 'no-store')
     const events = readLogLines(o.logPath(), o.memory)
     const includeRehearsal = req.query.rehearsal === '1'
+    // Sessions; Rehearsal rooms (Try rooms and every test bot with them) only when asked for.
     const all = summarizeGames(events)
     const games = all.filter((g) => includeRehearsal || g.mode !== 'rehearsal')
-    // Newest game first on the page.
+    const kept = new Set(games.map((g) => g.game))
+    // Titles and step counts of the games still on the server; a removed game shows its id.
+    const titles: Record<string, string> = {}
+    const steps: Record<string, number> = {}
+    for (const g of o.games.list()) {
+      titles[g.facts.id] = g.facts.title
+      steps[g.facts.id] = g.steps?.length ?? 0
+    }
     return {
       generatedAt: new Date(now()).toISOString(),
       events: events.length,
       includeRehearsal,
       rehearsalGames: all.filter((g) => g.mode === 'rehearsal').length,
+      // Newest session first on the page.
       games: games.reverse(),
+      rounds: summarizeRoundsByGame(events, (session) => kept.has(session)),
+      solo: summarizeSolo(events),
+      titles,
+      steps,
     }
   })
 

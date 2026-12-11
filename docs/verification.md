@@ -1,5 +1,118 @@
 # Verification
 
+Two records, newest first: the foundation for many mini-games (fifth prompt), then the
+internet-test version it builds on. Each says what was verified and, separately, what was not.
+
+# One foundation for many mini-games (fifth prompt)
+
+Checked on 2026-12-11 on a Windows 11 workstation with Node 22.14 and headless Microsoft Edge,
+against a local server started from the working tree (`npm start` with random tokens kept in a
+file, never printed, and `ALLOW_TEST_CLOCK=1` for the solo dates). The deployment is recorded
+separately below (item 6).
+
+## Verified
+
+### Tests, types, lint, build, simulation
+
+| Check | Command | Result |
+|-------|---------|--------|
+| Unit, server, game, bot, scaffold and simulation tests | `npm test` | 903 tests in 45 files pass (about 57 s). |
+| Type check of every workspace and the games | `npm run typecheck` | No errors. |
+| Lint and format | `npm run lint` | No errors, no warnings. |
+| Build | `npm run build` | Sprites, type check and the client build succeed; the build refuses browser code that imports a game's server part. |
+| Simulation | `npm run sim -- 50 --rematch` | 50 viewers over real sockets, a game and a rematch; scores match the pixel counts, only confirmed cuts advance, the final follows the rules. |
+| Hidden information (Half Baked) | `npm run verify:hidden` | The stage renders the same whatever the Host cut, before the reveal, after a reload and a reconnect. |
+| The earlier acceptance pass | `npm run verify:browser` | 93 of 93 checks pass (Stream, Half Baked, eight phones, privilege, the final, a rematch, long polling, the rehearsal bots, the statistics page, palette checks). |
+| The rehearse command | `npm run verify:rehearse`, and with `pages` | 17 of 17 and 11 of 11 checks pass. |
+
+What the new tests cover, among others:
+
+- **The game boundary** (`scripts/boundary.test.ts`): the foundation's runtime never names a game,
+  games never import each other, a game's browser part never reaches its server part.
+- **The Judge's Rule's answers** (`games/judge-rule/hidden.test.ts`): the built bundle holds no
+  puzzle answer and no rule in words; over real sockets, no role receives anything before the
+  reveal beyond a player's own private verdicts.
+- **Server-run bots and Try rooms** (`server/src/room-bots.test.ts`): Rehearsal only, "Bot N", a
+  counted Party round of each game played by bots alone, a Stream game to the final with eight
+  bots, "Play this round again" with the same task and the same bot choices while only your own
+  entry changes; a hidden game stops new sessions, lets the running one finish and stays playable
+  in a Try room.
+- **The Try routes and visibility** (`server/src/try.test.ts`): admin only; solo Try from a step or
+  a seed (the same seed, the same task; again starts clean; actions as in real play); a Try room on
+  the seed with bots; what hiding stops and keeps; the setting kept next to the log (new games start
+  hidden, an unreadable file hides everything); after a game is removed the rest works and its
+  history is read from the log.
+- **`npm run new-game`** (`scripts/new-game.test.ts`, about 7 s): in a temporary copy, the command
+  writes only `games/<id>/`, every other file's digest is unchanged, the copy type checks, lints and
+  builds, the new game's five tests pass, its server part is not in the bundle, and a server started
+  from the copy plays it solo and in a Party room with three server-run bots.
+- **Statistics** (`server/src/stats-views.test.ts`, `server/src/solo.test.ts`, `shared/src/stats.test.ts`):
+  a mixed Party playlist gives the session one final standing and one rematch (still connected at
+  the standings 3 / 4, rematch participation 3 / 4) while each mini-game's rounds are counted on
+  their own (rounds, sessions, entries, a vote round that gave no points); the solo funnel over
+  three dates through the real routes and the test clock.
+- **Socket bots in Party rooms** (`scripts/bots.test.ts`): `npm run rehearse`'s bots play a mixed
+  playlist of all three games to the final standings, four entries in every round.
+
+### The games pass in the browser
+
+`npm run verify:games -- <base> --data <LOG_DIR>` (new, `scripts/verify-games.mjs`): 92 of 92
+checks pass. Every page is its own headless Edge (phones at 360 x 800 with touch); every browser
+and the temporary server were closed by their own handles. Screenshots in `.verify/games/`.
+
+- **A. A Party session with four named players, two of them "Anna", playing Half Baked, The
+  Judge's Rule and Think Like Everyone Else.** The lobby and the TV stage show "Anna (2)". Round 1:
+  both Annas cut at the same column and tie for first with 2.5 points each, Cid gets 1, Bo makes no
+  entry and is listed last with 0 ("Bo no entry" on the stage, "No entry" on Bo's phone). The Judge's
+  Rule and the vote rounds are played and counted; the end shows "Joint winners: Anna, Anna (2)" and
+  the cap on Cid, a clear last place. No name appears in the event log.
+- **B. A Stream session of Half Baked with eight bots** added with "Add test bots" on the controls:
+  the stage says "8 viewers · 8 test bots"; the Host cuts on the pad every round; four rounds to the
+  final.
+- **C. A solo run of each solo game across three dates** (the test clock moved the server's date by
+  whole days): day 1 the first Half Baked cake, The Judge's Rule's practice and, at once, its first
+  puzzle; days 2 and 3 the next step of each; every day the next step showed "Opens tomorrow" and was
+  open the next day. The statistics counted it: for Half Baked steps 1 and 2 and The Judge's Rule
+  steps 2 and 3, one more started, finished, back on a later date, next step started, next finished.
+- **D. The Try page.** Sign-in with the admin token returns to /try. Half Baked solo on seed 4242
+  twice with a different cut: the same best cut (the same cake), a different result. A Try room of
+  Think Like Everyone Else on seed 99 with three bots, played twice with "Play this round again": the
+  first round plays seed 99 both times, the bots voted exactly the same (mug, plant, scissors), and
+  only the player's own vote changed.
+- **E. A mixed Party session (Half Baked, then Think Like Everyone Else) in which Think Like
+  Everyone Else was hidden on the Try page during the first round.** It disappeared from the public
+  list at once; the running session still played its round and finished; "Play again" was refused
+  with "A game in this playlist is hidden now."; /host did not offer it; room creation with it was
+  refused (400).
+- **F. The same game's folder removed in a temporary copy** (git-ignored `.tmp/`), built and started
+  on a copy of the server's data folder: the home page and the other games work; the statistics page
+  still shows its rounds (by id, since its title went with the folder) and the session that played it.
+- Every page: no console errors, no requests to other origins.
+
+### Seen and fixed during these checks
+
+- After "Play this round again" a phone kept its locked screen: a new session restarts at round 0,
+  and phones and the control's pad recognised a round by its number alone. They now use the session
+  and the number (the same would have hit a Party rematch of a one-game playlist).
+- The Party stage shortened "Lurker #4" to "Lurker ." and could have cut a duplicate's number; a
+  label's number now always stays ("Lur. #4"), and the label gets the width the points leave.
+
+## Not verified
+
+- **Real phones and a real TV.** Phones were emulated by headless Edge at 360 x 800 with touch; the
+  TV stage was a 1280 x 720 headless page. No real device, no real Party with people in a room.
+- **Real calendar days.** Solo dates were moved with the test clock (whole days added to the server
+  clock); no step was played across a real midnight or a daylight-saving change in TIME_ZONE.
+- **Load with server-run bots.** Several rooms with many server-run bots at once were not measured;
+  each press adds at most 50, and the room's limit on players applies.
+- **Deleting a game on the deployed server.** Folder removal was verified in a temporary copy on
+  this machine, not on the Portainer server; a redeploy there ends running rooms (they live in memory).
+- **The scaffold outside this machine.** `npm run new-game` and its test ran on Windows only.
+- **Statistics on old logs from before these fields existed** are covered by the existing unit tests
+  for the session view only; a log from before this work has no `format` and reads as Elimination.
+
+# The internet-test version (third and fourth prompts)
+
 What was checked for the internet-test version on 2026-12-11, on a Windows 11 workstation with
 Node 22.14, Docker 29.9 and headless Microsoft Edge, and, separately, what could not be checked.
 

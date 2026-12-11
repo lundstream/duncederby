@@ -1140,6 +1140,8 @@ export class Room {
       sharedLast: pts.end.sharedLast,
       allEqual: pts.end.allEqual,
       totals: Object.fromEntries(Object.entries(pts.totals).map(([id, d]) => [id, d / 2])),
+      // The session's "still connected at the final standings": who is connected now (ids only).
+      connectedIds: [...g.viewers].filter((id) => this.players.get(id)?.connected),
     })
     const absent = [...g.viewers].filter((id) => !g.everConnected.has(id))
     this.deps.log({ type: 'game_ended', room: this.code, game: g.id, absent })
