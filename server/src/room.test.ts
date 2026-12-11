@@ -9,7 +9,7 @@ const SPACE = ADVANCE_COOLDOWN_MS + 1
 
 function openRound(room: Room): { played: number; cakeSeed: number } {
   const r = room.snapshotFor(room.host.id).game?.round
-  if (!r || !r.open) throw new Error(`no open round (phase ${room.phase})`)
+  if (!r?.open) throw new Error(`no open round (phase ${room.phase})`)
   return { played: r.played, cakeSeed: r.cakeSeed }
 }
 

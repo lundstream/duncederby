@@ -125,7 +125,7 @@ describe('summarizeGames', () => {
     expect(g1?.rematchParticipation?.of).toBe(5)
   })
 
-  it('counts a cut in a replay of the rematch\'s first round as a first-round cut, and not one in round 2', () => {
+  it("counts a cut in a replay of the rematch's first round as a first-round cut, and not one in round 2", () => {
     const events: LogLine[] = [
       { type: 'game_started', game: 'a1', n: 3, plan: [1], rematchOf: null },
       { type: 'eliminated', game: 'a1', played: 0, players: ['x', 'y'], missed: [] },

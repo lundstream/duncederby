@@ -35,11 +35,13 @@ the statistics page is at `/stats`, every sprite at `/specimen`.
 The join address on the host screen is the address the host screen was opened with, so open the
 host screen with the computer's network address instead of `localhost`:
 
-1. Find the computer's address on the local network (Windows: `ipconfig`, macOS: `ipconfig getifaddr en0`, Linux: `hostname -I`), for example `192.0.2.10` (a placeholder).
-2. On the computer: open `http://192.0.2.10:8090/` and choose **Host a game**.
-3. On the phone (same Wi-Fi): open the join address shown on the host screen, for example `http://192.0.2.10:8090/BCDF`. Nothing has to be typed after that; the phone keeps its place if the page reloads.
+1. Find the computer's address on the local network (Windows: `ipconfig`, the "IPv4 Address" of the Wi-Fi or Ethernet adapter; macOS: `ipconfig getifaddr en0`; Linux: `hostname -I`). Below it is written `<computer>`.
+2. On the computer: open `http://<computer>:8090/` and choose **Host a game**.
+3. Send the join address shown on the host screen (for example `http://<computer>:8090/BCDF`) to the phone, or type it once in the phone's browser. The phone joins at once and keeps its place if the page reloads.
 
-If the phone cannot connect, allow Node through the computer's firewall for private networks.
+If the phone cannot connect, allow Node (or Docker) through the computer's firewall for private
+networks. Each phone needs its own browser: two tabs in one browser are the same player (the
+newest tab wins).
 
 ### Development
 
@@ -53,7 +55,8 @@ the socket and the API to the server.
 ## Simulation
 
 ```sh
-npm run sim -- 50                # one full game and a rematch with 50 simulated viewers
+npm run sim -- 50                # one full game with 50 simulated viewers
+npm run sim -- 50 --rematch      # the game and a rematch
 npm run sim -- 1000 --round-ms 4000
 npm run sim -- 8 --scenario one-confirms     # also: three-confirm, nobody-confirms
 ```
@@ -86,15 +89,39 @@ Environment variables (all optional):
 | `MAX_ROOMS` | `100` | Rooms that can exist at once. |
 | `MAX_ROOM_PLAYERS` | `5001` | Players in one room, the Host included. |
 
+## Event log and statistics
+
+Every event is one JSON line in `events.jsonl` with `t` (time) and `type`: `room_created`,
+`viewer_joined` (with `late` for viewers who join during a game), `connection`, `game_started`
+(N, the plan, `rematchOf`), `round_opened` (cake seed), `cut` (position, pixel counts, deviation,
+time used), `round_closed`, `tie` or `draw`, `privilege_save`, `eliminated`, `nobody_cut`,
+`connections` (at every later round and at the final), `revealed`, `final_result`, `play_again`,
+`room_closed`. Player ids are random per room; nothing personal is logged.
+
+`/stats` (and `/api/stats` as JSON) summarises each game: N and the share of connected viewers
+who cut per round, the median time to cut, privilege saves, "Still connected at the final",
+whether "Play again" was pressed, and rematch participation.
+
+## Sprites
+
+```sh
+npm run sprites     # converts docs/reference/sprites/*.png into the committed role grids
+```
+
+The PNGs are not in the repository. The command stops if a pixel is not an exact Chalkboard
+color; without the PNGs it keeps the committed `cast.generated.ts`. It is part of `npm run build`.
+
 ## Verification
 
 ```sh
+docker compose up -d --build
 npm run verify:browser -- http://localhost:8090
 ```
 
 Plays one whole game and one rematch in headless Edge or Chrome with one host page and three
 phone pages at 360 x 800, saves a screenshot of every state to `.verify/` (git-ignored) and checks
-that every pixel drawn on the host screen is a palette color. See `docs/verification.md`.
+that every pixel drawn on the host screen is a palette color. It takes about a minute (one round
+is left to run out its 15 seconds). See `docs/verification.md`.
 
 ## More
 

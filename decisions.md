@@ -137,5 +137,12 @@ area; newest at the bottom of each section.
 - **`node:22-alpine`, the server started with `--experimental-strip-types`.** The same way it runs locally; no compiled copy of the server can drift from the source.
 - **Runs as the image's `node` user; the log lives on the `/data` volume (`duncederby-data` in compose).** No root in the container, and the log, the purpose of the test, survives rebuilds and restarts.
 - **Health check: `wget` on `/health` (busybox, already in alpine).** No extra packages.
-- **`docker-compose.yml`: `pull_policy: build`, the host port from `HOST_PORT` (default 8090), `ROUND_MS` passed through.** The prompt; the image exists only locally, so a pull would fail (as in the landing repository's Portainer setup).
+- **`docker-compose.yml`: `pull_policy: build`, the host port from `HOST_PORT` (default 8090), `ROUND_MS` passed through.** The prompt; the image exists only locally, so a pull would fail (the landing repository has the same setting for the same reason).
 - **`.dockerignore` leaves out `docs/reference/`, `node_modules`, build output, `.verify` and `data`; checked in the running container (`/app/docs` does not exist) and over HTTP (`/docs/reference/...` is 404).** The prompt.
+
+## Verification
+
+- **The browser pass runs against the Docker container, the delivered artifact, not the dev server.** It also proves the image serves the client, the socket and the statistics.
+- **Every phone page is its own headless browser with its own profile.** Each needs its own device token, exactly like separate phones.
+- **The palette is checked twice per host frame: every pixel of the canvas (read back with `getImageData`), and every pixel of a screenshot inside the stage.** The first proves what was drawn, the second what the browser actually showed, overlay lines included.
+- **The rematch in the browser pass lets nobody cut its first round, so the replay ("Nobody cut · new cake") is exercised end to end; that round runs out its 15 seconds, so the pass takes about a minute.** It is the one path of the second message that only a waiting clock reaches.

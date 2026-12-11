@@ -14,7 +14,7 @@ Work items from the build prompt, in order, with the three additions that arrive
 | 7 | Cast sprites: build script from the reference PNGs, dunce cap overlay, Chat figure, specimen page | done |
 | 8 | Event log and statistics page | done |
 | 9 | Simulation (`npm run sim -- N`) | done |
-| 10 | Verification and delivery: tests, build, Docker, headless browser pass, docs/verification.md | todo |
+| 10 | Verification and delivery: tests, build, Docker, headless browser pass, docs/verification.md | done |
 
 ## Additions (second message)
 
