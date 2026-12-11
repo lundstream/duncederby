@@ -44,7 +44,7 @@ function reveal(o: Partial<PublicReveal> = {}): PublicReveal {
     lastAdvancing: null,
     best: null,
     lines: null,
-    show: { optimum: 40, spread: [] },
+    show: { optimum: { position: 40, left: 10, right: 10 }, spread: [] },
     tie: null,
     next: 'qualifying',
     remaining: 4,

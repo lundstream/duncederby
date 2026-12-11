@@ -22,6 +22,8 @@ import { type GameRegistry, loadGames } from './games.ts'
 import { attachGame } from './io.ts'
 import type { RoomDeps } from './room.ts'
 import { RoomRegistry } from './rooms.ts'
+import { registerSolo } from './solo.ts'
+import { SoloStore } from './solo-store.ts'
 
 export interface GameServer {
   url: string
@@ -135,7 +137,26 @@ export async function createGameServer(config: ServerConfig, options: GameServer
     })
   }
 
-  registerAdmin(app, { config, registry, games, logPath: () => (config.logDir ? logFilePath(config.logDir) : null), memory, sendPage, now: deps.now })
+  // Solo play: its own store next to the log; the test clock moves solo dates (only with ALLOW_TEST_CLOCK=1).
+  let clockOffsetMs = 0
+  const soloNow = (): number => deps.now() + clockOffsetMs
+  const solo = new SoloStore(config.logDir)
+  registerSolo(app, { config, games, store: solo, log: deps.log, now: soloNow, visible: () => true })
+
+  registerAdmin(app, {
+    config,
+    registry,
+    games,
+    logPath: () => (config.logDir ? logFilePath(config.logDir) : null),
+    memory,
+    sendPage,
+    now: deps.now,
+    moveClock: config.allowTestClock
+      ? (ms) => {
+          clockOffsetMs = ms
+        }
+      : null,
+  })
 
   if (sendPage) {
     const page = (file: string) => async (_req: unknown, reply: FastifyReply) => sendPage(reply, file)
@@ -143,6 +164,7 @@ export async function createGameServer(config: ServerConfig, options: GameServer
     // The two private pages are never listed or shown to anyone but their owner.
     app.get('/stage/:code', page('stage.html'))
     app.get('/control/:code', page('control.html'))
+    app.get('/solo/:game/:step', page('solo.html'))
     app.get<{ Params: { segment: string } }>('/:segment', async (req, reply) => {
       const segment = req.params.segment
       if (isRoomCode(segment)) return sendPage(reply, 'play.html')

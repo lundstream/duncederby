@@ -7,7 +7,7 @@ import { defineClient } from '../../client/src/kit/contract.ts'
 import { phoneOverlay, phonePicture, stageOverlay, stagePicture } from './draw.ts'
 import { facts } from './game.ts'
 import { mountInput } from './input.ts'
-import { compareCuts, cutLine, cutLines, splitShort } from './split.ts'
+import { compareCuts, cutLine, cutLines, soloFeedback, splitShort } from './split.ts'
 import { words } from './words.ts'
 
 export default defineClient({
@@ -16,6 +16,7 @@ export default defineClient({
   mountInput,
   entryText: cutLine,
   entryShort: splitShort,
+  feedback: soloFeedback,
   entryLines: cutLines,
   compare: compareCuts,
   phonePicture,

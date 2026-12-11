@@ -1,9 +1,11 @@
 # Dunce Derby graphic profile
 
 > **Game repository copy.** Copied from the landing repository (`duncederby-landing`, commit
-> 90c17b6). Paths below that start with `src/profile/` and `src/half-baked/` live in
-> `shared/src/` (pure data and grids) or `client/src/` (canvas, CSS, Vite plugin) here. What the
-> game adds or does differently is in section 16 at the end.
+> 90c17b6; checked again against c7fb212, whose changes concern the landing page only). Paths
+> below that start with `src/profile/` live in `shared/src/profile/` (pure data and grids) or
+> `client/src/profile/` (canvas, CSS, Vite plugin) here; paths that start with `src/half-baked/`
+> live in the game's own folder, `games/half-baked/`. What the game adds or does differently is in
+> section 16 at the end.
 
 This document is the single source of truth for how Dunce Derby looks and moves. It is written so
 it can be copied unchanged into the game repository. The code that implements it lives in

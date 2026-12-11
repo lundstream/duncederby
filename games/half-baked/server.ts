@@ -49,7 +49,9 @@ export default defineGame<HalfBakedRound, CutView>({
   show(t, subs, _outcomes, ctx): HalfBakedShow {
     const spread = new Array<number>(t.cake.width + 1).fill(0)
     for (const [id, c] of subs) if (c && id !== ctx.host) spread[c.position] = (spread[c.position] as number) + 1
-    return { optimum: bestCut(t.cake).cut, spread }
+    const best = bestCut(t.cake).cut
+    const split = splitAt(t.cake, best)
+    return { optimum: { position: best, left: split.left, right: split.right }, spread }
   },
   logEntry(_t, c) {
     const d = deviationOf(c)

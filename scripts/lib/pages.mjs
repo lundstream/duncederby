@@ -62,7 +62,8 @@ export async function dragCut(page, selector, stageWidth, vx, vy, confirm) {
 /** A phone confirms a cut at a column boundary of the round's cake. */
 export async function phoneCut(page, cake, position) {
   await page.waitFor('/^(Cut now|Drag to aim)/.test(document.getElementById("live")?.textContent ?? "")', 8000)
-  await dragCut(page, 'canvas', 180, 90 - Math.floor(cake.width / 2) + position, 150, { x: 90, y: 288 })
+  // While the player's round is open the game's input has the screen (#input); the format's canvas is hidden.
+  await dragCut(page, '#input canvas', 180, 90 - Math.floor(cake.width / 2) + position, 150, { x: 90, y: 288 })
   await waitLive(page, 'Cut locked', 8000)
 }
 

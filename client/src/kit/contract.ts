@@ -79,6 +79,10 @@ export interface RoundPicture {
   stopAt: number | null
   /** The participant's own locked submission while watching (the game's `lockedView`), or null. */
   locked: unknown | null
+  /** Draw the game's picture of the whole room (for example where every cut landed) when the entries are not shown one by one. */
+  crowd?: boolean
+  /** Draw the game's own feedback too (solo: for example the best possible answer). */
+  feedback?: boolean
   /** A short label for the winning entry under the picture ("Challenger"), or null. */
   winnerLabel: string | null
 }
@@ -115,6 +119,8 @@ export interface GameClient {
   entryLines(entry: unknown | null): string[]
   /** Two short texts that show why `a` ranks below `b` (the privilege reveal); `exact` when they had to be exact. */
   compare(a: unknown, b: unknown): { a: string; b: string; exact: boolean }
+  /** The game's own feedback on a solo result, as lines under its picture (for example your answer and the best one). */
+  feedback(entry: unknown | null, show: unknown): string[]
   /** Draws the game's picture on the phone inside `area`; returns the first free row below it. */
   phonePicture(pen: Pen, area: Rect, pic: RoundPicture): number
   phoneOverlay?(ctx: CanvasRenderingContext2D, choice: ScaleChoice, area: Rect, pic: RoundPicture, palette: Palette): void

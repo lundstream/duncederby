@@ -6,7 +6,7 @@
  * - the private control (`/control/<CODE>`), authorized by a controller session. In a Stream room
  *   its holder is the Host, who plays every round.
  *
- * The server is authoritative: a client sends its game's input (a submission, in Half Baked a cut
+ * The server is authoritative: a client sends its game's input (a submission, for example a cut
  * position) and the server's game part scores it. Snapshots are personal: each client gets the
  * state it may see. Nothing about a round's result (outcomes, the game's picture of the round, the
  * privilege outcome, who is out) is sent to anyone before the round is revealed, and a
@@ -114,7 +114,7 @@ export type HelloReply = Reply<{
 export interface SubmitMessage {
   /** Which round (played) it is for. */
   played: number
-  /** The game's input, e.g. Half Baked's `{ position }`. */
+  /** The game's input, for example `{ position }`. */
   submission: unknown
 }
 

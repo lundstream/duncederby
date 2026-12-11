@@ -4,7 +4,7 @@
  * first save of a game it adds what the save changes: a tie in the final now goes to the Challenger.
  *
  * The ordering comes from the server's outcomes. The two entries are written by the game's
- * `compare`, which shows why one advanced and the other did not (Half Baked: the short splits, or
+ * `compare`, which shows why one advanced and the other did not (for example short splits, or
  * the exact margins in pixels when the rounded splits look the same). A Host without an entry shows
  * "Host missed the cut" (in the game's word) and nothing invented.
  *
@@ -24,7 +24,7 @@ export interface PrivilegeStepText {
 export interface PrivilegeSequence {
   host: PrivilegeStepText
   lastIn: PrivilegeStepText
-  /** The texts had to be exact to show the difference (Half Baked: pixel margins). */
+  /** The texts had to be exact to show the difference (for example pixel margins). */
   exact: boolean
   /** On the first save of a game. */
   note: string | null

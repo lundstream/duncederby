@@ -6,7 +6,7 @@
  * the server scored. "Almost 50/50" is only ever an addition to those figures, never instead of them.
  */
 import { judgeCut } from './scoring.ts'
-import type { CutView } from './view.ts'
+import type { CutView, HalfBakedShow } from './view.ts'
 
 const cutOf = (v: unknown): CutView | null => (v as CutView | null) ?? null
 
@@ -57,6 +57,12 @@ export function cutLine(entry: unknown): string {
   const r = judgeCut(c.left, c.right)
   const d = offBy(c)
   return `${r.leftPct} / ${r.rightPct}, ${d === 0 ? 'perfect cut' : `off by ${d} px`}`
+}
+
+/** Solo feedback: your cut and the best possible cut on the same cake, in the same form. */
+export function soloFeedback(entry: unknown, show: unknown): string[] {
+  const best = (show as HalfBakedShow | null)?.optimum ?? null
+  return [`Your cut: ${cutLine(entry)}`, ...(best ? [`Best cut: ${cutLine(best)}`] : [])]
 }
 
 /** Distance from 50/50 in whole displayed percent (0 for "Almost 50/50" and "Perfect 50/50"). */

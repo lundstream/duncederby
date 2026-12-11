@@ -68,6 +68,8 @@ export interface AdminOptions {
   /** Serves a page of the built client, or null when the client is not built. */
   sendPage: ((reply: FastifyReply, file: string, status?: number) => FastifyReply) | null
   now?: () => number
+  /** Moves the solo clock by this many ms (ALLOW_TEST_CLOCK=1 only), or null when not allowed. */
+  moveClock?: ((ms: number) => void) | null
 }
 
 export function registerAdmin(app: FastifyInstance, o: AdminOptions): void {
@@ -173,6 +175,18 @@ export function registerAdmin(app: FastifyInstance, o: AdminOptions): void {
       rehearsalGames: all.filter((g) => g.mode === 'rehearsal').length,
       games: games.reverse(),
     }
+  })
+
+  // Verification only: move the solo clock by whole days (ALLOW_TEST_CLOCK=1 and the admin token).
+  app.post('/api/admin/clock', { bodyLimit: 256 }, async (req, reply) => {
+    reply.header('Cache-Control', 'no-store')
+    if (!o.moveClock) return reply.code(404).send({ ok: false, error: 'not-found' })
+    if (!isAdmin(req)) return deny(reply)
+    const days = (req.body as { days?: unknown } | null)?.days
+    if (!Number.isInteger(days) || (days as number) < 0 || (days as number) > 400)
+      return reply.code(400).send({ ok: false, error: 'bad-request', message: 'days must be a whole number from 0 to 400.' })
+    o.moveClock((days as number) * 86_400_000)
+    return { ok: true, days }
   })
 
   app.get('/api/log', async (req, reply) => {

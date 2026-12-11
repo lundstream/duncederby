@@ -3,6 +3,7 @@
  * the README.
  */
 import { GRACE_MS, ROOM_IDLE_MS } from '@duncederby/shared/protocol.ts'
+import { isTimeZone } from '@duncederby/shared/solo.ts'
 
 export interface ServerConfig {
   port: number
@@ -13,6 +14,10 @@ export interface ServerConfig {
   clientDir: string | null
   /** Overrides the length of every round (ROUND_MS); null keeps each game's own. */
   roundMs: number | null
+  /** Solo steps open on calendar dates in this IANA time zone (TIME_ZONE). */
+  timeZone: string
+  /** ALLOW_TEST_CLOCK=1: the admin may move the solo clock (verification only; off by default). */
+  allowTestClock: boolean
   /** The folder the games are read from. */
   gamesDir: string | null
   graceMs: number
@@ -51,6 +56,8 @@ export const DEFAULTS: ServerConfig = {
   clientDir: null,
   roundMs: null,
   gamesDir: null,
+  timeZone: 'Europe/Stockholm',
+  allowTestClock: false,
   graceMs: GRACE_MS,
   organizerToken: null,
   adminToken: null,
@@ -94,6 +101,13 @@ export function parsePublicUrl(value: string | undefined): string | null {
   return url.origin
 }
 
+/** TIME_ZONE: an IANA time zone such as Europe/Stockholm; unset keeps the default. */
+function timeZone(value: string | undefined): string {
+  if (value === undefined || value.trim() === '') return DEFAULTS.timeZone
+  if (!isTimeZone(value.trim())) throw new Error('TIME_ZONE must be an IANA time zone such as Europe/Stockholm.')
+  return value.trim()
+}
+
 function token(name: string, value: string | undefined): string | null {
   if (value === undefined || value === '') return null
   if (value.length < MIN_TOKEN_LENGTH) throw new Error(`${name} must be at least ${MIN_TOKEN_LENGTH} characters long.`)
@@ -109,6 +123,8 @@ export function configFromEnv(env: NodeJS.ProcessEnv, clientDir: string | null):
     clientDir,
     roundMs: env.ROUND_MS ? int('ROUND_MS', env.ROUND_MS, 15_000, 1000) : null,
     gamesDir: env.GAMES_DIR || null,
+    timeZone: timeZone(env.TIME_ZONE),
+    allowTestClock: env.ALLOW_TEST_CLOCK === '1',
     maxRooms: int('MAX_ROOMS', env.MAX_ROOMS, DEFAULTS.maxRooms, 1),
     maxRoomPlayers: int('MAX_ROOM_PLAYERS', env.MAX_ROOM_PLAYERS, DEFAULTS.maxRoomPlayers, 2),
     organizerToken: token('ORGANIZER_TOKEN', env.ORGANIZER_TOKEN),

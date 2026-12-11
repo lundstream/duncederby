@@ -26,6 +26,8 @@ COPY client/package.json client/
 RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
 COPY shared/src shared/src
 COPY server/src server/src
+# The games: the server reads games/*/server.ts at start (their browser parts are in client/dist).
+COPY games games
 COPY --from=build /app/client/dist client/dist
 RUN mkdir -p /data && chown node:node /data
 USER node

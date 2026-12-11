@@ -5,7 +5,8 @@
 #   ORGANIZER_TOKEN  needed to create a room; unset turns room creation off
 #   ADMIN_TOKEN      needed for /stats, /api/stats and /api/log; unset denies them
 #   PUBLIC_URL       the public https origin addresses are built from; empty for local use
-#   ROUND_MS         length of a round in ms (default 15000; leave it for real games)
+#   ROUND_MS         overrides the length of every round in ms; empty keeps each game's own (leave it empty)
+#   TIME_ZONE        solo steps open on calendar dates here (default Europe/Stockholm)
 services:
   game:
     build:
@@ -19,7 +20,8 @@ services:
     environment:
       PORT: "8090"
       LOG_DIR: /data
-      ROUND_MS: "${ROUND_MS:-15000}"
+      ROUND_MS: "${ROUND_MS:-}"
+      TIME_ZONE: "${TIME_ZONE:-}"
       ORGANIZER_TOKEN: "${ORGANIZER_TOKEN:-}"
       ADMIN_TOKEN: "${ADMIN_TOKEN:-}"
       PUBLIC_URL: "${PUBLIC_URL:-}"

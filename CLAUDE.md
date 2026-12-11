@@ -17,12 +17,14 @@ Challenger. State lives in memory; only the event log is written to disk.
 | Path | Contents |
 |------|----------|
 | `shared/src/profile/` | Graphic profile data copied from the landing repository: palettes, fonts, defaults, RNG, color math, sprite grids, the asset manifest and its art. |
-| `shared/src/half-baked/` | Cake generation, `judgeCut` scoring, reaction lines, the cake renderer (pure grids). |
-| `shared/src/rules/` | The rules engine: places per round, ranking and tie-breaks, streamer privilege, the final, `advanceGame`. Pure functions, no network or timers. |
+| `games/<id>/` | One mini-game per folder: `game.ts` (facts), `server.ts` (task, submission, resolution: never in the browser), `client.ts` (screens), `bot.ts`, its own tests. Half Baked is `games/half-baked/`. |
+| `shared/src/game/contract.ts` | The game contract (server half and bot); `client/src/kit/contract.ts` is the browser half. |
+| `shared/src/rules/` | The Elimination format: places per round, ranking and tie-breaks, streamer privilege, the final, `advanceGame`, over generic entries. Pure functions, no network or timers. |
+| `shared/src/solo.ts` | Solo steps: calendar dates in TIME_ZONE, which steps are open. |
 | `shared/src/protocol.ts` | Socket messages and snapshots shared by server and client. |
 | `shared/src/stats.ts` | Statistics computed from the event log (pure, tested). |
-| `server/src/` | Fastify + socket.io: rooms, phases, the clock, scoring, reconnects, rate limits, the event log, `/health`, `/api/stats`, the built client. |
-| `client/` | Vite, vanilla TypeScript, canvas. Pages: `/` (home), `/host` (the organizer creates a room), `/stage/<CODE>` (the browser source), `/control/<CODE>` (the Host's private controls), `/<CODE>` (phone), `/stats` (admin), `/specimen`. |
+| `server/src/` | Fastify + socket.io: the games registry (`games.ts`), rooms, phases, the clock, reconnects, rate limits, solo play (`solo.ts`, `solo-store.ts`), the event log, `/health`, `/api/stats`, the built client. |
+| `client/` | Vite, vanilla TypeScript, canvas. Pages: `/` (home and the solo games), `/solo/<game>/<step>`, `/host` (the organizer creates a room), `/stage/<CODE>` (the browser source), `/control/<CODE>` (the private controls), `/<CODE>` (phone), `/stats` (admin), `/specimen`. `client/src/kit/` holds what games use (contract, loader, build guard). |
 | `client/src/profile/` | Browser half of the profile: pixel stage, pixel text, stage UI, theme, sprite drawing, CSS. |
 | `scripts/` | `build-sprites.ts`, `sim.ts`, `bots.ts` and `rehearse.ts` (rehearsal bots), `verify-browser.mjs`, `verify-hidden.ts`, `verify-rehearse.mjs`, `lib/clients.ts` (socket clients), `lib/pages.mjs` and `lib/cdp.mjs` (headless browser). |
 | `docs/graphic-profile.md` | The graphic profile (copied from the landing repository, game notes at the end). |

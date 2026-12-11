@@ -1,5 +1,5 @@
 /**
- * The balance scale for Half Baked: a base, a beam drawn once per tilt step and two pans.
+ * The balance scale: a base, a beam drawn once per tilt step and two pans.
  *
  * The beam is never rotated. Each tilt step is its own sprite, drawn as an integer staircase, so
  * the scale tips in fixed steps exactly like the rest of the art. Step 0 is level; a positive

@@ -1,10 +1,10 @@
 /**
  * A valid entry as the Elimination format compares it: the game's outcome (see
  * shared/src/game/contract.ts). Within a round every player has the same task, so ranks compare
- * directly: lower is better, equal is a tie. Across rounds (Half Baked's cakes differ in size) the
+ * directly: lower is better, equal is a tie. Across rounds (tasks can differ in size) the
  * game's `measure` is used, compared exactly with integer arithmetic.
  *
- * Half Baked's entry is rank = |left - right| in pixels and measure = |left - right| / (left + right),
+ * A cut's entry, for example, is rank = |left - right| in pixels and measure = |left - right| / (left + right),
  * which is exactly how the rules compared cuts before games had a contract.
  */
 import type { Entry } from '../game/contract.ts'

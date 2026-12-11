@@ -24,3 +24,35 @@
   color: var(--c-text-muted);
   text-wrap: pretty;
 }
+
+/* Solo games: one panel per game, a row per step. */
+.solo {
+  text-align: left;
+}
+
+.solo__title {
+  margin: 0;
+}
+
+.solo__steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.solo__step {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 3);
+  min-height: calc(var(--u) * 24);
+  border-top: var(--u) solid var(--c-border);
+}
+
+.solo__label {
+  flex: 1;
+}
+
+.solo__go {
+  min-width: 6em;
+  text-align: center;
+}

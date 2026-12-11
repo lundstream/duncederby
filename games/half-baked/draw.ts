@@ -72,11 +72,17 @@ export function phonePicture(pen: Pen, area: Rect, pic: RoundPicture): number {
     const x = pos(l.entry)
     if (x !== null) arrow(pen, p.origin.x + x, p.origin.y - 4, l.advanced ? 'success' : 'secondary')
   }
-  for (const m of pic.marks) {
+  for (const m of withFeedback(pic)) {
     const x = pos(m.entry)
     if (x !== null) arrow(pen, p.origin.x + x, p.origin.y - 4 - (m.raise ?? 0), m.color)
   }
   return p.origin.y + p.cake.height + 8
+}
+
+/** The picture's marks, plus the best possible cut when the game's feedback is asked for (solo). */
+function withFeedback(pic: RoundPicture): Mark[] {
+  const best = pic.feedback ? (pic.show as HalfBakedShow | null)?.optimum : null
+  return best ? [{ entry: best, color: 'success', label: 'Best', raise: 6 }, ...pic.marks] : pic.marks
 }
 
 export function phoneOverlay(ctx: CanvasRenderingContext2D, choice: ScaleChoice, area: Rect, pic: RoundPicture, palette: Palette): void {
@@ -93,7 +99,7 @@ export function phoneOverlay(ctx: CanvasRenderingContext2D, choice: ScaleChoice,
     const x = pos(l.entry)
     if (x !== null) boundaryMark(ctx, palette, p.origin.x + x, top, bottom, k, l.advanced ? 'success' : 'secondary')
   }
-  for (const m of pic.marks) {
+  for (const m of withFeedback(pic)) {
     const x = pos(m.entry)
     if (x !== null) boundaryMark(ctx, palette, p.origin.x + x, top - (m.raise ?? 0), bottom, k, m.color, 2)
   }
@@ -150,7 +156,7 @@ export function stageOverlay(ctx: CanvasRenderingContext2D, choice: ScaleChoice,
       const x = pos(l.entry)
       if (x !== null && l.advanced) boundaryMark(ctx, palette, p.origin.x + x, top, bottom, k, 'success', 2)
     }
-  } else {
+  } else if (pic.crowd) {
     spreadBars(ctx, palette, p, (pic.show as HalfBakedShow).spread, k)
   }
   const pairs = closePairs(pic.marks)

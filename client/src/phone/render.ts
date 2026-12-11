@@ -5,7 +5,7 @@
  * after the reveal) in the area under the headline.
  */
 import type { ColorName } from '@duncederby/shared/profile/palettes.ts'
-import { type Pen, fill, stamp, text } from '../common/stage-draw.ts'
+import { type Pen, fill, stamp, text, textWidth } from '../common/stage-draw.ts'
 import type { GameClient, Rect, RoundPicture } from '../kit/contract.ts'
 import type { ScaleChoice } from '../profile/pixel-stage.ts'
 import { drawSprite, sprite } from '../profile/sprites/bank.ts'
@@ -64,11 +64,36 @@ export function renderPhone(pen: Pen, d: PhoneDraw): void {
   if (s.stamp) stamp(pen, ['Saved by', 'streamer privilege'], CX, Math.min(end + 4, PHONE_H - 38))
 }
 
-/** Lines of 1x text, centered; the first in the text color, the rest muted. Returns the y below them. */
+/** The widest a line of 1x text may be on the phone (a pixel of margin on each side). */
+export const LINE_MAX_W = PHONE_W - 4
+
+/**
+ * A line too wide for the phone, broken after a comma where it can be (so "off by 66 px" stays
+ * together), otherwise at word boundaries (a word wider than the phone is left whole).
+ */
+export function wrapLine(width: (s: string) => number, line: string, maxW = LINE_MAX_W): string[] {
+  if (width(line) <= maxW) return [line]
+  const pack = (parts: string[], sep: string): string[] => {
+    const out: string[] = []
+    let current = ''
+    for (const part of parts) {
+      const next = current ? `${current}${sep}${part}` : part
+      if (current && width(next) > maxW) {
+        out.push(sep === ', ' ? `${current},` : current)
+        current = part
+      } else current = next
+    }
+    if (current) out.push(current)
+    return out
+  }
+  return pack(line.split(', '), ', ').flatMap((clause) => (width(clause) <= maxW ? [clause] : pack(clause.split(' '), ' ')))
+}
+
+/** Lines of 1x text, centered and wrapped; the first in the text color, the rest muted. Returns the y below them. */
 function lines(pen: Pen, list: readonly string[], top: number): number {
   let y = top
   list.forEach((l, i) => {
-    y = text(pen, l, CX, y, { align: 'center', color: i === 0 ? 'text' : 'text-muted' })
+    for (const part of wrapLine((s) => textWidth(pen, s), l)) y = text(pen, part, CX, y, { align: 'center', color: i === 0 ? 'text' : 'text-muted' })
   })
   return y
 }

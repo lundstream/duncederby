@@ -17,8 +17,8 @@ export interface CutView {
 
 /** The picture of a round at the reveal (and of a solo result). */
 export interface HalfBakedShow {
-  /** The best possible cut on this cake (a column boundary). */
-  optimum: number
+  /** The best possible cut on this cake, with its split. */
+  optimum: CutView
   /** How many cuts landed on each column boundary (index = position), the Stream Host's left out. */
   spread: number[]
 }

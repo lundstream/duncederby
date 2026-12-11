@@ -46,7 +46,7 @@ export interface Fraction {
 
 /**
  * A valid entry's outcome in one round. `rank`: lower is better, equal ranks are a tie (it need not
- * be dense: Half Baked uses the deviation in pixels). `measure`: lower is better and comparable
+ * be dense: a deviation in pixels will do). `measure`: lower is better and comparable
  * across rounds of different sizes (the Elimination format breaks a tie at the line with the
  * average over earlier rounds); null when the game has none.
  */

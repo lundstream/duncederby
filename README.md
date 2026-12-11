@@ -91,7 +91,10 @@ Vite forwards the socket, the API and `/stats` to the server (`/stats` needs a b
 | `ORGANIZER_TOKEN` | unset | Needed to create a room (typed into the form on `/host`, never put in a URL). Unset: room creation is refused. At least 16 characters. |
 | `ADMIN_TOKEN` | unset | Needed for `/stats`, `/api/stats` and `/api/log`. Unset: all of them are denied. At least 16 characters. |
 | `PUBLIC_URL` | unset | The public https origin, for example `https://play.example.com`. When set, every address shown to anyone is built from it; it must be an https origin with no path, or the server does not start. Unset: addresses come from the page's own address (local use). |
-| `ROUND_MS` | `15000` | Length of a round. Leave it alone for real games. |
+| `ROUND_MS` | unset | Overrides the length of every round (each game declares its own, Half Baked 15 s). Leave it unset for real games. |
+| `TIME_ZONE` | `Europe/Stockholm` | Solo steps open on calendar dates in this IANA time zone. |
+| `GAMES_DIR` | `games` | The folder the games are read from. |
+| `ALLOW_TEST_CLOCK` | unset | `1` lets the admin move the solo clock by whole days (`POST /api/admin/clock`), for verification only. Never set it on a real server. |
 | `MAX_ROOMS` | `100` | Rooms that can exist at once. |
 | `MAX_ROOM_PLAYERS` | `5001` | Players in one room, the Host included. |
 

@@ -25,7 +25,7 @@ const LEFT_X = 50 // center of the left column
 const RIGHT_X = 270 // center of the right column
 const COLUMN_W = 98
 
-/** While a round is played: the game in the middle (Half Baked's cake on its plate, centred at 160, 100). */
+/** While a round is played: the game in the middle (centred at 160, 100). */
 export const ROUND_AREA: Rect = { x: 100, y: 40, w: 120, h: 120 }
 /** At a reveal: the game under the headline, with room for a spread above and a tie below (centred at 160, 94). */
 export const REVEAL_AREA: Rect = { x: 100, y: 38, w: 120, h: 112 }
@@ -185,6 +185,7 @@ export function revealPicture(rv: PublicReveal, game: GameClient | null, revealA
     show: rv.show,
     marks,
     others: rv.lines,
+    crowd: rv.lines === null,
     stopAt: seq && step >= 3 ? STAMP_TOP - 1 : null,
     locked: null,
     winnerLabel: !rv.tie && rv.lines && rv.next === 'final' ? 'Challenger' : null,
@@ -315,7 +316,7 @@ const CHALLENGER_X = 294
 const JUDGE_FINAL_X = 246
 
 /**
- * The final's two columns in the same form: each side's lines from the game (Half Baked: the split,
+ * The final's two columns in the same form: each side's lines from the game (for example a split,
  * then "Off by N px" under it, and "Almost 50/50" only as a third line), so the two compare.
  */
 export function finalColumns(

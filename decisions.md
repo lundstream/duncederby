@@ -235,3 +235,114 @@ second (a dress rehearsal through the public HTTPS address) is Fredrik's, after 
 - **The pass picks round 2's cuts so the Host's split looks the same as the last viewer in's (exact margins), and lets the Host miss round 3.** All three forms of the privilege reveal then appear in one game, whatever the cakes.
 - **The statistics with known answers are checked with the rehearsal bots (mixed scenario) and a scripted Host, on the real page, by numerator and denominator (`data-count`, `data-of`).** The bots' scenario is the prompt's (a viewer leaving after a confirmed cut, a late joiner, a leaver before the final, a rematch where some cut again and some only stay), and the bots know exactly who did what.
 - **The secondary hidden-information check hashes the stage canvas in two in-process servers with the same seeded randomness; the open-round checkpoint masks the clock's digits.** The two runs share no clock, everything else on the stage must be identical.
+
+## One foundation for many mini-games (fifth prompt)
+
+Sources read for this work: the lab repository (`duncederby-lab`) at commit
+**3254018f97eca058e115388db8805d520ab27a85** ("Browser scripts redact what they print; deployed
+checks recorded"), the source of The Judge's Rule and Think Like Everyone Else; the landing
+repository at c7fb212 for the graphic profile (no profile change was needed: its changes since the
+copy concern the landing page). Neither repository was changed.
+
+### Item 1: Half Baked on the game contract
+
+The contract as Half Baked alone required it (shared/src/game/contract.ts for the server half,
+client/src/kit/contract.ts for the browser half):
+
+- **Facts** (`games/<id>/game.ts`, imported by every entry point): id, title, a one-line
+  instruction, modes, room formats, the smallest number of valid entries for a room result, the
+  round length.
+- **Server** (`server.ts`, `defineGame`): `task(seed)`; `publicTask`; `submission(task, input)`
+  checks the one locked submission (throws `PlayerError` to refuse); `resolve(task, subs)` gives
+  every participant an outcome, an entry `{ rank, measure }` or null for "No entry"; `lockedView`
+  (what the owner sees before the reveal, never the outcome); `entryView` (the reveal's view of an
+  entry); `show` (the game's picture of the whole round); `logEntry` (plain log fields); `steps`
+  for solo.
+- **Browser** (`client.ts`, `defineClient`): `mountInput` (the phone input, also on the Host's pad
+  and in solo), `phonePicture` and `stagePicture` (the result on the phone, the stage during play and
+  at the reveal), overlays for lines at device resolution, the entry as text in three forms
+  (`entryText`, `entryShort`, `entryLines`), `compare` (two entries side by side for the privilege
+  reveal), `feedback` (solo), and eight words a format needs ("Nobody cut · new cake", "cuts", "Cut
+  locked", "Closer to 50/50" ...).
+- **Bot** (`bot.ts`): `submission({ task, seed, skill })` from the public task only, the same seed
+  giving the same choice; `describe(entry)` for the rehearsal log.
+
+Decisions:
+
+- **An outcome's rank need not be dense: lower is better, equal is a tie.** Half Baked's rank is the
+  deviation in pixels and its measure the exact share, so the Elimination rules (`advanceGame`,
+  ranking, privilege, the final) rank generic entries and decide exactly as before; the rules'
+  tests changed only their helper that builds a cut.
+- **The game resolves every participant together, the Stream Host included.** The privilege save
+  and the final compare the Host with viewers, so they need one scale; games whose outcome depends
+  on the others (Think Like Everyone Else) need it too.
+- **`lockedView` and `entryView` are separate.** Found by the hidden-information test: the owner's
+  view of their own locked cut carried its pixel counts before the reveal, which the old protocol
+  never sent ("Scores come with the reveal").
+- **The protocol's `cut` became `submit { played, submission }`; snapshots carry the game id, the
+  seed and the game's task view instead of the cake seed.** The Elimination format keeps its fields
+  (`host`, `lastAdvancing`, `best`, `lines`) with the game's entry views in them. The event log keeps
+  its names and fields where the statistics read them; the per-entry event is now `entry` (the
+  statistics read `cut` and `entry`), and round, entry and final events carry `minigame`.
+- **The format keeps the replay rule: fewer valid viewer entries than the game needs (Half Baked:
+  none) replays the round on a new task, nobody out, after the Host presses on.** The Stream rules
+  are unchanged; "never replay automatically" holds (the Host presses).
+- **Games are found by folder: the server imports `games/*/server.ts` at start (a broken game stops
+  the server with its problems), the client build globs `games/*/client.ts` as lazy chunks.** A
+  removed folder removes the game; nothing lists games by name.
+- **A Vite plugin fails the build if a game's `server.ts` or any `*.server.ts` file reaches the
+  bundle**, and the boundary test (`scripts/boundary.test.ts`) checks that no foundation runtime
+  file names a game (id, title or path), that games never import each other, and that a game's
+  browser part never reaches its server part. Foundation comments use neutral examples for that.
+- **Games import the foundation by relative paths** (`../../client/src/...`,
+  `@duncederby/shared/...`); `games/tsconfig.json` type-checks them with the DOM (their browser
+  parts need it) and `npm run typecheck` includes it.
+- **The rehearsal bots ask the round's game for each entry (`scripts/lib/game-bots.ts` loads
+  `games/<id>/bot.ts` by the id in the snapshot).** Skills are 0 to 1 now; Half Baked maps them to
+  the old aim spread (0.3 to 15 columns). The scenarios (dropper, late joiner, leaver, rematch) are
+  unchanged.
+- **`ROUND_MS` overrides every game's round length when set, and is empty by default (compose too);
+  each game declares its own.** A fixed 15 000 in compose would have cut every other game's clock.
+- **The aim-and-confirm headlines moved with Half Baked** (`games/half-baked/phone-view.ts`); the
+  four phone tests and the pad test that checked them moved to its `phone-view.test.ts` with the
+  same assertions. The phone's view model returns `input` while the player's round is open and the
+  game's input takes the screen (`#input`); the browser pass taps that canvas now.
+
+The three stage fixes from the rehearsal through the public address:
+
+- **The final's two sides use the same lines: the split ("52 / 48"), under it "Off by N px", and
+  "Almost 50/50" only as a third line when it applies** (`entryLines`, tested in
+  `client/src/stage/render.test.ts`). The phone writes every split the same way in one line ("52 /
+  48, off by 208 px"), and the qualifying reveal's Host column shows the split, not "Almost 50/50".
+- **Two named cuts closer than four stage pixels are drawn side by side: a one-pixel bar in each
+  color, a dark one-pixel gap, the left one labelled above the cake and the right one below it.** The
+  side-by-side drawing moves each line by at most two pixels; the labels and the "Off by" figures
+  carry the exact story. Unpaired marks are drawn as before. The empty spread baseline is no longer
+  drawn in the final (found in the screenshot).
+- **The lobby's right column moved up: "N joined" (2x) at row 120, "N test bots" at row 155**, which
+  leaves a free row between their visible pixels and keeps the bots line above the floor; a test
+  checks the boxes from the font's metrics.
+
+Solo:
+
+- **Solo uses the same game functions as a room, with one participant and no clock.** Opening a
+  step creates the attempt; locking the submission finishes it and returns the result: the entry,
+  the game's picture with its own feedback (Half Baked: your cut and the best possible cut, both as
+  "split, off by N px"), and the next step's state.
+- **Rolling steps: the first is open; finishing one opens the next on the next calendar date in
+  `TIME_ZONE` (default Europe/Stockholm); a practice step opens the next at once; an unfinished step
+  can always be resumed** (shared/src/solo.ts, tested with a daylight-saving date).
+- **Half Baked's steps are ten cakes from fixed seeds (`solo|1` to `solo|10`), "Cake 1" to "Cake 10".**
+- **The anonymous player id is made by the server (128 random bits), kept in the browser's storage
+  and sent in an `X-Solo-Player` header; the log gets a one-way digest (`playerKey`), never the id.**
+  The id works as a credential, so it must not be readable from the log.
+- **Attempts live in `<LOG_DIR>/solo.jsonl` (append-only snapshots, the last line per key wins at
+  start); the event log gets `solo_visit` (once per player and date), `solo_started` and
+  `solo_finished`.** The statistics will come from the event log alone (item 5).
+- **For verification only, `ALLOW_TEST_CLOCK=1` lets the admin move the solo clock by whole days
+  (`POST /api/admin/clock` with the admin token); off by default, 404 when off.** The browser pass
+  must play solo across three dates; nothing else may move the clock.
+- **Solo pages: the home page lists each solo game's steps ("Play", "Resume", "Result", "Opens
+  tomorrow"); `/solo/<game>/<step>` mounts the game's input, then shows the result on the phone
+  canvas with what comes next.** Long lines on the phone break after a comma, then between words,
+  never inside a figure.

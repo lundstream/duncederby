@@ -1,0 +1,41 @@
+/* A solo step: a bar with the way back, then the game's input or its result, then what comes next. */
+.solo-page {
+  max-width: 34em;
+  margin: 0 auto;
+  padding: calc(var(--u) * 3);
+}
+
+.solo-page__bar {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 4);
+  min-height: calc(var(--u) * 24);
+}
+
+.solo-page__where {
+  color: var(--c-text-muted);
+}
+
+.solo-page__play,
+.solo-page__result {
+  display: flex;
+  justify-content: center;
+}
+
+.solo-page__play canvas,
+.solo-page__result canvas {
+  display: block;
+  image-rendering: pixelated;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.solo-page__after {
+  text-align: center;
+  padding: calc(var(--u) * 4) 0;
+}
+
+.solo-page__error {
+  color: var(--c-danger);
+}

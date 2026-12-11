@@ -148,7 +148,7 @@ export function mountInput(host: HTMLElement, ctx: InputContext): InputHandle {
   const stage = new PixelStage(host, {
     width: W,
     height: H,
-    ...(pad ? { mode: { kind: 'fit' as const, maxCssScale: 3 } } : { maxHeight: () => window.innerHeight }),
+    ...(pad ? { mode: { kind: 'fit' as const, maxCssScale: 3 } } : { maxHeight: () => window.innerHeight - (ctx.surface === 'solo' ? 72 : 0) }),
     className: pad ? 'control__pad-canvas' : 'phone__canvas',
     onFit: () => draw(),
   })
