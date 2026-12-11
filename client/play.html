@@ -2,10 +2,18 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="%THEME_COLOR%" />
+    <meta name="robots" content="noindex" />
     <title>Dunce Derby</title>
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <script type="module" src="/src/phone/main.ts"></script>
   </head>
   <body>
-    <p>Not built yet.</p>
+    <main class="phone">
+      <div class="phone__stage" id="stage"></div>
+      <p class="visually-hidden" id="live" aria-live="polite"></p>
+    </main>
   </body>
 </html>

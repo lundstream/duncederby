@@ -1,17 +1,17 @@
 /**
- * Drawing helpers shared by the host screen and the phone: text with a halo, labels, the stamp,
- * cut lines at device resolution, and the split of a cut as text.
+ * Drawing helpers shared by the host screen and the phone: text with a halo, labels, the stamp and
+ * cut lines at device resolution.
  *
  * Everything is drawn in palette roles only. Text is rasterized by pixel-text (one palette color,
  * no anti-aliasing); lines that mark a column boundary are drawn at device resolution in the stage
  * overlay, because a boundary has no width in virtual pixels.
  */
-import { judgeCut } from '@duncederby/shared/half-baked/scoring.ts'
 import type { FontDef } from '@duncederby/shared/profile/fonts.ts'
 import { type ColorName, type Palette, resolveColor } from '@duncederby/shared/profile/palettes.ts'
-import type { CutView } from '@duncederby/shared/protocol.ts'
 import { type Align, drawText, measureText } from '../profile/pixel-text.ts'
 import { ascent, lineHeight } from '../profile/stage-ui.ts'
+
+export { splitShort, splitText } from './split.ts'
 
 export interface Pen {
   ctx: CanvasRenderingContext2D
@@ -102,22 +102,6 @@ export function stamp(pen: Pen, lines: readonly string[], cx: number, top: numbe
     drawText(pen.ctx, l, cx, top + 4 + i * lineH + 2 * scale + pen.font.capHeight * scale, pen.font, pen.palette, { color: 'on-danger', scale }, 'center')
   })
   return { left, top, width, height }
-}
-
-/** "47 / 53", "Almost 50/50", "Perfect 50/50" or "Missed". Never shows a missed cut as zero. */
-export function splitText(cut: CutView | null): string {
-  if (!cut) return 'Missed'
-  const r = judgeCut(cut.left, cut.right)
-  if (r.exact) return 'Perfect 50/50'
-  if (r.almost) return 'Almost 50/50'
-  return `${r.leftPct} / ${r.rightPct}`
-}
-
-/** Shorter form for tight spaces: "47/53", "50/50" (exact or almost, with the heavier side elsewhere) or "Missed". */
-export function splitShort(cut: CutView | null): string {
-  if (!cut) return 'Missed'
-  const r = judgeCut(cut.left, cut.right)
-  return `${r.leftPct}/${r.rightPct}`
 }
 
 /**

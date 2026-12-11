@@ -87,3 +87,15 @@ area; newest at the bottom of each section.
 - **A missed cut is shown as "Missed" in red, never as a split or zero.** The prompt.
 - **Vite loads its config with the `native` loader under Node's type stripping (`client/package.json`).** The default loader leaves workspace packages to Node, which cannot run their TypeScript without the flag; the `runner` loader works but is deprecated in Vite 8.
 - **No `data:` URLs in the build (`assetsInlineLimit: 0`).** The Content-Security-Policy allows files from the same origin only.
+
+## Phone screen
+
+- **The phone is one 180 x 320 stage that fills the screen at the largest whole-number scale (2x on a 360 x 800 phone), with `touch-action: none` and nothing to scroll.** Touch first: a drag on the cake must never scroll or zoom the page.
+- **Cutting is two steps: drag to aim (the cut line follows the finger and is drawn wider just above the fingertip, as on the landing page), release to place the knife, then tap "Confirm cut". Dragging again moves the knife. A tap on Confirm within 250 ms of releasing the aim is ignored, and Confirm counts only if the finger goes down and up inside the button.** The prompt's "slip of the thumb is not a cut": a release alone never cuts, and a bounce of the same thumb does not confirm.
+- **"Cut locked" appears only after the server's acknowledgement (or a snapshot that holds the cut); until then the headline is "Sending your cut", and the cut is resent every 1.5 s without an answer and after every reconnect.** The prompt; a resend is safe because the server returns the cut it already has.
+- **The headline (2x, primary color) is always the largest text; every other text on the phone is 1x, and the clock is a bar that empties (red for the last five seconds) instead of a number.** The prompt's "the largest text says what to do or what just happened"; a big number would compete with it. The headlines are tested in `client/src/phone/view.test.ts`.
+- **Headlines: "You're in", "Drag to aim", "Tap Confirm", "Sending your cut", "Cut locked", "Too late", "Wait for the reveal", "You advance", "You are out", "Nobody cut · new cake", "Spectating · You play next game", "Final", "You win", "You wear the cap", "Shared win", "Host wins", "Challenger wins".** Short, neutral, and each says what happened or what to do.
+- **Eliminated viewers see the same reveal in a simple form: the cake with the Host's line and their own (and every line when the host screen shows them), the Host's split, "Spectating · N left" and their last cut.** The prompt; the host screen's lines are the evidence, so the phone shows the same evidence.
+- **A Challenger who loses sees the landing page's 32 px dunce cap at 3x under "You wear the cap".** The cap is the identity moment; on the phone it is the whole screen.
+- **The view model (`phone/view.ts`) is a pure function from the snapshot and the phone's own state to the headline, the lines and the scene.** The screen rules can be tested without a browser; the renderer only draws.
+- **Keyboard on the phone page: arrow keys aim, Enter places the knife, Enter again confirms.** Desktop testing and keyboard users; the same two steps as touch.
