@@ -51,4 +51,4 @@ Each item is a stopping point: tests, type check, lint and build pass, and it is
 | 3 | Party preset, Points format, playlists, names; Think Like Everyone Else for rooms (Points only); mixed playlist | done |
 | 4 | Development loop: Try page, server-run bots in Rehearsal rooms, replay a round, `npm run new-game`, visibility, docs/adding-a-game.md | done |
 | 5 | Statistics (round per game, session per room, solo funnel) and verification (tests, sim, browser passes), docs/verification.md | done |
-| 6 | Health with the commit, `npm run deploy`, secret scan, push, deploy, Try runs through the server port, the public address | todo |
+| 6 | Health with the commit, `npm run deploy`, secret scan, push, deploy, Try runs through the server port, the public address | in progress |

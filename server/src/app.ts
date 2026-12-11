@@ -9,13 +9,15 @@
  */
 import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import fastifyStatic from '@fastify/static'
 import { PING_INTERVAL_MS, PING_TIMEOUT_MS, SOCKET_PATH } from '@duncederby/shared/protocol.ts'
 import { isRoomCode } from '@duncederby/shared/room-code.ts'
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify'
 import { Server } from 'socket.io'
 import { registerAdmin } from './admin.ts'
+import { buildCommit } from './build-info.ts'
 import type { ServerConfig } from './config.ts'
 import { type EventSink, FileEventLog, MemoryEventLog, TeeEventLog, logFilePath } from './event-log.ts'
 import { type GameRegistry, loadGames } from './games.ts'
@@ -48,6 +50,9 @@ export interface GameServerOptions {
 }
 
 /** Public pages; the room pages (/<CODE>, /stage/<CODE>, /control/<CODE>) are routed below. */
+/** The repository (or the image's /app): where build.json or .git tells the commit. */
+const REPO_ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), '../..')
+
 const PAGES: Record<string, string> = {
   '/': 'index.html',
   '/host': 'host.html',
@@ -116,7 +121,9 @@ export async function createGameServer(config: ServerConfig, options: GameServer
     return payload
   })
 
-  app.get('/health', async () => ({ status: 'ok', uptimeS: Math.round(process.uptime()), rooms: registry.count, players: registry.players() }))
+  // The commit the server was built from (build-info.ts), read once at start.
+  const commit = buildCommit(REPO_ROOT)
+  app.get('/health', async () => ({ status: 'ok', commit, uptimeS: Math.round(process.uptime()), rooms: registry.count, players: registry.players() }))
 
   // The visible games: their facts only (titles, modes, formats), for the pages that list them.
   app.get('/api/games', async (_req, reply) => {

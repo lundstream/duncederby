@@ -591,3 +591,32 @@ The contract did not change in this item. The foundation gained:
   stays the acceptance pass of the Stream flow). Its folder-removal part runs only against a local
   server and only with `--data`, the server's data folder, which it copies and never changes; it
   builds and starts a copy without the game under `.tmp/` and stops it by its own handle.
+
+### Item 6: the commit on /health and `npm run deploy`
+
+- **`/health` reports `commit`, read once at start: `build.json` (written by the image build), else
+  the repository's `.git` (local runs), else "unknown".** The image build reads HEAD and the refs
+  as plain files (no git program in the image): `.dockerignore` keeps `.git` out except `HEAD`,
+  `refs` and `packed-refs`, which is all it takes and no history. A `BUILD_COMMIT` build argument
+  (compose passes it through, empty by default) covers a build context without `.git`.
+- **The image build still runs every test, the scaffold test included; without git in the image
+  that test lists the files by walking the tree with the same exclusions.** Found by building the
+  image locally before deploying.
+- **`npm run deploy` finds the stack by this repository's git URL, not by a name or an id,** so
+  nothing about the server needs to be in the repository, and a stack of another repository (the
+  lab's, the landing page's) can never match. Exactly one match or it stops.
+- **It never changes the stack's settings: the environment goes back exactly as it was (compared
+  again afterwards), automatic updates must be off before and after, and the reference must be
+  main.** A non-empty `ROUND_MS` on the stack stops it, because that variable now overrides every
+  game's round length (The Judge's Rule's 80 s would shrink); the stack had none.
+- **Credentials only from the Windows user environment, read through PowerShell's
+  `[Environment]::GetEnvironmentVariable(name, 'User')`** (the shell's own environment may predate
+  them); on other systems the process environment. Every message is masked against the token, the
+  Portainer address, the endpoint's host, the stack's name and its environment values.
+- **The health check goes to the server's port on the endpoint's host (the Portainer address's host
+  when the endpoint is the local socket) with the stack's `HOST_PORT`, then to `PUBLIC_URL`.** A
+  redeploy request that outlives the client's patience is not a failure: `/health` decides.
+- **`npm run verify:games -- <base> --only B,D` is the check through the server port:** a Stream
+  game with eight server-run bots and a Try run of every game (Half Baked and The Judge's Rule solo,
+  Think Like Everyone Else in a Try room with three bots), all in Rehearsal or Try rooms, so the
+  deployment's statistics and visibility setting are left alone.

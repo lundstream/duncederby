@@ -281,8 +281,31 @@ docker compose down
 
 The compose file passes `ORGANIZER_TOKEN`, `ADMIN_TOKEN` and `PUBLIC_URL` from the environment
 (an `.env` file next to it, never committed, or the stack's environment). The image runs the
-tests, builds the client and starts the server. The event log is kept in the `duncederby-data`
-volume (`/data/events.jsonl` in the container). Health check: `GET /health`.
+tests, builds the client and starts the server. The event log, the solo store and the visibility
+setting are kept in the `duncederby-data` volume (`/data` in the container). Health check:
+`GET /health`, which also reports the commit the image was built from (`commit`): the build reads
+it from the repository's `.git/HEAD` and refs (the only part of `.git` the build context lets
+through), or from the `BUILD_COMMIT` build argument when there is no `.git`.
+
+## Deploy
+
+The game runs as a Portainer stack built from this repository's git URL (main), with automatic
+updates off on purpose: rooms live in memory, so a redeploy ends running sessions.
+
+```sh
+git push origin main
+npm run deploy                  # or: npm run deploy -- --dry-run (every check, no redeploy)
+```
+
+`npm run deploy` reads `PORTAINER_URL` and `PORTAINER_TOKEN` from the Windows user environment
+(elsewhere: the process environment), never from a file, and never prints them or anything that
+names the server. It checks that HEAD is on main, committed and pushed; finds the one stack built
+from this repository's git URL (no other stack is touched); checks that it builds main and has
+automatic updates off; stops if the stack sets `ROUND_MS` (it would override every game's round
+length); redeploys it from git with its environment variables exactly as they are (it prints their
+names only); checks again that the environment and the update setting did not change; and waits
+until `/health` on the server's port (or `PUBLIC_URL`) reports the pushed commit. The image build
+runs every test first, so it takes a few minutes.
 
 ## Verification
 

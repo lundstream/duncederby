@@ -4,6 +4,9 @@ dist
 **/dist
 coverage
 .git
+!.git/HEAD
+!.git/refs
+!.git/packed-refs
 .verify
 .vscode
 .idea

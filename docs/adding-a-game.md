@@ -9,6 +9,7 @@ folder under `games/`; nothing else in the repository changes when you add or re
 |----|----|
 | Add | `npm run new-game <id>`, change the files in `games/<id>/`, then `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`. |
 | Try | `npm start` (with `ADMIN_TOKEN`), open `/try`, sign in, then **Try solo** or **Try in a room**. |
+| Ship | Commit, `git push origin main`, `npm run deploy` (README, "Deploy"). On the server the new game starts hidden. |
 | Show | On `/try`, tick **Visible to everyone** for the game. |
 | Hide | On `/try`, untick **Visible to everyone**. Takes effect at once. |
 | Delete | Hide it, wait until no session plays it, remove `games/<id>/` in a commit, deploy. |
@@ -176,7 +177,7 @@ What keeps going:
 1. Hide it on `/try`, and wait until no room plays it (or accept that the redeploy ends those
    sessions: rooms live in memory).
 2. Remove the folder in a commit: `git rm -r games/<id>`.
-3. `npm test`, `npm run build`, then deploy as usual.
+3. `npm test`, `npm run build`, commit, `git push origin main`, `npm run deploy`.
 
 After that the rest of the app works as before. The game's history stays readable: its rounds
 stay in `events.jsonl` and on `/stats` (games are shown by their id), solo attempts stay in

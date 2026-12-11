@@ -68,8 +68,11 @@ describe('server: health and pages', () => {
   it('answers the health check', async () => {
     const s = await start()
     const res = await fetch(`${s.url}/health`)
+    const body = (await res.json()) as { status: string; rooms: number; commit: string }
+    expect(body).toMatchObject({ status: 'ok', rooms: 0 })
+    // The commit the server was built from: a hash from the repository here (or build.json in the image).
+    expect(body.commit).toMatch(/^([0-9a-f]{40}|unknown)$/)
     expect(res.status).toBe(200)
-    expect(await res.json()).toMatchObject({ status: 'ok', rooms: 0 })
   })
 })
 

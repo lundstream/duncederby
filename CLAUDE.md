@@ -52,6 +52,7 @@ See README.md for the full list. The everyday ones:
 | `npm run sim -- 50` | A full game with 50 simulated viewers over real sockets. |
 | `npm run rehearse -- --room <CODE> --viewers 8` | Test bots in a Rehearsal room (see the README). |
 | `npm run new-game -- <id>` | Scaffold a working game in `games/<id>/` (docs/adding-a-game.md). |
+| `npm run deploy` | Redeploy the Portainer stack from the pushed main and wait for `/health` to report that commit (README, "Deploy"). Credentials only from the Windows user environment. |
 
 On this Windows machine run Vitest from PowerShell after `Set-Location 'C:\Dev\duncederby'`
 (a lowercase `c:\` working directory breaks Vitest 5).

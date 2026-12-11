@@ -37,8 +37,29 @@ afterAll(async () => {
 
 /** The working tree as git sees it: tracked and new files, without anything ignored. */
 function repositoryFiles(): string[] {
-  const out = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: ROOT, encoding: 'utf8' })
-  return out.split('\0').filter((f) => f && existsSync(join(ROOT, f)))
+  try {
+    const out = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+    return out.split('\0').filter((f) => f && existsSync(join(ROOT, f)))
+  } catch {
+    // No git here (the Docker build has neither the program nor the history): every file but what
+    // git and the build ignore.
+    const skip = new Set(['node_modules', 'dist', 'data', 'coverage', '.git', '.verify', '.tmp', '.vite', 'reference'])
+    const out: string[] = []
+    const walk = (dir: string): void => {
+      for (const e of readdirSync(join(ROOT, dir), { withFileTypes: true })) {
+        const rel = dir ? `${dir}/${e.name}` : e.name
+        if (e.isDirectory()) {
+          if (!skip.has(e.name)) walk(rel)
+        } else if (!/\.log$/.test(e.name) && e.name !== 'build.json' && !e.name.startsWith('.env')) out.push(rel)
+      }
+    }
+    walk('')
+    return out
+  }
 }
 
 /** Every file under `dir` (but node_modules, build output and data) with its digest. */

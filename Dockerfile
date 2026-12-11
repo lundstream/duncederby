@@ -12,6 +12,10 @@ COPY . .
 # The tests include the server over real sockets and short simulations. docs/reference/ is not in the
 # build context (.dockerignore): the sprite step uses the committed cast grids.
 RUN npm test && npm run build
+# The commit for /health: from the .git files the build context lets through (HEAD and the refs),
+# or from this argument when there are none.
+ARG BUILD_COMMIT=
+RUN BUILD_COMMIT="$BUILD_COMMIT" node --experimental-strip-types --no-warnings scripts/write-build-info.ts
 
 # ---- Run: the server with its production dependencies and the built client ----
 FROM node:22-alpine
@@ -29,6 +33,7 @@ COPY server/src server/src
 # The games: the server reads games/*/server.ts at start (their browser parts are in client/dist).
 COPY games games
 COPY --from=build /app/client/dist client/dist
+COPY --from=build /app/build.json build.json
 RUN mkdir -p /data && chown node:node /data
 USER node
 VOLUME ["/data"]

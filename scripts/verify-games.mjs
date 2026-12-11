@@ -1,12 +1,13 @@
 /**
  * The headless browser pass of the "one foundation" work, against a running server:
  *
- *   VERIFY_ORGANIZER_TOKEN=... VERIFY_ADMIN_TOKEN=... npm run verify:games -- <baseUrl> [--data <LOG_DIR>]
+ *   VERIFY_ORGANIZER_TOKEN=... VERIFY_ADMIN_TOKEN=... npm run verify:games -- <baseUrl> [--data <LOG_DIR>] [--only B,D]
  *
  * The tokens come from the environment and are never printed; a base address other than localhost
  * is not printed either. Part C needs a server started with ALLOW_TEST_CLOCK=1 (it moves the solo
  * clock and sets it back to 0 at the end). Part F needs `--data`: the server's data folder, read
- * only; without it part F is reported as not run.
+ * only; without it part F is reported as not run. `--only` runs some parts: against a deployment B
+ * and D leave its statistics and its visibility setting alone (Rehearsal and Try rooms only).
  *
  * A. A Party session with four named players, two with the same name ("Anna (2)"), playing a
  *    playlist of all three games: a round with a tie and a "No entry", then the final standings;
@@ -38,7 +39,12 @@ const ROOT = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '..')
 const args = process.argv.slice(2)
 const dataAt = args.indexOf('--data')
 const dataDir = dataAt >= 0 ? args[dataAt + 1] : null
-const base = (args.find((a, i) => !a.startsWith('--') && i !== dataAt + 1) ?? process.env.VERIFY_BASE ?? 'http://localhost:8090').replace(/\/+$/, '')
+// --only B,D runs those parts (against a deployment: parts that leave its statistics and visibility alone).
+const onlyAt = args.indexOf('--only')
+const only = onlyAt >= 0 ? new Set((args[onlyAt + 1] ?? '').toUpperCase().split(',')) : null
+const part = (letter) => !only || only.has(letter)
+const valueAt = new Set([dataAt + 1, onlyAt + 1].filter((i) => i > 0))
+const base = (args.find((a, i) => !a.startsWith('--') && !valueAt.has(i)) ?? process.env.VERIFY_BASE ?? 'http://localhost:8090').replace(/\/+$/, '')
 const ORGANIZER = process.env.VERIFY_ORGANIZER_TOKEN ?? ''
 const ADMIN = process.env.VERIFY_ADMIN_TOKEN ?? ''
 if (!ORGANIZER || !ADMIN) {
@@ -147,11 +153,54 @@ async function vote(page, i) {
 
 const stageLive = (p) => live(p)
 
+/**
+ * One solo play of The Judge's Rule on a page with the solo play's hosts (#play, #result): the
+ * solo page or the Try page. Asks about a card, calls, gives a theory (or skips it in the
+ * practice), answers the three final cards, and answers the question after the lock. Returns the
+ * result's headline.
+ */
+async function judgeSolo(page, practice) {
+  await page.waitFor('document.querySelector("#play .judge-card") !== null', 10_000)
+  await clickSel(page, '#play .judge-card')
+  await sleep(300)
+  await clickText(page, '#play button', 'Call it')
+  await sleep(300)
+  if (practice) await clickText(page, '#play button', 'Skip')
+  else {
+    await page.evaluate('(() => { const t = document.getElementById("judge-theory"); t.value = "dots"; t.dispatchEvent(new Event("input")) })()')
+    await clickText(page, '#play button', 'Next')
+  }
+  await page.waitFor('document.querySelectorAll("#play .judge-final").length === 3', 8000)
+  for (let i = 0; i < 3; i++) {
+    await page.evaluate(`document.querySelectorAll("#play .judge-final")[${i}].querySelectorAll("button")[${i % 2}].click()`)
+    await sleep(120)
+  }
+  if (practice) await clickText(page, '#play button', 'Show the verdicts')
+  else {
+    await clickText(page, '#play button', 'Lock my answers')
+    await page.waitFor('document.querySelector("#result .judge-reason") !== null', 10_000)
+    await clickText(page, '#result button', 'I guessed')
+  }
+  await page.waitFor('document.querySelector("#result .judge-headline") !== null', 15_000)
+  return page.evaluate('document.querySelector("#result .judge-headline").textContent')
+}
+
+/** The Try page, signed in, shared by parts D and E. */
+let tryPage = null
+async function tryPageReady() {
+  if (!tryPage) {
+    tryPage = await open('try', PHONE)
+    await signIn(tryPage, '/try')
+    await tryPage.waitFor('document.querySelectorAll(".try__game").length >= 3', 10_000)
+  }
+  return tryPage
+}
+
 try {
-  console.log(`Base: ${local ? base : 'the server (address not printed)'}`)
+  console.log(`Base: ${local ? base : 'the server (address not printed)'}${only ? `; parts ${[...only].join(', ')}` : ''}`)
 
   /* ---------- A. Party: four named players, a duplicate name, all three games ---------- */
-  {
+  if (part('A')) {
     const playlist = ['half-baked', 'judge-rule', 'think-alike']
     const room = await createRoom(base, ORGANIZER, 'measured', { preset: 'party', playlist })
     const obs = await openStage(base, room.room, { transports: ['websocket'] })
@@ -236,7 +285,7 @@ try {
   }
 
   /* ---------- B. Stream: Half Baked with eight server-run bots ---------- */
-  {
+  if (part('B')) {
     const room = await createRoom(base, ORGANIZER, 'rehearsal', { preset: 'stream', playlist: ['half-baked'] })
     const obs = await openStage(base, room.room, { transports: ['websocket'] })
     sockets.push(obs)
@@ -272,7 +321,7 @@ try {
   }
 
   /* ---------- C. Solo: each solo game across three dates ---------- */
-  {
+  if (part('C')) {
     const reset = await api('/api/admin/clock', { body: { days: 0 }, admin: true })
     if (reset.status !== 200) {
       check('C. the server allows the test clock (ALLOW_TEST_CLOCK=1) for the solo run across dates', false, String(reset.status))
@@ -301,29 +350,7 @@ try {
           return live(phone)
         }
         await phone.waitFor('document.querySelector("#play .judge-card") !== null', 10_000)
-        const practice = (await phone.evaluate('document.getElementById("where").textContent')).includes('Practice')
-        await clickSel(phone, '#play .judge-card')
-        await sleep(300)
-        await clickText(phone, '#play button', 'Call it')
-        await sleep(300)
-        if (practice) await clickText(phone, '#play button', 'Skip')
-        else {
-          await phone.evaluate('(() => { const t = document.getElementById("judge-theory"); t.value = "dots"; t.dispatchEvent(new Event("input")) })()')
-          await clickText(phone, '#play button', 'Next')
-        }
-        await phone.waitFor('document.querySelectorAll("#play .judge-final").length === 3', 8000)
-        for (let i = 0; i < 3; i++) {
-          await phone.evaluate(`document.querySelectorAll("#play .judge-final")[${i}].querySelectorAll("button")[${i % 2}].click()`)
-          await sleep(120)
-        }
-        if (practice) await clickText(phone, '#play button', 'Show the verdicts')
-        else {
-          await clickText(phone, '#play button', 'Lock my answers')
-          await phone.waitFor('document.querySelector("#result .judge-reason") !== null', 10_000)
-          await clickText(phone, '#result button', 'I guessed')
-        }
-        await phone.waitFor('document.querySelector("#result .judge-headline") !== null', 15_000)
-        return phone.evaluate('document.querySelector("#result .judge-headline").textContent')
+        return judgeSolo(phone, (await phone.evaluate('document.getElementById("where").textContent')).includes('Practice'))
       }
       const plan = [
         // Day 1: Half Baked's first cake; The Judge's Rule's practice, which opens puzzle 1 at once.
@@ -396,10 +423,8 @@ try {
   }
 
   /* ---------- D. The Try page: one seed twice, a different own input ---------- */
-  const tryPage = await open('D-try', PHONE)
-  {
-    await signIn(tryPage, '/try')
-    await tryPage.waitFor('document.querySelectorAll(".try__game").length >= 3', 10_000)
+  if (part('D')) {
+    const tryPage = await tryPageReady()
     check('D. /try asks for the admin token, then lists every game', true)
     const pick = (game, role) => `document.querySelector('[data-game="${game}"] [data-role="${role}"]')`
     const trySolo = async (vx) => {
@@ -426,6 +451,19 @@ try {
       `${a.best} | ${b.best}`,
     )
     check('D. solo: a different own input gives a different result', !!a.mine && a.mine !== b.mine, `${a.mine} | ${b.mine}`)
+    await clickText(tryPage, '#after button', 'Back to the games')
+    await tryPage.waitFor('!document.getElementById("home").hidden && document.querySelectorAll(".try__game").length >= 3', 10_000)
+    await sleep(800)
+
+    // The Judge's Rule, tried solo on its practice step, then again.
+    await tryPage.evaluate(`${pick('judge-rule', 'try-solo')}.click()`)
+    const judged = await judgeSolo(tryPage, true)
+    check("D. The Judge's Rule tried solo (practice) to its result", judged.length > 0, judged)
+    await tryPage.waitFor('!document.getElementById("after").hidden', 10_000)
+    await clickText(tryPage, '#after button', 'Play this round again')
+    const again = await judgeSolo(tryPage, true)
+    check("D. The Judge's Rule: the same step again, played from the start", again.length > 0, again)
+    await snap(tryPage, 'D-try-judge')
     await clickText(tryPage, '#after button', 'Back to the games')
     await tryPage.waitFor('!document.getElementById("home").hidden && document.querySelectorAll(".try__game").length >= 3', 10_000)
     await sleep(800)
@@ -471,7 +509,7 @@ try {
 
   /* ---------- E. A mixed Party session: the upcoming game hidden after the start ---------- */
   let hiddenSession = null
-  {
+  if (part('E')) {
     const room = await createRoom(base, ORGANIZER, 'rehearsal', { preset: 'party', playlist: ['half-baked', 'think-alike'] })
     const obs = await openStage(base, room.room, { transports: ['websocket'] })
     sockets.push(obs)
@@ -487,6 +525,7 @@ try {
     check('E. Start (Half Baked, then Think Like Everyone Else)', await advance(ctl, async () => obs.last?.phase === 'round-open'))
     hiddenSession = obs.last.game.id
     // Hidden on the Try page while the first round is played.
+    const tryPage = await tryPageReady()
     await tryPage.waitFor(`document.querySelector('[data-game="think-alike"] .badge') !== null`, 10_000)
     if ((await tryPage.evaluate(`document.querySelector('[data-game="think-alike"] .badge').textContent`)) === 'Visible') {
       await clickSel(tryPage, '[data-game="think-alike"] [data-role="visible"]')
@@ -532,7 +571,9 @@ try {
   }
 
   /* ---------- F. The hidden game's folder removed in a temporary copy ---------- */
-  if (!dataDir) notRun('F. the history after the game folder is removed', 'no --data folder given')
+  if (!part('F')) {
+    // Not asked for.
+  } else if (!dataDir) notRun('F. the history after the game folder is removed', 'no --data folder given')
   else if (!local) notRun('F. the history after the game folder is removed', 'only against a local server')
   else {
     const tmp = path.join(ROOT, '.tmp')
@@ -606,7 +647,8 @@ try {
       await page.waitFor(`document.querySelector('[data-game="${hiddenSession}"]') !== null`, 15_000).catch(() => undefined)
       const row = await page.evaluate('document.querySelector("#rounds tr[data-minigame=\\"think-alike\\"]")?.textContent ?? ""')
       check('F. its rounds are still on the statistics page (by id, its title went with the folder)', row.startsWith('think-alike'), row.slice(0, 80))
-      check('F. the session that played it is still there', await page.evaluate(`document.querySelector('[data-game="${hiddenSession}"]') !== null`))
+      if (hiddenSession)
+        check('F. the session that played it is still there', await page.evaluate(`document.querySelector('[data-game="${hiddenSession}"]') !== null`))
       await snap(page, 'F-stats-without-the-folder')
       // The copy's pages are this script's own; their errors are checked with the others below.
     } finally {
@@ -638,8 +680,8 @@ try {
     console.log(`  ${name}: ${mask(said)}${page.errors.length ? `; errors: ${mask(page.errors.slice(0, 3).join(' | '))}` : ''}`)
   }
 } finally {
-  // Show the hidden game again, so the server is left as it was found.
-  await api('/api/admin/visibility', { body: { game: 'think-alike', visible: true }, admin: true }).catch(() => undefined)
+  // Show the hidden game again (only when part E hid it), so the server is left as it was found.
+  if (part('E')) await api('/api/admin/visibility', { body: { game: 'think-alike', visible: true }, admin: true }).catch(() => undefined)
   for (const s of sockets) s.socket.disconnect()
   await Promise.all(browsers.map((p) => p.close()))
 }

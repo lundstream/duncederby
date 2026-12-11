@@ -29,7 +29,8 @@
     "verify:hidden": "node --experimental-strip-types --no-warnings scripts/verify-hidden.ts",
     "verify:rehearse": "node --experimental-strip-types --no-warnings scripts/verify-rehearse.mjs",
     "verify:games": "node --experimental-strip-types --no-warnings scripts/verify-games.mjs",
-    "new-game": "node --experimental-strip-types --no-warnings scripts/new-game.ts"
+    "new-game": "node --experimental-strip-types --no-warnings scripts/new-game.ts",
+    "deploy": "node --experimental-strip-types --no-warnings scripts/deploy.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",
