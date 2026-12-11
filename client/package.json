@@ -5,8 +5,8 @@
   "description": "Host screen (320 x 180), phone screen (180 x 320), statistics and sprite specimen pages.",
   "type": "module",
   "scripts": {
-    "build": "vite build",
-    "dev": "vite"
+    "build": "node --experimental-strip-types --no-warnings ../node_modules/vite/bin/vite.js build --configLoader native",
+    "dev": "node --experimental-strip-types --no-warnings ../node_modules/vite/bin/vite.js --configLoader native"
   },
   "dependencies": {
     "@duncederby/shared": "0.1.0",

@@ -1,0 +1,53 @@
+/* The host screen: the stage at the top left (easy to crop in streaming software), a control bar below. */
+.host {
+  display: grid;
+  grid-template-rows: auto auto;
+  justify-items: start;
+  min-height: 100svh;
+  align-content: start;
+}
+
+.host__stage {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.host__canvas {
+  display: block;
+  image-rendering: pixelated;
+  cursor: crosshair;
+}
+
+.host__bar {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--u) * 4);
+  padding: calc(var(--u) * 2) calc(var(--u) * 4);
+  min-height: calc(var(--u) * 24);
+  font-size: var(--fs-lead);
+  line-height: var(--lh-lead);
+}
+
+.host__bar .btn {
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.host__hint {
+  color: var(--c-text-muted);
+}
+
+.host__notice {
+  color: var(--c-on-danger);
+  background: var(--c-danger);
+  padding: 0 calc(var(--u) * 3);
+}
+
+.btn kbd {
+  font-family: inherit;
+  color: inherit;
+}

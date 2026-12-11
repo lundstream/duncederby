@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="%THEME_COLOR%" />
+    <meta name="robots" content="noindex" />
+    <title>Dunce Derby: host screen</title>
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32" />
+    <script type="module" src="/src/host/main.ts"></script>
+  </head>
+  <body>
+    <main class="host">
+      <div class="host__stage" id="stage"></div>
+      <div class="host__bar" id="bar">
+        <span class="host__notice" id="notice" role="alert" hidden></span>
+        <span class="host__hint" id="hint"></span>
+        <button class="btn" id="primary" type="button" hidden>Start</button>
+      </div>
+      <p class="visually-hidden" id="live" aria-live="polite"></p>
+    </main>
+  </body>
+</html>

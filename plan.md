@@ -9,7 +9,7 @@ Work items from the build prompt, in order, with the three additions that arrive
 | 2 | Graphic profile and Half Baked copied from the landing repository, tests passing here | done |
 | 3 | Rules engine in shared (places, ranking, privilege, final, advanceGame) with exhaustive tests | done |
 | 4 | Server: rooms, phases, clock, scoring, reconnects, limits, health endpoint | done |
-| 5 | Host screen (320 x 180) | todo |
+| 5 | Host screen (320 x 180) | done |
 | 6 | Phone screen (180 x 320) | todo |
 | 7 | Cast sprites: build script from the reference PNGs, dunce cap overlay, Chat figure, specimen page | todo |
 | 8 | Event log and statistics page | todo |

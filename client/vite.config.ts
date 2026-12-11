@@ -54,6 +54,8 @@ export default defineConfig({
     outDir: 'dist',
     emptyOutDir: true,
     modulePreload: { polyfill: false },
+    // No data: URLs: the Content-Security-Policy allows files from this origin only.
+    assetsInlineLimit: 0,
     rolldownOptions: {
       input: {
         home: `${root}index.html`,

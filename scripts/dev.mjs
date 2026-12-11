@@ -22,4 +22,4 @@ function stop() {
 
 process.on('SIGINT', stop)
 run('server', 'node', ['--watch-path=server/src', '--watch-path=shared/src', '--experimental-strip-types', '--no-warnings', 'server/src/main.ts'], root)
-run('vite', 'npx', ['vite', '--config', 'client/vite.config.ts'], root)
+run('vite', 'npm', ['run', 'dev', '-w', '@duncederby/client'], root)

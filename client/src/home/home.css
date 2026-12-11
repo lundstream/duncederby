@@ -1,0 +1,26 @@
+.home {
+  max-width: 34em;
+  margin: 0 auto;
+  padding: calc(var(--u) * 12) calc(var(--u) * 6);
+  text-align: center;
+}
+
+.home__logo {
+  display: flex;
+  justify-content: center;
+}
+
+.home__logo canvas {
+  image-rendering: pixelated;
+}
+
+.home__lead {
+  font-size: var(--fs-lead);
+  line-height: var(--lh-lead);
+  text-wrap: pretty;
+}
+
+.home__small {
+  color: var(--c-text-muted);
+  text-wrap: pretty;
+}
