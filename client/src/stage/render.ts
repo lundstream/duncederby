@@ -223,7 +223,7 @@ function savedReveal(pen: Pen, v: StageView, rv: PublicReveal): void {
 
   // Step 2: the last viewer who advanced (the Challenger, in the round that decides it).
   if (step >= 2) {
-    const name = rv.next === 'final' ? 'Challenger' : seq.lastIn.label
+    const name = seq.lastIn.label
     text(pen, name, RIGHT_X, 46, { align: 'center', color: 'success' })
     text(pen, seq.lastIn.value, RIGHT_X, 64, { align: 'center', scale: fitScale(pen, seq.lastIn.value, COLUMN_W, [2, 1]), color: 'text' })
     const tie = rv.tie ? (rv.tie.method === 'random-draw' ? 'Tie: random draw' : 'Tie: earlier rounds') : `${rv.eliminated} out`
@@ -234,17 +234,20 @@ function savedReveal(pen: Pen, v: StageView, rv: PublicReveal): void {
   if (step >= 3) stamp(pen, STAMP_LINES, 160, STAMP_TOP)
 
   // Step 4, first save only: what the save changes, on a caption band across the bottom.
-  if (step >= 4 && seq.note) {
-    fill(pen, 0, CAPTION_TOP - 1, STAGE_W, 1, 'outline')
-    fill(pen, 0, CAPTION_TOP, STAGE_W, STAGE_H - CAPTION_TOP, 'bg')
-    text(pen, seq.note, 160, CAPTION_TOP - 1, { align: 'center', color: 'accent', halo: null })
-  }
+  if (step >= 4 && seq.note) caption(pen, seq.note, 'accent')
 }
 
 /** The privilege stamp's top row; cut lines stop above it once it shows. */
 export const STAMP_TOP = 124
-/** The first-save caption band, across the bottom of the stage. */
+/** The caption band across the bottom of the stage, in front of the figures' feet. */
 const CAPTION_TOP = 162
+
+/** One line on the caption band: what a save changes, or why the final went as it did. */
+function caption(pen: Pen, line: string, color: 'accent' | 'text'): void {
+  fill(pen, 0, CAPTION_TOP - 1, STAGE_W, 1, 'outline')
+  fill(pen, 0, CAPTION_TOP, STAGE_W, STAGE_H - CAPTION_TOP, 'bg')
+  text(pen, line, 160, CAPTION_TOP - 1, { align: 'center', color, halo: null })
+}
 
 /** "Host" and a split, centered over the left column. */
 function hostResult(pen: Pen, name: string, cut: CutView | null, top: number): void {
@@ -284,8 +287,6 @@ function finalReveal(pen: Pen, v: StageView): void {
   drawGrid(pen.ctx, p.cakeGrid, p.origin.x, p.origin.y, pen.palette)
   if (f.challenger) arrow(pen, p.origin.x + f.challenger.position, p.origin.y - 4, 'secondary')
   if (f.host) arrow(pen, p.origin.x + f.host.position, p.origin.y - (f.challenger && Math.abs(f.challenger.position - f.host.position) < 7 ? 10 : 4), 'primary')
-  const reason = REASON_TEXT[f.reason] ?? ''
-  text(pen, reason, 160, Math.min(p.origin.y + p.cake.height + 6, FLOOR_Y - 18), { align: 'center', color: 'text' })
 
   hostResult(pen, 'Host', f.host, 46)
   drawCastFigure(pen, 'host', LEFT_X, FLOOR_Y, { cap: f.capOn === 'host' })
@@ -295,6 +296,8 @@ function finalReveal(pen: Pen, v: StageView): void {
   text(pen, cs, RIGHT_X, 64, { align: 'center', scale: fitScale(pen, cs, COLUMN_W, [2, 1]), color: f.challenger ? 'text' : 'danger' })
   drawCastFigure(pen, 'judge', JUDGE_FINAL_X, FLOOR_Y)
   drawCastFigure(pen, 'chat', CHALLENGER_X, FLOOR_Y, { cap: f.capOn === 'challenger' })
+  // Why: on the caption band across the bottom, in front of the figures, so it is never covered.
+  caption(pen, REASON_TEXT[f.reason] ?? '', 'text')
 }
 
 /* ---------- Device-resolution overlay: cut lines (reveals only) ---------- */

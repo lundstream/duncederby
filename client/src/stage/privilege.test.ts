@@ -41,6 +41,12 @@ describe('the privilege reveal', () => {
     expect(JSON.stringify(seq?.host)).not.toMatch(/\d/)
   })
 
+  it('names the last viewer in "Challenger" in the round that decides the Challenger', () => {
+    const seq = privilegeSequence({ hostSaved: true, host: null, lastAdvancing: cut(4700, 5300), hostSaves: 2, next: 'final' })
+    expect(seq?.lastIn.label).toBe('Challenger')
+    expect(privilegeWords(seq!, 3)).toEqual(['Host missed the cut', 'Challenger 47/53', 'Saved by streamer privilege'])
+  })
+
   it('adds what the first save changes, and only on the first save', () => {
     expect(privilegeSequence({ hostSaved: true, host: cut(40, 60), lastAdvancing: cut(48, 52), hostSaves: 1 })?.note).toBe(FIRST_SAVE_NOTE)
     expect(FIRST_SAVE_NOTE).toBe('A tie in the final now goes to the Challenger.')

@@ -19,6 +19,10 @@ npm run typecheck   # type check every workspace
 npm run lint        # Biome lint and format check (npm run format fixes)
 ```
 
+**Windows PowerShell:** PowerShell drops the `--` that separates npm's options from a script's,
+and npm then keeps the script's `--flags` for itself. Quote it, `npm run sim '--' 50 --rematch`,
+or use `npm.cmd run sim -- 50 --rematch`. (`npm run rehearse` copes without: see below.)
+
 ## Run locally
 
 ```sh
@@ -150,6 +154,10 @@ and `/api/log` instead of signing in.
 npm run rehearse -- --room <CODE> --viewers 8 --url <base address>
 ```
 
+The command works as written in PowerShell too: when the flag names do not arrive, it recognizes
+the code, the address, the scenario and a single number (the bots) by their shape. With more than
+one number (`--seed`, `--games`), quote the separator: `npm run rehearse '--' --room ...`.
+
 Joins an existing **Rehearsal** room as test viewers over real sockets (the simulation's client
 code). It needs no organizer or admin token; `--url` defaults to `http://localhost:8090`. It
 refuses a Measured room and says why, and the server refuses any client that says it is a bot in
@@ -180,7 +188,7 @@ game's address: `http://localhost:8090` locally, `http://<computer>:8090` on you
 public `https://` address.
 
 1. **Create a Rehearsal room.** Open `<base>/host`, type the organizer token, keep **Rehearsal**
-   selected, press **Create room**. Note the four-letter code (below: `ABCD`).
+   selected, press **Create room**. Note the four-letter code (below: `BCDF`).
 2. **Open the stage.** Press **Copy stage URL for OBS** and add it in OBS as a browser source,
    1280 x 720 (or just open it in a browser window). It shows the lobby with the join address
    and "0 joined".
@@ -188,7 +196,7 @@ public `https://` address.
    your phone, or long-press the button to copy its link and open it on the phone. The controls
    show "Rehearsal" and the lobby.
 4. **Start the bots** on the computer:
-   `npm run rehearse -- --room ABCD --viewers 8 --url <base>`
+   `npm run rehearse -- --room BCDF --viewers 8 --url <base>`
    The stage shows "7 joined" and "7 test bots"; the controls show
    "Connected: 7 viewers · 7 test bots". (You can also join from another phone with the player
    link: the stage then says "8 joined" and "7 test bots".)
@@ -231,7 +239,23 @@ volume (`/data/events.jsonl` in the container). Health check: `GET /health`.
 
 ## Verification
 
-See `docs/verification.md` for what was verified and how.
+```sh
+npm run build
+npm run verify:hidden            # stage renders identical whatever the Host cut, until the reveal
+docker compose up -d --build     # with ORGANIZER_TOKEN and ADMIN_TOKEN in .env
+VERIFY_ORGANIZER_TOKEN=... VERIFY_ADMIN_TOKEN=... npm run verify:browser -- http://localhost:8090
+VERIFY_ORGANIZER_TOKEN=... VERIFY_ADMIN_TOKEN=... npm run verify:rehearse -- http://localhost:8090
+VERIFY_ORGANIZER_TOKEN=... VERIFY_ADMIN_TOKEN=... npm run verify:rehearse -- http://localhost:8090 pages
+```
+
+`verify:browser` is the acceptance pass: a stage page, a control page and eight phone pages at
+360 x 800 (each its own browser profile) play a scripted game through 8, 4, 2, 1 with three
+privilege saves and an exact tie in the final, a rematch, a late joiner and a spectator who
+reloads; then the statistics page is checked against a bot game with known answers.
+`verify:rehearse` runs `npm run rehearse` itself: the Measured refusal and both scenarios, or with
+`pages` one whole game with a stage page and a control page. Screenshots and logs go to `.verify/`
+(git-ignored). The tokens are read from the environment and never printed. See
+`docs/verification.md` for what was verified and what was not.
 
 ## More
 

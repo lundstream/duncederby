@@ -55,7 +55,8 @@ const conn = new Connection<Snapshot>(() => ({ role: 'viewer', token: deviceToke
       if (r.open && r.youPlay && !r.yourCut && conn.timeLeft(r) > 1000) {
         cueUntil = performance.now() + CUE_MS
         try {
-          navigator.vibrate?.(120)
+          // Browsers only allow vibration after the page has had a tap; asking earlier logs an error.
+          if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(120)
         } catch {
           // Not allowed or not supported: the band is the cue.
         }

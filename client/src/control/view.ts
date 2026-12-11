@@ -70,7 +70,7 @@ export function controlStatus(s: ControlSnapshot | null, timeLeftMs: number, cut
 /** "8 viewers · 7 test bots" (and who joined late), from the live counts. */
 export function controlCounts(s: ControlSnapshot | null, viewers: number, bots: number): string {
   if (!s) return ''
-  const late = s.lateViewers > 0 ? ` ${s.lateViewers} joined late and play next game.` : ''
+  const late = s.lateViewers > 0 ? ` ${s.lateViewers} joined late and ${s.lateViewers === 1 ? 'plays' : 'play'} next game.` : ''
   const g = s.game
   const inGame = g && s.phase !== 'lobby' ? ` This game: ${viewersLine(g.n, g.bots)}.` : ''
   return `Connected: ${viewersLine(viewers, bots)}.${inGame}${late}`

@@ -1,8 +1,8 @@
 # Dunce Derby game
 
 Dunce Derby is a browser party game for streamers. A host shares a link, viewers join on their
-phones, everyone plays the same challenge at the same time, the result is revealed on the host's
-big screen, and the loser wears a dunce cap. This repository is the **first playable prototype**:
+phones, everyone plays the same challenge at the same time, the result is revealed on stream (the
+stage, a browser source), and the loser wears a dunce cap. This repository is the **playable prototype**:
 one mini-game (Half Baked: cut the cake 50/50 with one vertical cut), elimination with streamer
 privilege, a final between the Host and the last viewer (the Challenger), and an event log that
 answers one question in a live test: do viewers care, stay for the final and come back for a
@@ -22,9 +22,9 @@ Challenger. State lives in memory; only the event log is written to disk.
 | `shared/src/protocol.ts` | Socket messages and snapshots shared by server and client. |
 | `shared/src/stats.ts` | Statistics computed from the event log (pure, tested). |
 | `server/src/` | Fastify + socket.io: rooms, phases, the clock, scoring, reconnects, rate limits, the event log, `/health`, `/api/stats`, the built client. |
-| `client/` | Vite, vanilla TypeScript, canvas. Pages: `/` (home), `/host` (host screen), `/<CODE>` (phone), `/stats`, `/specimen`. |
+| `client/` | Vite, vanilla TypeScript, canvas. Pages: `/` (home), `/host` (the organizer creates a room), `/stage/<CODE>` (the browser source), `/control/<CODE>` (the Host's private controls), `/<CODE>` (phone), `/stats` (admin), `/specimen`. |
 | `client/src/profile/` | Browser half of the profile: pixel stage, pixel text, stage UI, theme, sprite drawing, CSS. |
-| `scripts/` | `build-sprites.ts` (reference PNGs to role grids), `sim.ts`, `dev.mjs`, `verify-browser.mjs`, `lib/cdp.mjs`. |
+| `scripts/` | `build-sprites.ts`, `sim.ts`, `bots.ts` and `rehearse.ts` (rehearsal bots), `verify-browser.mjs`, `verify-hidden.ts`, `verify-rehearse.mjs`, `lib/clients.ts` (socket clients), `lib/pages.mjs` and `lib/cdp.mjs` (headless browser). |
 | `docs/graphic-profile.md` | The graphic profile (copied from the landing repository, game notes at the end). |
 | `docs/verification.md` | What was verified and what could not be. |
 | `docs/reference/` | Source art (git- and docker-ignored). Never ship it, never commit it. |
@@ -44,6 +44,7 @@ See README.md for the full list. The everyday ones:
 | `npm start` | Server on http://localhost:8090 serving the built client (`PORT` to change). |
 | `npm run dev` | Server with restart on change plus the Vite dev server on :5173 (proxied). |
 | `npm run sim -- 50` | A full game with 50 simulated viewers over real sockets. |
+| `npm run rehearse -- --room <CODE> --viewers 8` | Test bots in a Rehearsal room (see the README). |
 
 On this Windows machine run Vitest from PowerShell after `Set-Location 'C:\Dev\duncederby'`
 (a lowercase `c:\` working directory breaks Vitest 5).
@@ -69,6 +70,7 @@ On this Windows machine run Vitest from PowerShell after `Set-Location 'C:\Dev\d
 - **docs/reference/ stays out** of git, the built site and the Docker image.
 - **Copy.** User-facing text is English, short and neutral: "Host", "You", "Chat", "Challenger".
   No en dashes anywhere; use a comma, a colon or rephrase.
+- **Credentials stay out of URLs and logs.** ORGANIZER_TOKEN and ADMIN_TOKEN only from the environment, sent in a form or a header; the control secret only in a link fragment; never logged.
 - **No personal data in the log.** Player ids are random per room; no names, IP addresses,
   tokens or user agents are logged.
 

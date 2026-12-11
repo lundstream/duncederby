@@ -22,6 +22,25 @@ function parse(argv: string[]): { room: string; viewers: number; url: string; sc
     scenario: 'mixed',
     seed: 1,
   }
+  // In PowerShell, npm's shim drops the "--" and npm keeps the flag names for itself: only the
+  // values arrive ("ABCD 8 https://..."). Recognize those by their shape where it is unambiguous.
+  if (argv.length > 0 && argv.every((a) => !a.startsWith('--'))) {
+    const numbers = argv.filter((a) => /^\d+$/.test(a))
+    for (const a of argv) {
+      if (normalizeRoomCode(a)) o.room = a
+      else if (/^https?:\/\//.test(a)) o.url = a.replace(/\/+$/, '')
+      else if (a === 'mixed' || a === 'clean') o.scenario = a
+      else if (!/^\d+$/.test(a)) throw new Error(`Unknown argument ${a}. ${USAGE}`)
+    }
+    if (numbers.length > 1) {
+      throw new Error(
+        'The flag names did not arrive (PowerShell drops the "--" before npm), so several numbers are ambiguous. ' +
+          "Write npm run rehearse '--' --room ... (with the -- quoted), or npm.cmd run rehearse -- --room ...",
+      )
+    }
+    if (numbers.length === 1) o.viewers = Number(numbers[0])
+    argv = []
+  }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i] as string
     const next = (): string => {

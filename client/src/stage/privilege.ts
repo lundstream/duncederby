@@ -16,7 +16,7 @@ import { deviation } from '@duncederby/shared/rules/cut.ts'
 import { splitShort } from '../common/split.ts'
 
 export interface PrivilegeStepText {
-  /** "Host" or "Last in". */
+  /** "Host", or "Last in" ("Challenger" in the round that decides the Challenger). */
   label: string
   /** "44/56", "Off by 18 px", or "Missed the cut". */
   value: string
@@ -55,14 +55,17 @@ function shownDistance(cut: CutView): number {
   return Math.abs(r.leftPct - r.rightPct)
 }
 
-export function privilegeSequence(rv: Pick<PublicReveal, 'hostSaved' | 'host' | 'lastAdvancing' | 'hostSaves'>): PrivilegeSequence | null {
+export function privilegeSequence(
+  rv: Pick<PublicReveal, 'hostSaved' | 'host' | 'lastAdvancing' | 'hostSaves'> & { next?: PublicReveal['next'] },
+): PrivilegeSequence | null {
   if (!rv.hostSaved || !rv.lastAdvancing) return null
   const last = rv.lastAdvancing
   const note = rv.hostSaves === 1 ? FIRST_SAVE_NOTE : null
+  const lastLabel = rv.next === 'final' ? 'Challenger' : 'Last in'
   if (!rv.host) {
     return {
       host: { label: 'Host', value: 'Missed the cut', missed: true },
-      lastIn: { label: 'Last in', value: splitShort(last), missed: false },
+      lastIn: { label: lastLabel, value: splitShort(last), missed: false },
       exact: false,
       note,
     }
@@ -71,7 +74,7 @@ export function privilegeSequence(rv: Pick<PublicReveal, 'hostSaved' | 'host' | 
   const value = (c: CutView): string => (exact ? `Off by ${deviation(c)} px` : splitShort(c))
   return {
     host: { label: 'Host', value: value(rv.host), missed: false },
-    lastIn: { label: 'Last in', value: value(last), missed: false },
+    lastIn: { label: lastLabel, value: value(last), missed: false },
     exact,
     note,
   }
@@ -80,7 +83,7 @@ export function privilegeSequence(rv: Pick<PublicReveal, 'hostSaved' | 'host' | 
 /** The words of the sequence in order, for the screen reader and the browser checks. */
 export function privilegeWords(seq: PrivilegeSequence, step: number): string[] {
   const words = [seq.host.missed ? 'Host missed the cut' : `Host ${seq.host.value}`]
-  if (step >= 2) words.push(`Last in ${seq.lastIn.value}`)
+  if (step >= 2) words.push(`${seq.lastIn.label} ${seq.lastIn.value}`)
   if (step >= 3) words.push('Saved by streamer privilege')
   if (step >= 4 && seq.note) words.push(seq.note)
   return words
