@@ -1,0 +1,10 @@
+{
+  "name": "@duncederby/shared",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Rules, types, the graphic profile data, cake generation and scoring. Pure TypeScript, no DOM, no network, no timers.",
+  "type": "module",
+  "exports": {
+    "./*": "./src/*"
+  }
+}

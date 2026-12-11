@@ -1,0 +1,26 @@
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+.vite/
+
+# Runtime data: the event log written by a local server
+data/
+
+# Local-only files (never commit secrets)
+.env
+.env.*
+!.env.example
+*.local
+*.log
+.verify/
+
+# Source art and other reference material: converted into code by `npm run sprites`, never shipped
+docs/reference/
+
+# OS and editor noise
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/

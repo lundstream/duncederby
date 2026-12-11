@@ -1,0 +1,39 @@
+{
+  "name": "duncederby",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Dunce Derby: a browser party game for streamers and their chat. First playable prototype (Half Baked).",
+  "type": "module",
+  "license": "UNLICENSED",
+  "workspaces": [
+    "shared",
+    "server",
+    "client"
+  ],
+  "engines": {
+    "node": ">=22.6"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "npm run sprites && npm run typecheck && npm run build -w @duncederby/client",
+    "start": "node --experimental-strip-types --no-warnings server/src/main.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc -p shared && tsc -p server && tsc -p client && tsc -p scripts",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "sprites": "node --experimental-strip-types --no-warnings scripts/build-sprites.ts",
+    "sim": "node --experimental-strip-types --no-warnings scripts/sim.ts",
+    "verify:browser": "node --experimental-strip-types --no-warnings scripts/verify-browser.mjs"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.10",
+    "@types/node": "^26.6.12",
+    "@types/pngjs": "^6.0.5",
+    "pngjs": "^7.0.0",
+    "socket.io-client": "^4.8.4",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "@duncederby/server",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Authoritative game server: rooms, the clock, scoring, the event log and the built client.",
+  "type": "module",
+  "exports": {
+    "./*": "./src/*"
+  },
+  "dependencies": {
+    "@duncederby/shared": "0.1.0",
+    "@fastify/static": "^11.0.0",
+    "fastify": "^5.12.8",
+    "socket.io": "^4.8.4"
+  }
+}
