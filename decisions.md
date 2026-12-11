@@ -44,3 +44,29 @@ area; newest at the bottom of each section.
 - **Only confirmed cuts can advance (addition 1).** After a qualifying round the viewers with a confirmed cut are counted: more than the places, they are ranked; at least one but not more than the places, all of them advance and nobody is drawn; none, the round is replayed on a new cake with nobody out ("Nobody cut · new cake"). Places are `min(planned, remaining)`. One viewer left after any round skips to the final. Tested with the three cases from the message and 300 random games.
 - **A replayed round saves nobody, even when the Host missed it.** Nobody advanced, so there is no last advancing viewer to be worse than; the stamp would claim a rescue that did not happen.
 - **The Host's privilege is still judged against the last advancing viewer when all confirmed viewers advance.** The prompt's rule applies to every round with someone advancing; the last advancing viewer is then the worst of those who cut.
+
+## Server
+
+- **Phases `lobby`, `round-open`, `round-closed`, `revealed`, `final-open`, `final-closed`, `finished`.** The prompt's "final" is split into open and closed so the final also waits for the space bar before its reveal; the final's reveal is `finished`.
+- **The round lasts 15 s on every clock; the server accepts cuts for another 500 ms (`GRACE_MS`) and then closes the round.** A phone's clock starts when the round reaches it, so a cut made at its last moment arrives up to two network delays after the server's deadline; the allowance keeps such a cut from being recorded as missed.
+- **A round closes early once every player in it, the Host included, has a confirmed cut.** Nothing is left to wait for, and small test games move faster; the clock still runs its 15 s when anyone is missing.
+- **The space bar is ignored for 800 ms after any phase change (`ADVANCE_COOLDOWN_MS`).** A double press would otherwise skip straight past a reveal, which is the streamer's moment.
+- **Who plays: viewers connected at the start, or disconnected for less than two minutes (`ABSENT_DROP_MS`); the same for "Play again".** Phones lock their screens while the streamer talks; dropping every viewer whose socket slept at the moment of the start would turn real players into spectators. A viewer gone longer is not counted in N.
+- **One device token per browser (`localStorage`), 32 hex characters, sent only in the hello message; the same token in the same room is the same player.** The prompt asks for a reconnect token in browser storage. The landing page's "no localStorage" rule was for a static page without players. Tokens are never logged or shown to anyone.
+- **The newest tab of a device wins; the older one is told ("replaced") and disconnected.** Two live tabs for one player would race their cuts.
+- **A confirmed cut is final: a second cut message for the same round returns the first cut's position.** That makes a resend after a reconnect safe, and a slip after confirming harmless.
+- **Player ids are random per room (`p` + 8 hex), game ids `g` + 8 hex, room codes four consonants.** The ids link a player's events within a room (needed for rematch participation) without any personal data.
+- **The host device cannot join its own room as a viewer (`host-device`).** One browser has one token; letting it be both would make the Host a viewer of themselves.
+- **Snapshots are personal and batched: the room marks who needs one, and one flush per tick sends each of them a single snapshot; the Host's cut counter is a separate `progress` message at most every 200 ms.** With thousands of viewers, a snapshot per cut to everyone would be millions of messages per round.
+- **Late joiners see the round but cannot cut (`not-playing`), and are counted apart (`lateViewers`, `late` in the log).** Addition 2.
+
+### Limits
+
+- **Message rate: a token bucket per connection, 10 messages per second with a burst of 20; a message over the limit is answered `rate-limited`, and after 100 such messages the connection is closed.** A phone sends a handful of messages per round; the burst covers a reconnect with a resent cut.
+- **Largest message 4 KB (`maxHttpBufferSize`).** The biggest legitimate message (hello) is under 100 bytes.
+- **At most 100 rooms per server (`MAX_ROOMS`), 3 room creations per connection (refilled one per minute).** A prototype server for a live test; one streamer needs one room.
+- **At most 5001 players per room, the Host included (`MAX_ROOM_PLAYERS`).** Large enough for the 5000-viewer example; a known device always gets back in, even into a full room.
+- **A room nobody has been connected to for 30 minutes is removed.** State is in memory only; abandoned rooms should not pile up.
+- **No limit per IP address.** Viewers of one stream can share an address (mobile carriers, households), and the simulation runs every viewer from one address; the room size and message limits bound the damage instead.
+- **Socket.io pings every 10 s with a 10 s timeout.** A phone that vanishes without closing is seen as disconnected within about 20 s, which keeps the connection counts in the log honest.
+- **Security headers on every response: a strict Content-Security-Policy (`'self'` only, nothing inline), `nosniff`, `no-referrer`.** The pages need nothing from elsewhere.
