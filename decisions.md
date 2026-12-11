@@ -27,3 +27,20 @@ area; newest at the bottom of each section.
 - **`SOURCE_PALETTE` is Chalkboard here (Party Paper in the landing repository).** The cast PNGs were drawn in Chalkboard; the copied PNG validation (`gridFromSourcePng`) is used as is with that palette.
 - **Only Jersey 10 is bundled (`load-fonts.ts`).** The prompt fixes the font; the other two fonts stay in `fonts.ts` because its tests describe the type scale.
 - **Copied files were reformatted by Biome only where its line breaking differs; no logic changed.** Their tests pass unchanged apart from paths and the source palette's name.
+
+## Rules engine
+
+- **Deviation is `|left - right|` in pixels.** Within a round everyone has the same cake, so pixel counts compare directly and exactly; nothing is derived from rounded percentages.
+- **"Lower average deviation in previous rounds" uses the share `|left - right| / (left + right)` per round, averaged over the rounds the player cut, compared exactly with BigInt cross-multiplication; fewer missed rounds come first.** Cakes differ in size between rounds, so raw pixels would favour small cakes; exact fractions mean two equal histories always go to the draw instead of splitting on floating-point noise. Replayed rounds (nobody cut) are not part of the history.
+- **Ties that do not straddle the cut line are not recorded or shown.** The whole group advances or is out together; only a group with players on both sides of the last place needs a tie-break.
+- **The draw is a Fisher-Yates shuffle of the still-level players, sorted by id first, with a generator seeded from the game seed and the round number (`drawRngFor`).** The same seed and cuts give the same draw, so a logged game can be replayed and checked.
+- **On screen a tie shows the group at the line and the method: "6 tied for 2 spots · random draw", or "3 tied for 1 spot · earlier rounds" when earlier rounds settled it.** The prompt's example; the second form makes clear why nobody was drawn.
+- **Every round's cake seed is derived from the game seed and the number of rounds played so far, replays included (`cakeSeedFor`).** A replayed round needs a new cake, and the final needs its own.
+- **A game needs at least one viewer.** With none there is nobody to be the Challenger; the server refuses the start.
+- **A missed cut in the final ranks below any cut: the other finalist wins.** The prompt's "a missed player ranks below every player who did cut", applied to the final; both missing is the prompt's shared win.
+
+## Additions to the rules (second message)
+
+- **Only confirmed cuts can advance (addition 1).** After a qualifying round the viewers with a confirmed cut are counted: more than the places, they are ranked; at least one but not more than the places, all of them advance and nobody is drawn; none, the round is replayed on a new cake with nobody out ("Nobody cut · new cake"). Places are `min(planned, remaining)`. One viewer left after any round skips to the final. Tested with the three cases from the message and 300 random games.
+- **A replayed round saves nobody, even when the Host missed it.** Nobody advanced, so there is no last advancing viewer to be worse than; the stamp would claim a rescue that did not happen.
+- **The Host's privilege is still judged against the last advancing viewer when all confirmed viewers advance.** The prompt's rule applies to every round with someone advancing; the last advancing viewer is then the worst of those who cut.
