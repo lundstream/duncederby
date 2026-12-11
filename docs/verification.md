@@ -163,7 +163,32 @@ pages (360 x 800, touch), and a ninth that joins late, each its own browser prof
 
 ### Deployment through the server port (milestone 1)
 
-See the section added after the deployment below.
+Before pushing, the working tree and every commit of the history were searched for the Portainer
+server's address and token, the generated tokens, private and other IPv4 addresses, internal host
+names, API keys and private keys, and for committed screenshots, traces, logs, event logs and
+`.env` files. No secret or infrastructure detail was found (the only hits: the product name
+"Portainer" in the plan, and RFC 5737 documentation addresses in an old README). `main` was pushed
+at 3e1cc60.
+
+The Git stack `duncederby-prototype` on the Portainer server builds from `main` (the build ran the
+whole test suite on the server, 81 s), publishes host port 8097, keeps the event log in the named
+volume `duncederby-prototype_duncederby-data`, has `ORGANIZER_TOKEN` and `ADMIN_TOKEN` generated
+and set only in the stack's environment, `PUBLIC_URL` empty, and automatic updates off. The
+container became healthy.
+
+Through the server port (the tokens read from the stack's environment in memory, never printed):
+
+- `npm run verify:rehearse -- pages`: **11 checks pass**. One whole Rehearsal game with a stage
+  page (1280 x 720) and a control page (360 x 800, touch) in headless Edge and the bots from
+  `npm run rehearse`: the control page swaps the secret and clears the address bar; the stage and
+  the controls say "7 viewers · 7 test bots"; a privilege save plays in sequence; the final ("Final:
+  Challenger wins. Exact tie · the Host was saved before. The Host wears the cap."); the command
+  stops by itself and the numbers it printed (4 / 6, N/A) are the page's; no console errors;
+  `/api/stats` and `/api/log` refuse a request without the token.
+- Direct requests: `/health` answers; room creation with a wrong organizer token is refused (401);
+  `/stats` shows the sign-in form (401); `/stats.html` is 404; `/api/stats` with the admin token
+  lists the rehearsal game; pages carry the Content-Security-Policy; `/socket.io/` answers long
+  polling with the 10 s ping interval.
 
 ## Not verified
 
