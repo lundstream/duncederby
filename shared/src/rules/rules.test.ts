@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { createRng } from '../profile/rng.ts'
-import { compareHistory, deviation, type ScoredCut } from './cut.ts'
+import { compareHistory, rankOf, type Entry } from './entry.ts'
 import { decideFinal } from './final.ts'
-import { advanceGame, cakeSeedFor, currentRound, eliminatedViewers, newGame, type GameState, type QualifyingResult, type RoundCuts } from './game.ts'
+import { advanceGame, taskSeedFor, currentRound, eliminatedViewers, newGame, type GameState, type QualifyingResult, type RoundEntries } from './game.ts'
 import { ceilSqrt, placesForRound, qualifyingPlaces } from './places.ts'
 import { hostSaved } from './privilege.ts'
 import { rankRound } from './ranking.ts'
 
 /** A cut with deviation `d` pixels (|left - right| = d) on a cake of about 1000 pixels. */
-const cut = (d: number): ScoredCut => ({ left: 500, right: 500 + d })
+const sc = (left: number, right: number): Entry => ({ rank: Math.abs(left - right), measure: { num: Math.abs(left - right), den: left + right } })
+const cut = (d: number): Entry => sc(500, 500 + d)
 const ids = (n: number): string[] => Array.from({ length: n }, (_, i) => `v${String(i).padStart(4, '0')}`)
 
 /** Every viewer in `state.remaining` cuts with `dev(id)`; undefined means missed. */
@@ -17,12 +18,12 @@ function play(
   dev: (id: string) => number | undefined,
   host: number | null = 3,
 ): { state: GameState; result: ReturnType<typeof advanceGame>['result'] } {
-  const viewers: Record<string, ScoredCut | null> = {}
+  const viewers: Record<string, Entry | null> = {}
   for (const id of currentRound(state).viewers) {
     const d = dev(id)
     viewers[id] = d === undefined ? null : cut(d)
   }
-  const cuts: RoundCuts = { host: host === null ? null : cut(host), viewers }
+  const cuts: RoundEntries = { host: host === null ? null : cut(host), viewers }
   return advanceGame(state, cuts)
 }
 
@@ -200,17 +201,11 @@ describe('ranking: ties at the cut line', () => {
 
   it('compares earlier rounds exactly (no floating-point drift)', () => {
     // 1/3 + 2/3 = 1/2 + 1/2 exactly: a tie that floats might split.
-    const a = [
-      { left: 1, right: 2 },
-      { left: 1, right: 5 },
-    ]
-    const b = [
-      { left: 1, right: 3 },
-      { left: 1, right: 3 },
-    ]
+    const a = [sc(1, 2), sc(1, 5)]
+    const b = [sc(1, 3), sc(1, 3)]
     expect(compareHistory(a, b)).toBe(0)
-    expect(compareHistory([{ left: 10, right: 12 }], [{ left: 10, right: 13 }])).toBeLessThan(0)
-    expect(compareHistory([null], [{ left: 0, right: 9 }])).toBeGreaterThan(0)
+    expect(compareHistory([sc(10, 12)], [sc(10, 13)])).toBeLessThan(0)
+    expect(compareHistory([null], [sc(0, 9)])).toBeGreaterThan(0)
   })
 })
 
@@ -267,7 +262,7 @@ describe('only confirmed cuts can advance', () => {
     expect(again.replay).toBe(true)
     expect(again.number).toBe(1)
     expect(again.places).toBe(before.places)
-    expect(again.cakeSeed).not.toBe(before.cakeSeed)
+    expect(again.seed).not.toBe(before.seed)
     // The replay then plays normally.
     const next = play(step.state, (id) => Number(id.slice(1)) + 1)
     expect((next.result as QualifyingResult).wasReplay).toBe(true)
@@ -291,7 +286,7 @@ describe('only confirmed cuts can advance', () => {
     const res = play(state, (id) => (id === 'v0000' ? 500 : id === 'v0001' ? 500 : undefined)).result as QualifyingResult
     expect(res.places).toBe(3)
     expect(res.advancing.sort()).toEqual(['v0000', 'v0001'])
-    expect(res.results.filter((r) => r.cut === null).every((r) => r.rank === null && !r.advanced)).toBe(true)
+    expect(res.results.filter((r) => r.entry === null).every((r) => r.rank === null && !r.advanced)).toBe(true)
     expect(res.tie).toBeNull()
   })
 
@@ -305,7 +300,7 @@ describe('only confirmed cuts can advance', () => {
         const missRate = rng.int(0, 10) / 10
         const step = play(state, () => (rng.next() < missRate ? undefined : rng.int(0, 6)), rng.next() < 0.3 ? null : rng.int(0, 6))
         const res = step.result as QualifyingResult
-        const cutIds = new Set(res.results.filter((r) => r.cut).map((r) => r.id))
+        const cutIds = new Set(res.results.filter((r) => r.entry).map((r) => r.id))
         for (const id of res.advancing) expect(cutIds.has(id)).toBe(true)
         if (res.tie?.draw) for (const id of res.tie.draw.candidates) expect(cutIds.has(id)).toBe(true)
         expect(res.advancing.length).toBeLessThanOrEqual(res.places)
@@ -333,7 +328,7 @@ describe('streamer privilege', () => {
     const state = newGame(1, ids(4))
     const res = play(state, (id) => [1, 5, 50, 60][Number(id.slice(1))], 7).result as QualifyingResult
     expect(res.advancing).toEqual(['v0000', 'v0001'])
-    expect(deviation(res.lastAdvancing as ScoredCut)).toBe(5)
+    expect(rankOf(res.lastAdvancing as Entry)).toBe(5)
     expect(res.hostSaved).toBe(true)
     expect(res.hostSaves).toBe(1)
   })
@@ -387,8 +382,8 @@ describe('the final', () => {
 
   it('compares deviations from pixel counts, not rounded percentages', () => {
     // 499/501 and 501/499 round to 50/50 but differ by 2 pixels each: a tie. 498/502 is worse.
-    expect(decideFinal({ left: 499, right: 501 }, { left: 501, right: 499 }, 0).winner).toBe('shared')
-    expect(decideFinal({ left: 499, right: 501 }, { left: 498, right: 502 }, 0).winner).toBe('host')
+    expect(decideFinal(sc(499, 501), sc(501, 499), 0).winner).toBe('shared')
+    expect(decideFinal(sc(499, 501), sc(498, 502), 0).winner).toBe('host')
   })
 
   it('is played through advanceGame on its own cake and finishes the game', () => {
@@ -396,7 +391,7 @@ describe('the final', () => {
     state = play(state, (id) => (id === 'a' ? 3 : 9)).state
     const spec = currentRound(state)
     expect(spec.kind).toBe('final')
-    expect(spec.cakeSeed).toBe(cakeSeedFor(1, 1))
+    expect(spec.seed).toBe(taskSeedFor(1, 1))
     const step = advanceGame(state, { host: cut(3), viewers: { a: cut(3) } })
     expect(step.result).toMatchObject({ kind: 'final', winner: 'shared', reason: 'tie', challenger: 'a' })
     expect(step.state.phase).toBe('finished')
@@ -412,7 +407,7 @@ describe('determinism', () => {
       while (state.phase !== 'finished') {
         const spec = currentRound(state)
         const step = play(state, (id) => (Number(id.slice(1)) % 4) * 2)
-        out.push(spec.cakeSeed, step.result)
+        out.push(spec.seed, step.result)
         state = step.state
       }
       return out
@@ -421,7 +416,7 @@ describe('determinism', () => {
   })
 
   it('uses a different cake for every round played', () => {
-    const seeds = new Set(Array.from({ length: 50 }, (_, i) => cakeSeedFor(123, i)))
+    const seeds = new Set(Array.from({ length: 50 }, (_, i) => taskSeedFor(123, i)))
     expect(seeds.size).toBe(50)
   })
 })

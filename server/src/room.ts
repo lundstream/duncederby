@@ -1,27 +1,27 @@
 /**
  * One room: the Host, the viewers, the phases and the clock. The server is authoritative: it owns
- * the seed, the cakes, the deadlines and every score. Clients send a cut position; the room counts
- * the pixels with the same cake generator the phones use.
+ * the seed, the tasks, the deadlines and every outcome. Clients send their game's submission; the
+ * round's game (games/<id>/server.ts, through the registry) checks it, keeps it and resolves the
+ * round. This file never names a game.
  *
  * Phases: lobby -> round-open -> round-closed -> revealed -> (next round ...) -> final-open ->
  * final-closed -> finished -> (play again) -> round-open ...
  *
  * Hidden information. When a round closes the rules engine moves the game on at once, but every
  * snapshot is built from the state as of the last reveal (`shown`), so nobody (the Host included)
- * learns a score, a split, the privilege outcome or who is out before the Host reveals it. The
- * Host's cut position goes to the Host's control only; the stage and the viewers learn whether the
- * Host has cut, never where.
+ * learns an outcome, the game's picture of the round, the privilege outcome or who is out before
+ * the Host reveals it. A participant's locked submission goes to that participant only (the Host's
+ * to the Host's control); the stage and the viewers learn whether the Host has locked, never what.
  *
  * The room has no sockets and no real timers: time, scheduling, randomness and the event log are
  * injected, and it tells its listener whose snapshots must be sent. The socket layer (io.ts) does
  * the sending.
  */
-import { generateCake, splitAt, type Cake } from '@duncederby/shared/half-baked/cake.ts'
+import { type GameServer, type Outcome, PlayerError } from '@duncederby/shared/game/contract.ts'
 import {
   ABSENT_DROP_MS,
   ADVANCE_COOLDOWN_MS,
   type ControlSnapshot,
-  type CutView,
   type ErrorCode,
   type FinalView,
   type GameView,
@@ -38,7 +38,7 @@ import {
   type Snapshot,
   type StageSnapshot,
 } from '@duncederby/shared/protocol.ts'
-import { deviation, type ScoredCut } from '@duncederby/shared/rules/cut.ts'
+import type { Entry } from '@duncederby/shared/rules/entry.ts'
 import {
   advanceGame,
   currentRound,
@@ -51,6 +51,7 @@ import {
 } from '@duncederby/shared/rules/game.ts'
 import { ControlAuth } from './control-auth.ts'
 import type { LogEvent } from './event-log.ts'
+import type { GameRegistry } from './games.ts'
 
 export interface RoomDeps {
   now(): number
@@ -59,8 +60,10 @@ export interface RoomDeps {
   /** An unsigned 32-bit random number (seeds and ids). */
   random32(): number
   log(event: LogEvent): void
-  roundMs: number
+  /** Overrides the length of every round (ROUND_MS, the simulation, tests); null keeps each game's own. */
+  roundMs: number | null
   graceMs: number
+  games: GameRegistry
 }
 
 export interface RoomListener {
@@ -70,7 +73,7 @@ export interface RoomListener {
   players(ids: readonly string[]): void
   /** The stage's and the control's snapshots changed (counts, connections). */
   public(): void
-  /** A cut arrived: the live counter on the stage and the control. */
+  /** A submission arrived: the live counter on the stage and the control. */
   progress(): void
 }
 
@@ -91,25 +94,38 @@ export interface RoomOptions {
   mode: RoomMode
   /** The control link's secret (see control-auth.ts). */
   controlSecret: string
+  /** The mini-game the room plays (a game id from the registry). */
+  game: string
   maxControlSessions?: number
 }
 
-interface StoredCut extends CutView {
+interface StoredEntry {
+  sub: unknown
+  /** What the owner sees while the round is open (never the outcome). */
+  locked: unknown
+  /** The game's view of it at the reveal, outcome included. */
+  view: unknown
   timeMs: number
 }
 
 interface OpenRound {
   played: number
   spec: RoundSpec
-  cake: Cake
+  gameId: string
+  def: GameServer
+  task: unknown
+  publicTask: unknown
   openedAt: number
   deadline: number
+  durationMs: number
   /** Viewer ids in the round (the Host always plays as well). */
   viewers: Set<string>
-  cuts: Map<string, StoredCut>
+  entries: Map<string, StoredEntry>
   connectedAtOpen: Set<string>
   cancel: (() => void) | null
   closed: boolean
+  /** Outcomes and the game's picture, from the close. */
+  outcomes: Map<string, Outcome> | null
 }
 
 interface GameRecord {
@@ -134,7 +150,7 @@ interface GameRecord {
   eliminatedAt: Map<string, number>
 }
 
-export type Outcome<T = Record<never, never>> = ({ ok: true } & T) | { ok: false; error: ErrorCode }
+export type ActionResult<T = Record<never, never>> = ({ ok: true } & T) | { ok: false; error: ErrorCode; message?: string }
 
 const hex = (n: number, digits: number): string => (n >>> 0).toString(16).padStart(8, '0').slice(-digits)
 
@@ -153,6 +169,8 @@ export class Room {
   readonly host: Player
   readonly createdAt: number
   readonly control: ControlAuth
+  /** The mini-game every round of this room plays. */
+  readonly gameIdToPlay: string
   phase: Phase = 'lobby'
   /** Last time anything happened in the room (a message, a connection); rooms expire on it. */
   lastActivity: number
@@ -167,15 +185,17 @@ export class Room {
   listener: RoomListener | null = null
 
   constructor(code: string, deps: RoomDeps, options: RoomOptions) {
+    if (!deps.games.get(options.game)) throw new Error(`No game ${options.game}`)
     this.code = code
     this.deps = deps
     this.mode = options.mode
+    this.gameIdToPlay = options.game
     this.createdAt = deps.now()
     this.lastActivity = this.createdAt
     this.lastPhaseChange = this.createdAt
     this.control = new ControlAuth(options.controlSecret, deps.now, options.maxControlSessions)
     this.host = this.addPlayer('', 'host', false)
-    deps.log({ type: 'room_created', room: code, mode: this.mode })
+    deps.log({ type: 'room_created', room: code, mode: this.mode, minigame: options.game })
   }
 
   touch(): void {
@@ -226,7 +246,7 @@ export class Room {
   }
 
   /** A viewer opens the join link. Returns the player (existing for a known device). */
-  join(token: string, maxPlayers: number, options: { bot?: boolean } = {}): Outcome<{ player: Player }> {
+  join(token: string, maxPlayers: number, options: { bot?: boolean } = {}): ActionResult<{ player: Player }> {
     if (this.hostDevices.has(token)) return { ok: false, error: 'host-device' }
     const bot = options.bot === true
     if (bot && this.mode !== 'rehearsal') return { ok: false, error: 'measured-room' }
@@ -259,7 +279,7 @@ export class Room {
     if (connected && running && g?.viewers.has(player.id)) g.everConnected.add(player.id)
     this.listener?.public()
     // A disconnected player never keeps a round open.
-    if (!connected && player.role === 'viewer') this.closeIfEveryoneCut()
+    if (!connected && player.role === 'viewer') this.closeIfEveryoneLocked()
   }
 
   /** Viewers who would play if a game started now: connected, or gone for less than ABSENT_DROP_MS. */
@@ -280,13 +300,13 @@ export class Room {
 
   /* ---------- Host actions ---------- */
 
-  start(): Outcome {
+  start(): ActionResult {
     if (this.phase !== 'lobby') return { ok: false, error: 'wrong-phase' }
     return this.beginGame(null)
   }
 
   /** Play again after `gameId`. A repeated press (the rematch already started) does nothing. */
-  playAgain(gameId?: string): Outcome<{ already?: boolean }> {
+  playAgain(gameId?: string): ActionResult<{ already?: boolean }> {
     const g = this.game
     if (!g) return { ok: false, error: 'wrong-phase' }
     if (gameId !== undefined && g.rematchOf === gameId) return { ok: true, already: true }
@@ -294,7 +314,8 @@ export class Room {
     return this.beginGame(g.id)
   }
 
-  private beginGame(rematchOf: string | null): Outcome {
+  private beginGame(rematchOf: string | null): ActionResult {
+    if (!this.deps.games.get(this.gameIdToPlay)) return { ok: false, error: 'no-game' }
     const viewers = this.eligibleViewers()
     if (viewers.length === 0) return { ok: false, error: 'no-viewers' }
     const id = `g${hex(this.deps.random32(), 8)}`
@@ -328,6 +349,8 @@ export class Room {
       room: this.code,
       mode: this.mode,
       game: id,
+      format: 'elimination',
+      playlist: [this.gameIdToPlay],
       n: state.viewers.length,
       plan: [...state.plan],
       rematchOf,
@@ -341,7 +364,7 @@ export class Room {
   }
 
   /** Reveals the closed round `played` of game `gameId`. Revealing it again does nothing. */
-  reveal(gameId: string, played: number): Outcome<{ already?: boolean }> {
+  reveal(gameId: string, played: number): ActionResult<{ already?: boolean }> {
     const g = this.game
     const round = this.round
     if (!g || !round || g.id !== gameId) return { ok: false, error: 'wrong-phase' }
@@ -355,7 +378,7 @@ export class Room {
   }
 
   /** Opens the round after the revealed round `played`. Opening it again does nothing. */
-  next(gameId: string, played: number): Outcome<{ already?: boolean }> {
+  next(gameId: string, played: number): ActionResult<{ already?: boolean }> {
     const g = this.game
     const round = this.round
     if (!g || !round || g.id !== gameId) return { ok: false, error: 'wrong-phase' }
@@ -367,7 +390,7 @@ export class Room {
   }
 
   /** The one action of the moment (tests and the simulation): reveal, or open the next round. */
-  advance(): Outcome<{ already?: boolean }> {
+  advance(): ActionResult<{ already?: boolean }> {
     const g = this.game
     const round = this.round
     if (!g || !round) return { ok: false, error: 'wrong-phase' }
@@ -384,6 +407,12 @@ export class Room {
     this.touch()
   }
 
+  /** The game of the round about to open. */
+  private gameFor(_spec: RoundSpec): { id: string; def: GameServer } {
+    const id = this.gameIdToPlay
+    return { id, def: this.deps.games.get(id) as GameServer }
+  }
+
   private openRound(): void {
     const g = this.game as GameRecord
     const spec = currentRound(g.state)
@@ -391,17 +420,25 @@ export class Room {
     const viewers = new Set(spec.viewers)
     const connectedAtOpen = new Set<string>()
     for (const id of viewers) if (this.players.get(id)?.connected) connectedAtOpen.add(id)
+    const { id: gameId, def } = this.gameFor(spec)
+    const task = def.task(spec.seed)
+    const durationMs = this.deps.roundMs ?? def.facts.roundMs
     const round: OpenRound = {
       played: g.state.played,
       spec,
-      cake: generateCake(spec.cakeSeed),
+      gameId,
+      def,
+      task,
+      publicTask: def.publicTask(task),
       openedAt: now,
-      deadline: now + this.deps.roundMs,
+      deadline: now + durationMs,
+      durationMs,
       viewers,
-      cuts: new Map(),
+      entries: new Map(),
       connectedAtOpen,
       cancel: null,
       closed: false,
+      outcomes: null,
     }
     this.round = round
     g.result = null
@@ -416,18 +453,19 @@ export class Room {
       type: 'round_opened',
       room: this.code,
       game: g.id,
+      minigame: gameId,
       played: round.played,
       kind: spec.kind,
       number: spec.number,
       replay: spec.replay,
-      cakeSeed: spec.cakeSeed,
+      seed: spec.seed,
       players: viewers.size,
       places: spec.places,
       connected: connectedAtOpen.size,
     })
     // A confirmation counts if it arrives within graceMs after the clock's zero; the round closes
     // one millisecond after that.
-    round.cancel = this.deps.schedule(() => this.closeRound(), this.deps.roundMs + this.deps.graceMs + 1)
+    round.cancel = this.deps.schedule(() => this.closeRound(), durationMs + this.deps.graceMs + 1)
     this.listener?.all()
   }
 
@@ -468,59 +506,60 @@ export class Room {
     this.deps.log({ type: 'elimination_to_final', room: this.code, game: g.id, waits })
   }
 
-  /** A player's cut. Confirmed cuts are final: a second cut for the same round returns the first. */
-  cut(playerId: string, played: number, position: number): Outcome<{ played: number; position: number }> {
+  /** A player's final submission. Submissions are final: a second one for the same round returns the first. */
+  submit(playerId: string, played: number, input: unknown): ActionResult<{ played: number; locked: unknown }> {
     const round = this.round
     const g = this.game
     if (!round || !g || round.closed || (this.phase !== 'round-open' && this.phase !== 'final-open')) return { ok: false, error: 'wrong-phase' }
     if (played !== round.played) return { ok: false, error: 'wrong-round' }
     const isHost = playerId === this.host.id
     if (!isHost && !round.viewers.has(playerId)) return { ok: false, error: 'not-playing' }
-    const existing = round.cuts.get(playerId)
-    if (existing) return { ok: true, played, position: existing.position }
+    const existing = round.entries.get(playerId)
+    if (existing) return { ok: true, played, locked: existing.locked }
     const now = this.deps.now()
     if (now > round.deadline + this.deps.graceMs) return { ok: false, error: 'too-late' }
-    if (!Number.isInteger(position) || position < 0 || position > round.cake.width) return { ok: false, error: 'invalid-cut' }
-    const { left, right } = splitAt(round.cake, position)
-    const stored: StoredCut = { position, left, right, timeMs: now - round.openedAt }
-    round.cuts.set(playerId, stored)
+    let sub: unknown
+    try {
+      sub = round.def.submission(round.task, input)
+    } catch (e) {
+      if (e instanceof PlayerError) return { ok: false, error: 'invalid-entry', message: e.message }
+      throw e
+    }
+    const stored: StoredEntry = { sub, locked: round.def.lockedView(round.task, sub), view: round.def.entryView(round.task, sub), timeMs: now - round.openedAt }
+    round.entries.set(playerId, stored)
     this.touch()
-    const d = deviation(stored)
     this.deps.log({
-      type: 'cut',
+      type: 'entry',
       room: this.code,
       game: g.id,
+      minigame: round.gameId,
       played,
       kind: round.spec.kind,
       player: playerId,
       role: isHost ? 'host' : 'viewer',
-      position,
-      left,
-      right,
-      deviation: d,
-      share: Math.round((d / (left + right)) * 1e6) / 1e6,
+      ...(round.def.logEntry?.(round.task, sub) ?? {}),
       timeMs: stored.timeMs,
     })
-    if (!this.closeIfEveryoneCut()) {
+    if (!this.closeIfEveryoneLocked()) {
       this.listener?.progress()
       if (isHost) this.listener?.public()
     }
-    return { ok: true, played, position }
+    return { ok: true, played, locked: stored.locked }
   }
 
   /**
    * A round ends early only when the Host and every enrolled player in it who is connected right
-   * now have confirmed. Returns whether it closed.
+   * now have locked a submission. Returns whether it closed.
    */
-  private closeIfEveryoneCut(): boolean {
+  private closeIfEveryoneLocked(): boolean {
     const round = this.round
-    if (!round || round.closed || !round.cuts.has(this.host.id)) return false
-    for (const id of round.viewers) if (!round.cuts.has(id) && this.players.get(id)?.connected) return false
+    if (!round || round.closed || !round.entries.has(this.host.id)) return false
+    for (const id of round.viewers) if (!round.entries.has(id) && this.players.get(id)?.connected) return false
     this.closeRound()
     return true
   }
 
-  /** The deadline passed, or everybody connected cut. Computes the result; nothing is shown until the Host reveals it. */
+  /** The deadline passed, or everybody connected locked. Resolves the round; nothing is shown until the Host reveals it. */
   closeRound(): void {
     const round = this.round
     const g = this.game
@@ -529,51 +568,60 @@ export class Room {
     round.cancel?.()
     round.cancel = null
     const now = this.deps.now()
-    const scored = (id: string): ScoredCut | null => {
-      const c = round.cuts.get(id)
-      return c ? { left: c.left, right: c.right } : null
-    }
-    const viewers: Record<string, ScoredCut | null> = {}
-    for (const id of round.viewers) viewers[id] = scored(id)
-    const { state, result } = advanceGame(g.state, { host: scored(this.host.id), viewers })
+    const subs = new Map<string, unknown>()
+    subs.set(this.host.id, round.entries.get(this.host.id)?.sub ?? null)
+    for (const id of round.viewers) subs.set(id, round.entries.get(id)?.sub ?? null)
+    const outcomes = round.def.resolve(round.task, subs)
+    round.outcomes = outcomes
+    const entryOf = (id: string): Entry | null => (subs.get(id) === null ? null : (outcomes.get(id) ?? null))
+    const viewers: Record<string, Entry | null> = {}
+    for (const id of round.viewers) viewers[id] = entryOf(id)
+    const { state, result } = advanceGame(g.state, { host: entryOf(this.host.id), viewers }, { minEntries: round.def.facts.minEntries })
     g.state = state
     g.result = result
-    let viewerCuts = 0
-    let connectedOrCut = 0
+    let viewerEntries = 0
+    let connectedOrEntered = 0
     for (const id of round.viewers) {
-      const cut = round.cuts.has(id)
-      if (cut) viewerCuts++
-      if (cut || round.connectedAtOpen.has(id)) connectedOrCut++
+      const entered = viewers[id] !== null
+      if (entered) viewerEntries++
+      if (entered || round.connectedAtOpen.has(id)) connectedOrEntered++
     }
     this.deps.log({
       type: 'round_closed',
       room: this.code,
       game: g.id,
+      minigame: round.gameId,
       played: round.played,
       kind: round.spec.kind,
       number: round.spec.number,
       players: round.viewers.size,
       connectedAtOpen: round.connectedAtOpen.size,
-      connectedOrCut,
-      // Who could have cut: the statistics leave out absent viewers.
-      connectedIds: [...round.viewers].filter((id) => round.cuts.has(id) || round.connectedAtOpen.has(id)),
-      cuts: viewerCuts,
-      missed: round.viewers.size - viewerCuts,
-      hostCut: round.cuts.has(this.host.id),
+      connectedOrCut: connectedOrEntered,
+      // Who could have entered: the statistics leave out absent viewers.
+      connectedIds: [...round.viewers].filter((id) => viewers[id] !== null || round.connectedAtOpen.has(id)),
+      cuts: viewerEntries,
+      missed: round.viewers.size - viewerEntries,
+      hostCut: entryOf(this.host.id) !== null,
       early: now < round.deadline + this.deps.graceMs,
       durationMs: now - round.openedAt,
     })
     if (result.kind === 'qualifying') this.logQualifying(result, round)
-    else this.logFinal(result)
+    else this.logFinal(result, round)
     this.setPhase(result.kind === 'final' ? 'final-closed' : 'round-closed')
     this.listener?.all()
+  }
+
+  private logged(round: OpenRound, id: string): Record<string, unknown> | null {
+    const e = round.entries.get(id)
+    if (!e) return null
+    return round.def.logEntry?.(round.task, e.sub) ?? {}
   }
 
   private logQualifying(r: QualifyingResult, round: OpenRound): void {
     const g = this.game as GameRecord
     const base = { room: this.code, game: g.id, played: round.played }
     if (r.replay) {
-      this.deps.log({ type: 'nobody_cut', ...base, number: r.number })
+      this.deps.log({ type: 'nobody_cut', ...base, number: r.number, entries: r.results.length - r.missed.length })
       return
     }
     if (r.tie?.draw) {
@@ -590,30 +638,36 @@ export class Room {
       this.deps.log({ type: 'tie', ...base, tied: r.tie.tied, spots: r.tie.spots, resolvedBy: r.tie.resolvedBy })
     }
     if (r.hostSaved) {
+      const last = r.advancing[r.advancing.length - 1]
       this.deps.log({
         type: 'privilege_save',
         ...base,
-        hostMissed: r.hostCut === null,
-        hostDeviation: r.hostCut ? deviation(r.hostCut) : null,
-        lastAdvancingDeviation: r.lastAdvancing ? deviation(r.lastAdvancing) : null,
+        hostMissed: r.hostEntry === null,
+        hostRank: r.hostEntry ? r.hostEntry.rank : null,
+        lastAdvancingRank: r.lastAdvancing ? r.lastAdvancing.rank : null,
+        host: this.logged(round, this.host.id),
+        lastAdvancing: last ? this.logged(round, last) : null,
         saves: r.hostSaves,
       })
     }
     this.deps.log({ type: 'eliminated', ...base, players: r.eliminated, missed: r.missed, advancing: r.advancing.length, challenger: r.challenger })
   }
 
-  private logFinal(r: FinalResult): void {
+  private logFinal(r: FinalResult, round: OpenRound): void {
     const g = this.game as GameRecord
     this.deps.log({
       type: 'final_result',
       room: this.code,
       game: g.id,
+      minigame: round.gameId,
       challenger: r.challenger,
       winner: r.winner,
       reason: r.reason,
       capOn: r.capOn,
-      hostDeviation: r.hostCut ? deviation(r.hostCut) : null,
-      challengerDeviation: r.challengerCut ? deviation(r.challengerCut) : null,
+      hostRank: r.hostEntry ? r.hostEntry.rank : null,
+      challengerRank: r.challengerEntry ? r.challengerEntry.rank : null,
+      host: this.logged(round, this.host.id),
+      challengerEntry: this.logged(round, r.challenger),
       hostSaves: r.hostSaves,
     })
   }
@@ -624,22 +678,19 @@ export class Room {
     const round = this.round as OpenRound
     const result = g.result as RoundResult
     const now = this.deps.now()
-    const cutView = (id: string): CutView | null => {
-      const c = round.cuts.get(id)
-      return c ? { position: c.position, left: c.left, right: c.right } : null
-    }
+    const viewOf = (id: string): unknown | null => round.entries.get(id)?.view ?? null
     if (result.kind === 'qualifying') {
       const advancing = new Set(result.advancing)
       for (const r of result.results) {
         const p = this.players.get(r.id)
-        if (p) p.lastResult = { kind: 'qualifying', number: result.number, cut: cutView(r.id), advanced: r.advanced }
+        if (p) p.lastResult = { kind: 'qualifying', number: result.number, game: round.gameId, entry: viewOf(r.id), advanced: r.advanced }
       }
-      this.host.lastResult = { kind: 'qualifying', number: result.number, cut: cutView(this.host.id), advanced: true }
+      this.host.lastResult = { kind: 'qualifying', number: result.number, game: round.gameId, entry: viewOf(this.host.id), advanced: true }
       const drawCandidates = new Set(result.tie?.draw?.candidates ?? [])
       const drawWinners = new Set(result.tie?.draw?.winners ?? [])
       for (const r of result.results) {
         g.you.set(r.id, {
-          cut: cutView(r.id),
+          entry: viewOf(r.id),
           rank: r.rank,
           advanced: advancing.has(r.id),
           drawn: drawCandidates.has(r.id) ? (drawWinners.has(r.id) ? 'won' : 'lost') : null,
@@ -647,12 +698,10 @@ export class Room {
       }
       for (const id of result.eliminated) g.eliminatedAt.set(id, now)
     } else {
-      const hostCut = cutView(this.host.id)
-      const chCut = cutView(result.challenger)
       const number = g.state.plan.length
-      this.host.lastResult = { kind: 'final', number, cut: hostCut, advanced: result.winner !== 'challenger' }
+      this.host.lastResult = { kind: 'final', number, game: round.gameId, entry: viewOf(this.host.id), advanced: result.winner !== 'challenger' }
       const ch = this.players.get(result.challenger)
-      if (ch) ch.lastResult = { kind: 'final', number, cut: chCut, advanced: result.winner !== 'host' }
+      if (ch) ch.lastResult = { kind: 'final', number, game: round.gameId, entry: viewOf(result.challenger), advanced: result.winner !== 'host' }
     }
     g.shown = g.state
     g.revealedAt = now
@@ -663,6 +712,14 @@ export class Room {
       this.deps.log({ type: 'game_ended', room: this.code, game: g.id, absent })
     }
     this.listener?.all()
+  }
+
+  /** The game's picture of the round, for the reveal: every participant's submission, the marked ones. */
+  private showOf(round: OpenRound, marked: ReadonlySet<string>): unknown {
+    const subs = new Map<string, unknown>()
+    subs.set(this.host.id, round.entries.get(this.host.id)?.sub ?? null)
+    for (const id of round.viewers) subs.set(id, round.entries.get(id)?.sub ?? null)
+    return round.def.show(round.task, subs, round.outcomes ?? new Map(), { marked, host: this.host.id })
   }
 
   /* ---------- Snapshots ---------- */
@@ -703,6 +760,11 @@ export class Room {
     return { viewersJoined, botsJoined, lateViewers, remaining: new Set(g?.shown.remaining ?? []) }
   }
 
+  /** The game the room plays now (a round exists) or next. */
+  private nextGame(): string {
+    return this.round?.gameId ?? this.gameIdToPlay
+  }
+
   private buildSnapshot(p: Player, ctx: Context): Snapshot {
     const g = this.game
     return {
@@ -712,6 +774,7 @@ export class Room {
       viewersJoined: ctx.viewersJoined,
       botsJoined: ctx.botsJoined,
       lateViewers: ctx.lateViewers,
+      next: this.nextGame(),
       game: g && this.phase !== 'lobby' ? this.gameView(g, p) : null,
     }
   }
@@ -743,20 +806,22 @@ export class Room {
       replay: round.spec.replay,
       lastPlanned: round.spec.lastPlanned,
       places: round.spec.places,
-      cakeSeed: round.spec.cakeSeed,
-      durationMs: this.deps.roundMs,
+      game: round.gameId,
+      seed: round.spec.seed,
+      task: round.publicTask,
+      durationMs: round.durationMs,
       endsInMs: open ? Math.max(0, round.deadline - this.deps.now()) : 0,
       open,
-      cutCount: round.cuts.size,
+      lockedCount: round.entries.size,
       playerCount: round.viewers.size + 1,
-      hostCut: round.cuts.has(this.host.id),
+      hostLocked: round.entries.has(this.host.id),
     }
   }
 
   private roundView(base: PublicRound, p: Player): RoundView {
     const round = this.round as OpenRound
-    const yours = round.cuts.get(p.id)
-    return { ...base, youPlay: round.viewers.has(p.id), yourCut: yours ? { position: yours.position } : null }
+    const yours = round.entries.get(p.id)
+    return { ...base, youPlay: round.viewers.has(p.id), yours: yours ? yours.locked : null }
   }
 
   private revealView(g: GameRecord, p: Player): RevealView | null {
@@ -769,39 +834,35 @@ export class Room {
     const round = this.round
     if (this.phase !== 'revealed' || !result || result.kind !== 'qualifying' || !round) return null
     if (!g.revealCache) {
-      const cutView = (id: string): CutView | null => {
-        const c = round.cuts.get(id)
-        return c ? { position: c.position, left: c.left, right: c.right } : null
-      }
-      const spread = new Array<number>(round.cake.width + 1).fill(0)
-      const viewerCuts: Array<{ position: number; advanced: boolean }> = []
+      const viewOf = (id: string): unknown | null => round.entries.get(id)?.view ?? null
       const advancing = new Set(result.advancing)
-      for (const id of round.viewers) {
-        const c = round.cuts.get(id)
-        if (!c) continue
-        spread[c.position] = (spread[c.position] as number) + 1
-        viewerCuts.push({ position: c.position, advanced: advancing.has(id) })
+      const viewerEntries: Array<{ entry: unknown; advanced: boolean }> = []
+      for (const r of result.results) {
+        const e = round.entries.get(r.id)
+        if (e && r.entry) viewerEntries.push({ entry: e.view, advanced: advancing.has(r.id) })
       }
-      const ranked = result.results.filter((r) => r.cut)
+      const ranked = result.results.filter((r) => r.entry)
       const deciding = result.next === 'final' && !result.replay
       g.revealCache = {
         played: round.played,
         number: result.number,
-        cakeSeed: result.cakeSeed,
+        game: round.gameId,
+        seed: result.seed,
+        task: round.publicTask,
         replay: result.replay,
         places: result.places,
         players: round.viewers.size,
-        cutCount: ranked.length,
+        entries: ranked.length,
         missedCount: result.missed.length,
         advancing: result.advancing.length,
         eliminated: result.eliminated.length,
-        host: cutView(this.host.id),
+        host: viewOf(this.host.id),
         hostSaved: result.hostSaved,
         hostSaves: result.hostSaves,
-        lastAdvancing: result.advancing.length ? cutView(result.advancing[result.advancing.length - 1] as string) : null,
-        best: ranked.length ? cutView((ranked[0] as { id: string }).id) : null,
-        lines: deciding || viewerCuts.length <= 8 ? viewerCuts.sort((a, b) => a.position - b.position) : null,
-        spread,
+        lastAdvancing: result.advancing.length ? viewOf(result.advancing[result.advancing.length - 1] as string) : null,
+        best: ranked.length ? viewOf((ranked[0] as { id: string }).id) : null,
+        lines: deciding || viewerEntries.length <= 8 ? viewerEntries : null,
+        show: this.showOf(round, advancing),
         tie: result.tie
           ? {
               tied: result.tie.tied.length,
@@ -823,15 +884,18 @@ export class Room {
     const round = this.round
     if (this.phase !== 'finished' || !result || result.kind !== 'final' || !round) return null
     if (!g.finalCache) {
-      const cutView = (id: string): CutView | null => {
-        const c = round.cuts.get(id)
-        return c ? { position: c.position, left: c.left, right: c.right } : null
-      }
+      const viewOf = (id: string): unknown | null => round.entries.get(id)?.view ?? null
+      const winners = new Set<string>()
+      if (result.winner !== 'challenger') winners.add(this.host.id)
+      if (result.winner !== 'host') winners.add(result.challenger)
       g.finalCache = {
         played: round.played,
-        cakeSeed: result.cakeSeed,
-        host: cutView(this.host.id),
-        challenger: cutView(result.challenger),
+        game: round.gameId,
+        seed: result.seed,
+        task: round.publicTask,
+        host: viewOf(this.host.id),
+        challenger: viewOf(result.challenger),
+        show: this.showOf(round, winners),
         winner: result.winner,
         reason: result.reason,
         capOn: result.capOn,
@@ -868,17 +932,18 @@ export class Room {
       viewersJoined: ctx.viewersJoined,
       botsJoined: ctx.botsJoined,
       lateViewers: ctx.lateViewers,
+      next: this.nextGame(),
       game,
     }
   }
 
-  /** The Host's control: the stage's view plus the Host's own cut. */
+  /** The Host's control: the stage's view plus the Host's own submission. */
   controlSnapshot(controllers: number): ControlSnapshot {
     const round = this.round
-    const mine = round && this.game ? round.cuts.get(this.host.id) : undefined
+    const mine = round && this.game ? round.entries.get(this.host.id) : undefined
     return {
       ...this.stageSnapshot(),
-      yourCut: mine && round ? { played: round.played, position: mine.position } : null,
+      yours: mine && round ? { played: round.played, locked: mine.locked } : null,
       controllers,
     }
   }
@@ -889,9 +954,9 @@ export class Room {
     const ctx = this.context()
     return {
       played: r?.played ?? -1,
-      cutCount: r?.cuts.size ?? 0,
+      lockedCount: r?.entries.size ?? 0,
       playerCount: r ? r.viewers.size + 1 : 0,
-      hostCut: r ? r.cuts.has(this.host.id) : false,
+      hostLocked: r ? r.entries.has(this.host.id) : false,
       viewersJoined: ctx.viewersJoined,
       botsJoined: ctx.botsJoined,
     }

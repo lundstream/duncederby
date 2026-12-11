@@ -86,7 +86,7 @@ async function scenarioRun(scenario, seed, games) {
   const run = rehearse(created.room, ['--scenario', scenario, '--seed', String(seed), '--games', String(games)])
   await host.until((s) => s.viewersJoined === (scenario === 'mixed' ? 7 : 8), 30_000)
   const bots = host.last.botsJoined
-  await driveHost(host, { games, cut: (s) => cakeInfo(s.game.round.cakeSeed).unique[4] })
+  await driveHost(host, { games, cut: (s) => cakeInfo(s.game.round.seed).unique[4] })
   const code = await run.exited
   host.socket.disconnect()
   fs.writeFileSync(path.join(outDir, `rehearse-${scenario}.log`), `${run.lines.map(mask).join('\n')}\n`)
@@ -179,7 +179,7 @@ try {
       let saves = 0
       for (let guard = 0; guard < 8; guard++) {
         const open = await watcher.until((s) => s.game?.round?.open && s.game.round.played === played, 30_000)
-        const k = cakeInfo(open.game.round.cakeSeed)
+        const k = cakeInfo(open.game.round.seed)
         // The Host cuts badly in the first round (a save is likely) and well afterwards.
         await hostCut(control, k.cake, k.unique[guard === 0 ? 20 : 0])
         await waitLive(stage, 'Cuts are in', 30_000)

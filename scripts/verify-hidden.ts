@@ -14,11 +14,10 @@
  */
 import { mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { bestCut, generateCake } from '../shared/src/half-baked/cake.ts'
-import { C2S } from '../shared/src/protocol.ts'
+import { bestCut, generateCake } from '../games/half-baked/cake.ts'
 import { createGameServer } from '../server/src/app.ts'
 import { DEFAULTS } from '../server/src/config.ts'
-import { createRoom, joinViewer, openHost, sleep } from './lib/clients.ts'
+import { createRoom, joinViewer, openHost, sendCut, sleep } from './lib/clients.ts'
 // @ts-expect-error: the CDP driver is plain JavaScript without types
 import { launch } from './lib/cdp.mjs'
 
@@ -74,19 +73,19 @@ async function run(hostPick: 'best' | 'worst'): Promise<Record<string, string>> 
     const open = await host.until((s) => s.phase === 'round-open', 5000)
     const round = open.game?.round
     if (!round) throw new Error('no round')
-    const cake = generateCake(round.cakeSeed)
+    const cake = generateCake(round.seed)
     const best = bestCut(cake).cut
     const away = (k: number): number => (best + k <= cake.width ? best + k : best - k)
     // Three viewers cut, then the Host; the fourth viewer's cut comes after the first checkpoint, so
     // the round is still open for it.
-    for (const [i, v] of viewers.slice(0, 3).entries()) await v.send(C2S.cut, { played: round.played, position: away(1 + 2 * i) })
+    for (const [i, v] of viewers.slice(0, 3).entries()) await sendCut(v, round.played, away(1 + 2 * i))
     await sleep(300)
     await host.cut(hostPick === 'best' ? best : away(30))
     await page.waitFor('document.getElementById("live").textContent.includes("Host: cut locked")', 5000)
     await sleep(300)
     shots.open = await page.evaluate(HASH(true))
     await page.screenshot(`.verify/hidden-${hostPick}-1-open.png`)
-    await viewers[3]?.send(C2S.cut, { played: round.played, position: away(7) })
+    if (viewers[3]) await sendCut(viewers[3], round.played, away(7))
     await host.until((s) => s.phase === 'round-closed', 5000)
     await page.waitFor('document.getElementById("live").textContent.includes("Cuts are in")', 5000)
     await sleep(300)

@@ -42,8 +42,8 @@ import { cakeInfo, hostCut, live, phoneCut, press, rectOf, tapElement, text, wai
 const require = createRequire(import.meta.url)
 const { PNG } = require('pngjs')
 const { PALETTES } = await import('../shared/src/profile/palettes.ts')
-const { C2S } = await import('../shared/src/protocol.ts')
-const { createRoom, driveHost, joinViewer, openHost, openStage } = await import('./lib/clients.ts')
+// (The socket messages are sent through the helpers in lib/clients.ts.)
+const { createRoom, driveHost, joinViewer, openHost, openStage, sendCut } = await import('./lib/clients.ts')
 const { startBots } = await import('./bots.ts')
 
 const base = (process.argv[2] ?? process.env.VERIFY_BASE ?? 'http://localhost:8090').replace(/\/+$/, '')
@@ -227,7 +227,7 @@ try {
     () => false,
   )
   check('each phone gives its own start cue ("Cut now" on a bright band)', cueSeen)
-  const k1 = cakeInfo(r1.cakeSeed)
+  const k1 = cakeInfo(r1.seed)
   await capture('g1-r1-open')
   for (const [i, p] of phones.entries()) await phoneCut(p, k1.cake, k1.unique[i])
   check('eight phones confirm their cuts by touch ("Cut locked" only after the server acknowledged)', true)
@@ -275,7 +275,7 @@ try {
   /* ---- Round 2: 4 viewers, 2 advance; a spectator reloads, a late phone joins ---- */
   await press(control, 'Next round', (ms) => waitLive(stage, 'Round 2', ms))
   const r2 = await roundOpen(1)
-  const k2 = cakeInfo(r2.cakeSeed)
+  const k2 = cakeInfo(r2.seed)
   // G was eliminated in round 1: its page reloads mid-game.
   await byName.G.goto(links.player)
   await waitLive(byName.G, 'You are out', 8000)
@@ -319,7 +319,7 @@ try {
   /* ---- Round 3: 2 viewers, the Host misses ---- */
   await press(control, 'Next round', (ms) => waitLive(stage, 'Round 3', ms))
   const r3 = await roundOpen(2)
-  const k3 = cakeInfo(r3.cakeSeed)
+  const k3 = cakeInfo(r3.seed)
   await phoneCut(byName.A, k3.cake, k3.unique[0])
   await phoneCut(byName.B, k3.cake, k3.unique[1])
   // The Host does not cut: the round runs out its clock.
@@ -339,7 +339,7 @@ try {
   /* ---- The final: an exact tie after a save goes to the Challenger ---- */
   await press(control, 'Final', (ms) => waitLive(stage, 'Final', ms))
   const fin = await roundOpen(3)
-  const kf = cakeInfo(fin.cakeSeed)
+  const kf = cakeInfo(fin.seed)
   await phoneCut(byName.A, kf.cake, kf.unique[2])
   await hostCut(control, kf.cake, kf.unique[2])
   await waitLive(stage, 'Cuts are in')
@@ -380,7 +380,7 @@ try {
   let played = 0
   for (let guard = 0; guard < 8; guard++) {
     const r = await roundOpen(played)
-    const k = cakeInfo(r.cakeSeed)
+    const k = cakeInfo(r.seed)
     const texts = await Promise.all(all9.map(live))
     const cutting = all9.filter((_, i) => /^(Cut now|Drag to aim)/.test(texts[i]))
     for (const [i, p] of cutting.entries()) await phoneCut(p, k.cake, k.unique[i])
@@ -404,11 +404,11 @@ try {
     sockets.push(host, v)
     await host.start()
     const open = await v.until((s) => s.phase === 'round-open' || s.phase === 'final-open', 10_000)
-    const reply = await v.send(C2S.cut, { played: open.game.round.played, position: 7 })
+    const reply = await sendCut(v, open.game.round.played, 7)
     // The Host cuts too: the round closes at once and every client gets a snapshot that holds the cut.
     await host.until((s) => s.game?.round?.open === true, 10_000)
     await host.cut(9)
-    const locked = await v.until((s) => s.game?.round?.yourCut?.position === 7, 10_000)
+    const locked = await v.until((s) => s.game?.round?.yours?.position === 7, 10_000)
     check(
       'a client forced to long polling completes a confirmed cut',
       reply?.ok && locked && v.socket.io.engine.transport.name === 'polling',
@@ -431,7 +431,7 @@ try {
   await driveHost(knownHost, {
     games: 2,
     cut: (s) => {
-      const k = cakeInfo(s.game.round.cakeSeed)
+      const k = cakeInfo(s.game.round.seed)
       return k.unique[4]
     },
   })

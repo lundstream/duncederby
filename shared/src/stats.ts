@@ -178,7 +178,8 @@ export function summarizeGames(events: readonly LogLine[]): GameStats[] {
         if (qualifying) w.sawQualifying = true
         break
       }
-      case 'cut': {
+      case 'cut':
+      case 'entry': {
         if (!w || e.role !== 'viewer') break
         const player = str(e.player)
         w.seen.add(player)

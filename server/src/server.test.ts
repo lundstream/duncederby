@@ -5,10 +5,10 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { bestCut, generateCake } from '@duncederby/shared/half-baked/cake.ts'
+import { bestCut, generateCake } from '../../games/half-baked/cake.ts'
 import { C2S, type Reply, S2C, type Snapshot } from '@duncederby/shared/protocol.ts'
 import { afterEach, describe, expect, it } from 'vitest'
-import { type HostClient, type ViewerClient, createRoom, joinViewer, openClient, openHost, openStage, sleep } from '../../scripts/lib/clients.ts'
+import { type HostClient, type ViewerClient, createRoom, joinViewer, openClient, openHost, openStage, sendCut, sleep } from '../../scripts/lib/clients.ts'
 import { createGameServer, type GameServer } from './app.ts'
 import { DEFAULTS, type ServerConfig } from './config.ts'
 import { token } from './test-helpers.ts'
@@ -126,7 +126,7 @@ describe('server: the Host credential', () => {
     expect(await v.send(C2S.reveal, { game: 'g', played: 0 })).toEqual({ ok: false, error: 'not-host' })
     const stage = track(await openStage((server as GameServer).url, room, { transports: ['websocket'] }))
     expect(await stage.send(C2S.start)).toEqual({ ok: false, error: 'not-host' })
-    expect(await stage.send(C2S.cut, { played: 0, position: 3 })).toEqual({ ok: false, error: 'not-playing' })
+    expect(await sendCut(stage, 0, 3)).toEqual({ ok: false, error: 'not-playing' })
     const anonymous = track(await openClient((server as GameServer).url, token(5), { transports: ['websocket'] }))
     expect(await anonymous.send(C2S.start)).toEqual({ ok: false, error: 'not-joined' })
     // A control hello with neither a secret nor a session is refused.
@@ -202,19 +202,19 @@ describe('server: a round over sockets', () => {
     const open = await a.until((x) => x.phase === 'round-open', 5000)
     const round = open.game?.round
     if (!round) throw new Error('no round')
-    const best = bestCut(generateCake(round.cakeSeed)).cut
-    expect(await a.send(C2S.cut, { played: round.played, position: best })).toEqual({ ok: true, played: round.played, position: best })
-    await b.send(C2S.cut, { played: round.played, position: 1 })
+    const best = bestCut(generateCake(round.seed)).cut
+    expect(await sendCut(a, round.played, best)).toEqual({ ok: true, played: round.played, position: best })
+    await sendCut(b, round.played, 1)
     a.socket.disconnect()
     await host.until((x) => x.phase === 'round-closed', 5000)
     await host.advance()
     const reveal = (await host.until((x) => x.phase === 'revealed', 5000)).game?.reveal
-    expect(reveal).toMatchObject({ cutCount: 2, missedCount: 0, advancing: 1, eliminated: 1 })
-    expect(reveal?.best?.position).toBe(best)
+    expect(reveal).toMatchObject({ entries: 2, missedCount: 0, advancing: 1, eliminated: 1 })
+    expect((reveal?.best as { position: number } | null)?.position).toBe(best)
     const back = await viewer(room, 1)
     const snap = await back.until((x) => x.phase === 'revealed', 5000)
     expect(snap.you.status).toBe('challenger')
-    expect(snap.game?.reveal?.you).toMatchObject({ advanced: true, rank: 1, cut: { position: best } })
+    expect(snap.game?.reveal?.you).toMatchObject({ advanced: true, rank: 1, entry: { position: best } })
     expect(s.memory.events.filter((e) => e.type === 'connection' && e.connected === false && e.role === 'viewer')).toHaveLength(1)
   })
 
@@ -226,13 +226,13 @@ describe('server: a round over sockets', () => {
     await host.start()
     const round = (await a.until((x) => x.phase === 'round-open', 5000)).game?.round
     if (!round) throw new Error('no round')
-    await a.send(C2S.cut, { played: round.played, position: 12 })
+    await sendCut(a, round.played, 12)
     a.socket.disconnect()
     const again = await viewer(room, 1)
     const snap = await again.until((x) => x.phase === 'round-open', 5000)
-    expect(snap.game?.round?.yourCut).toEqual({ position: 12 })
+    expect(snap.game?.round?.yours).toEqual({ position: 12 })
     expect(snap.you.status).toBe('playing')
-    expect(await again.send(C2S.cut, { played: round.played, position: 30 })).toEqual({ ok: true, played: round.played, position: 12 })
+    expect(await sendCut(again, round.played, 30)).toEqual({ ok: true, played: round.played, position: 12 })
   })
 
   it('lets the newest tab of a device win and tells the old one', async () => {
@@ -256,7 +256,9 @@ describe('server: a round over sockets', () => {
     expect(await a.send(C2S.hello, { token: token(1), role: 'viewer', room: 'AEIO' })).toEqual({ ok: false, error: 'no-room' })
     expect(await a.send(C2S.hello, { token: token(1), role: 'host' })).toEqual({ ok: false, error: 'bad-request' })
     await a.send(C2S.hello, { token: token(1), role: 'viewer', room })
-    const replies = await Promise.all(Array.from({ length: 40 }, () => a.socket.timeout(3000).emitWithAck(C2S.cut, { played: 0, position: 1 })))
+    const replies = await Promise.all(
+      Array.from({ length: 40 }, () => a.socket.timeout(3000).emitWithAck(C2S.submit, { played: 0, submission: { position: 1 } })),
+    )
     expect(replies.filter((r: Reply) => !r.ok && r.error === 'rate-limited').length).toBeGreaterThan(10)
   })
 
@@ -269,13 +271,13 @@ describe('server: a round over sockets', () => {
     await host.start()
     const round = (await a.until((x) => x.phase === 'round-open', 5000)).game?.round
     const progress = new Promise((resolve) => stage.socket.once(S2C.progress, resolve))
-    await a.send(C2S.cut, { played: round?.played, position: 3 })
-    expect(await progress).toMatchObject({ cutCount: 1, playerCount: 3, hostCut: false })
+    await sendCut(a, round?.played ?? -1, 3)
+    expect(await progress).toMatchObject({ lockedCount: 1, playerCount: 3, hostLocked: false })
     await host.until((x) => x.phase === 'round-open', 5000)
     await host.cut(9)
-    const after = await stage.until((x) => x.game?.round?.hostCut === true, 5000)
+    const after = await stage.until((x) => x.game?.round?.hostLocked === true, 5000)
     expect(JSON.stringify(after)).not.toContain('"position":9')
-    expect(host.last?.yourCut).toMatchObject({ position: 9 })
+    expect(host.last?.yours).toMatchObject({ locked: { position: 9 } })
   })
 
   it('completes a confirmed cut over long polling only', async () => {
@@ -287,9 +289,9 @@ describe('server: a round over sockets', () => {
     await host.start()
     const round = (await polling.until((x) => x.phase === 'round-open', 5000)).game?.round
     if (!round) throw new Error('no round')
-    expect(await polling.send(C2S.cut, { played: round.played, position: 5 })).toEqual({ ok: true, played: round.played, position: 5 })
-    const locked = await polling.until((x) => x.game?.round?.yourCut?.position === 5, 5000)
-    expect(locked.game?.round?.yourCut).toEqual({ position: 5 })
+    expect(await sendCut(polling, round.played, 5)).toEqual({ ok: true, played: round.played, position: 5 })
+    const locked = await polling.until((x) => (x.game?.round?.yours as { position: number } | null)?.position === 5, 5000)
+    expect(locked.game?.round?.yours).toEqual({ position: 5 })
     expect(polling.socket.io.engine.transport.name).toBe('polling')
   })
 })
@@ -304,8 +306,8 @@ describe('server: a pending reveal survives the controls going away', () => {
     await host.start()
     const round = (await a.until((x) => x.phase === 'round-open', 5000)).game?.round
     if (!round) throw new Error('no round')
-    await a.send(C2S.cut, { played: round.played, position: 4 })
-    await b.send(C2S.cut, { played: round.played, position: 40 })
+    await sendCut(a, round.played, 4)
+    await sendCut(b, round.played, 40)
     await host.until((x) => x.phase === 'round-open', 5000)
     await host.cut(20)
     await host.until((x) => x.phase === 'round-closed', 5000)

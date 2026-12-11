@@ -12,7 +12,7 @@ import {
   splitAt,
   type Cake,
 } from './cake.ts'
-import { hashSeed } from '../profile/rng.ts'
+import { hashSeed } from '@duncederby/shared/profile/rng.ts'
 import { judgeCut } from './scoring.ts'
 
 const SEEDS = Array.from({ length: 200 }, (_, i) => i * 7919 + 1)

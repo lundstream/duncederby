@@ -2,8 +2,8 @@
  * Cakes by seed, generated once and prepared for a stage layout. Every client generates the same
  * cake from the round's seed that the server scores against.
  */
-import { generateCake } from '@duncederby/shared/half-baked/cake.ts'
-import { type PreparedCake, type StageLayout, prepareCake } from '../half-baked/scene.ts'
+import { generateCake } from './cake.ts'
+import { type PreparedCake, type StageLayout, prepareCake } from './scene.ts'
 
 const cache = new Map<string, PreparedCake>()
 

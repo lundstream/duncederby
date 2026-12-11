@@ -1,9 +1,10 @@
 /**
  * What the Host's control page shows and offers, as pure functions of its snapshot. Kept free of
- * the DOM so the rules are unit tested (view.test.ts).
+ * the DOM so the rules are unit tested (view.test.ts). The Host's own entry is the round's game
+ * input on the pad (see the game's client part).
  */
 import { type ControlSnapshot, type ErrorCode, roundTitle, viewersLine } from '@duncederby/shared/protocol.ts'
-import type { CutState } from '../common/net.ts'
+import type { GameClient } from '../kit/contract.ts'
 
 export type ActionKind = 'start' | 'reveal' | 'next' | 'play-again'
 
@@ -14,8 +15,10 @@ export interface ControlAction {
   key: 'Space' | 'Enter'
 }
 
-/** The one action of the moment, or null while a round is open (the Host can only cut). */
-export function controlAction(s: ControlSnapshot | null): ControlAction | null {
+type Words = Pick<GameClient, 'words'> | null
+
+/** The one action of the moment, or null while a round is open (the Host can only play). */
+export function controlAction(s: ControlSnapshot | null, game: Words = null): ControlAction | null {
   if (!s) return null
   switch (s.phase) {
     case 'lobby':
@@ -25,7 +28,7 @@ export function controlAction(s: ControlSnapshot | null): ControlAction | null {
       return { kind: 'reveal', label: 'Reveal', key: 'Space' }
     case 'revealed': {
       const rv = s.game?.reveal
-      const label = rv?.next === 'final' ? 'Final' : rv?.replay ? 'New cake' : 'Next round'
+      const label = rv?.next === 'final' ? 'Final' : rv?.replay ? (game?.words.replayShort ?? 'New round') : 'Next round'
       return { kind: 'next', label, key: 'Space' }
     }
     case 'finished':
@@ -36,8 +39,9 @@ export function controlAction(s: ControlSnapshot | null): ControlAction | null {
 }
 
 /** A one-line description of the current state for the control page. */
-export function controlStatus(s: ControlSnapshot | null, timeLeftMs: number, cutCount: number): string {
+export function controlStatus(s: ControlSnapshot | null, timeLeftMs: number, lockedCount: number, game: Words = null): string {
   if (!s) return 'Connecting'
+  const w = game?.words
   const g = s.game
   const r = g?.round
   switch (s.phase) {
@@ -46,15 +50,20 @@ export function controlStatus(s: ControlSnapshot | null, timeLeftMs: number, cut
     case 'round-open':
     case 'final-open':
       if (!r) return ''
-      return `${roundTitle(r)} is open · ${Math.ceil(timeLeftMs / 1000)} s · ${cutCount} of ${r.playerCount} cut`
+      return `${roundTitle(r)} is open · ${Math.ceil(timeLeftMs / 1000)} s · ${lockedCount} of ${r.playerCount} ${w?.entered ?? 'in'}`
     case 'round-closed':
     case 'final-closed':
       if (!r) return ''
-      return `${roundTitle(r)}: the cuts are in. Reveal when you are ready.`
+      return `${roundTitle(r)}: the ${w?.entries ?? 'entries'} are in. Reveal when you are ready.`
     case 'revealed': {
       const rv = g?.reveal
       if (!rv) return ''
-      const head = rv.replay ? 'nobody cut, a new cake is next' : rv.next === 'final' ? 'the Challenger is found' : `${rv.advancing} advance`
+      const replay = (w?.replay ?? 'Nobody entered · new round').split(' · ')
+      const head = rv.replay
+        ? `${(replay[0] ?? '').toLowerCase()}, a ${replay[1]?.replace(/^new /, 'new ') ?? 'new round'} is next`
+        : rv.next === 'final'
+          ? 'the Challenger is found'
+          : `${rv.advancing} advance`
       return `Round ${rv.number} revealed: ${head}.${rv.hostSaved ? ' Saved by streamer privilege.' : ''}`
     }
     case 'finished': {
@@ -67,6 +76,12 @@ export function controlStatus(s: ControlSnapshot | null, timeLeftMs: number, cut
   }
 }
 
+/** Whether the Host's own input (the round's game on the pad) shows: only while a round is open. */
+export function inputOpen(s: ControlSnapshot | null): boolean {
+  const r = s?.game?.round
+  return !!s && !!r && r.open && (s.phase === 'round-open' || s.phase === 'final-open')
+}
+
 /** "8 viewers · 7 test bots" (and who joined late), from the live counts. */
 export function controlCounts(s: ControlSnapshot | null, viewers: number, bots: number): string {
   if (!s) return ''
@@ -74,24 +89,6 @@ export function controlCounts(s: ControlSnapshot | null, viewers: number, bots: 
   const g = s.game
   const inGame = g && s.phase !== 'lobby' ? ` This game: ${viewersLine(g.n, g.bots)}.` : ''
   return `Connected: ${viewersLine(viewers, bots)}.${inGame}${late}`
-}
-
-export interface PadScreen {
-  headline: string
-  interactive: boolean
-  confirm: boolean
-}
-
-/** The Host's cut pad while a round is open, or null when there is nothing to cut. */
-export function padScreen(s: ControlSnapshot | null, local: { cut: CutState; aimed: boolean; timeUp: boolean }): PadScreen | null {
-  const r = s?.game?.round
-  if (!s || !r || !r.open || (s.phase !== 'round-open' && s.phase !== 'final-open')) return null
-  if (local.cut === 'locked') return { headline: 'Cut locked', interactive: false, confirm: false }
-  if (local.cut === 'sending') return { headline: 'Sending your cut', interactive: false, confirm: false }
-  if (local.cut === 'failed') return { headline: 'Too late', interactive: false, confirm: false }
-  if (local.timeUp) return { headline: 'Time is up', interactive: false, confirm: false }
-  if (local.aimed) return { headline: 'Tap Confirm', interactive: true, confirm: true }
-  return { headline: 'Drag to aim', interactive: true, confirm: false }
 }
 
 /** Why the controls cannot be used, for an error from the server. */
@@ -104,6 +101,8 @@ export function controlError(error: ErrorCode | null | undefined): string {
       return 'These controls are not valid any more: the link was revoked or replaced. Open the newest control link.'
     case 'too-many-controls':
       return 'The controls are open on too many devices. Close one and reload.'
+    case 'no-game':
+      return 'The game this room plays is not on the server any more. Create a new room.'
     case 'rate-limited':
       return 'Too many messages. Wait a moment.'
     default:

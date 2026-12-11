@@ -2,26 +2,28 @@
  * What the phone shows, as a pure function of the snapshot and the phone's own state. The largest
  * text on every screen (the headline) says what the player should do or what just happened.
  *
+ * While a round the player plays is open, the screen is the game's input (scene `input`); every
+ * other moment is the format's (Elimination) screen here, with the game's picture of the task or of
+ * the outcome under the headline and the game's words for its entries.
+ *
  * Kept free of the DOM so the rules of the phone's screens are unit tested (view.test.ts).
  */
-import { type CutView, type ErrorCode, type Snapshot, tieLine } from '@duncederby/shared/protocol.ts'
-import type { ConnectionStatus, CutState } from '../common/net.ts'
-import { splitText } from '../common/split.ts'
+import { type ErrorCode, type Snapshot, tieLine } from '@duncederby/shared/protocol.ts'
+import type { ConnectionStatus } from '../common/net.ts'
+import type { GameClient, Mark } from '../kit/contract.ts'
+
+/** What the view needs of the game: its words and how it writes an entry. */
+export type GameText = Pick<GameClient, 'words' | 'entryText'>
 
 export type PhoneScene =
   /** Nothing but text (and the wordmark in the lobby). */
   | { kind: 'text'; logo?: boolean }
-  /** The cake on its plate, to aim and cut (or to watch the round). */
-  | { kind: 'cut'; interactive: boolean }
-  /** A settled reveal: the cake with lines. */
-  | {
-      kind: 'lines'
-      cakeSeed: number
-      host: CutView | null
-      you: CutView | null
-      others: Array<{ position: number; advanced: boolean }> | null
-      final: boolean
-    }
+  /** The game's input takes the screen. */
+  | { kind: 'input' }
+  /** The game's picture of the task (watching, or waiting for the reveal). */
+  | { kind: 'task' }
+  /** The game's picture of the outcome, with these entries marked. */
+  | { kind: 'result'; marks: Mark[]; others: Array<{ entry: unknown; advanced: boolean }> | null; final: boolean }
   /** The Challenger lost the final: the dunce cap. */
   | { kind: 'cap' }
 
@@ -35,22 +37,13 @@ export interface PhoneScreen {
   stamp?: boolean
   /** Show the round clock. */
   clock?: boolean
-  /** The Confirm button (after aiming). */
-  confirm?: boolean
-  /** The round just started on this phone: the headline sits on a bright band. */
-  cue?: boolean
 }
 
 export interface PhoneLocal {
   status: ConnectionStatus
   error: ErrorCode | null
-  cut: CutState
-  /** The player has aimed and released: the cut waits for Confirm. */
-  aimed: boolean
-  /** The phone's own start cue is showing (the first moments of a round it plays). */
-  cue?: boolean
-  /** The phone's own clock reached zero: confirming is over. */
-  timeUp?: boolean
+  /** The player's submission for the open round is locked (acknowledged by the server). */
+  locked?: boolean
 }
 
 export const LATE_HEADLINE = ['Spectating ·', 'You play', 'next game']
@@ -63,7 +56,18 @@ const ERRORS: Partial<Record<ErrorCode, string[]>> = {
   'rate-limited': ['Slow down'],
 }
 
-export function phoneScreen(s: Snapshot | null, local: PhoneLocal): PhoneScreen {
+/** "Round 2: 4 advance", "Final: you vs the Host", or the game's replay line. */
+export function roundIntro(r: { kind: 'qualifying' | 'final'; replay: boolean; number: number; places: number }, game: GameText | null): string {
+  if (r.kind === 'final') return 'Final: you vs the Host'
+  if (r.replay)
+    return `${(game?.words.replay ?? 'Nobody entered · new round')
+      .split(' · ')
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+      .join('. ')}.`
+  return `Round ${r.number}: ${r.places} advance`
+}
+
+export function phoneScreen(s: Snapshot | null, local: PhoneLocal, game: GameText | null): PhoneScreen {
   if (local.status === 'failed') {
     return {
       headline: ERRORS[local.error ?? 'bad-request'] ?? ['Reload', 'the page'],
@@ -75,6 +79,8 @@ export function phoneScreen(s: Snapshot | null, local: PhoneLocal): PhoneScreen 
   const offline = local.status === 'offline' ? ['Connection lost. Reconnecting.'] : []
   const g = s.game
   const status = s.you.status
+  const entry = (e: unknown): string => game?.entryText(e) ?? (e ? 'In' : 'Missed')
+  const entered = game?.words.entered ?? 'entry'
 
   if (s.phase === 'lobby' || !g) {
     return { headline: ["You're in"], lines: ['Wait for the Host', 'to start the game.', `Room ${s.room}`, ...offline], scene: { kind: 'text', logo: true } }
@@ -92,88 +98,64 @@ export function phoneScreen(s: Snapshot | null, local: PhoneLocal): PhoneScreen 
   const r = g.round
   const left = `${g.remaining} left`
   const last = s.you.lastResult
-  const lastLine = last ? `Your last cut: ${splitText(last.cut)}` : null
+  const lastLine = last ? `Your last ${entered}: ${entry(last.entry)}` : null
 
   switch (s.phase) {
     case 'round-open':
     case 'final-open': {
-      if (r?.youPlay) {
-        const final = r.kind === 'final'
-        const intro = final ? 'Final: you vs the Host' : r.replay ? 'Nobody cut. New cake.' : `Round ${r.number}: ${r.places} advance`
-        if (local.cut === 'locked')
-          return { headline: ['Cut locked'], lines: ['Wait for the reveal.', ...offline], scene: { kind: 'cut', interactive: false }, clock: true }
-        if (local.cut === 'sending')
-          return {
-            headline: ['Sending', 'your cut'],
-            lines: offline.length ? offline : ['Keep this page open.'],
-            scene: { kind: 'cut', interactive: false },
-            clock: true,
-          }
-        if (local.cut === 'failed')
-          return { headline: ['Too late'], lines: ['Your cut did not count.', ...offline], scene: { kind: 'cut', interactive: false }, clock: true }
-        // At the visible zero the phone stops taking a confirmation: the server would refuse it.
-        if (local.timeUp)
-          return { headline: ['Time is up'], lines: ['No cut this round.', ...offline], scene: { kind: 'cut', interactive: false }, clock: true }
-        if (local.aimed)
-          return {
-            headline: ['Tap Confirm'],
-            lines: ['Or drag again to move it.', ...offline],
-            scene: { kind: 'cut', interactive: true },
-            clock: true,
-            confirm: true,
-          }
-        if (local.cue) return { headline: ['Cut now'], lines: [intro, ...offline], scene: { kind: 'cut', interactive: true }, clock: true, cue: true }
-        return { headline: ['Drag to aim'], lines: [intro, ...offline], scene: { kind: 'cut', interactive: true }, clock: true }
-      }
+      if (r?.youPlay) return { headline: [], lines: offline, scene: { kind: 'input' }, clock: true }
       const title = r?.kind === 'final' ? ['Final'] : ['You are out']
       const sub = r?.kind === 'final' ? ['Host vs Challenger', 'Watch the stream.'] : [`Spectating · ${left}`, 'Watch the stream.']
-      return { headline: title, lines: [...sub, ...(lastLine ? [lastLine] : []), ...offline], scene: { kind: 'cut', interactive: false }, clock: true }
+      return { headline: title, lines: [...sub, ...(lastLine ? [lastLine] : []), ...offline], scene: { kind: 'task' }, clock: true }
     }
     case 'round-closed':
     case 'final-closed': {
-      const mine = r?.youPlay ? (local.cut === 'locked' ? ['Your cut is in.'] : ['You missed this one.']) : [status === 'out' ? `You are out · ${left}` : '']
+      const mine = r?.youPlay ? (local.locked ? [`Your ${entered} is in.`] : ['You missed this one.']) : [status === 'out' ? `You are out · ${left}` : '']
       return {
         headline: ['Wait for', 'the reveal'],
         lines: [...mine.filter(Boolean), 'The Host reveals it.', ...offline],
-        scene: { kind: 'cut', interactive: false },
+        scene: { kind: 'task' },
       }
     }
     case 'revealed': {
       const rv = g.reveal
       if (!rv) break
-      const linesScene: PhoneScene = { kind: 'lines', cakeSeed: rv.cakeSeed, host: rv.host, you: rv.you?.cut ?? null, others: rv.lines, final: false }
-      const hostLine = `Host: ${splitText(rv.host)}`
+      const marks: Mark[] = []
+      if (rv.you?.entry) marks.push({ entry: rv.you.entry, color: 'secondary', label: 'You' })
+      if (rv.host) marks.push({ entry: rv.host, color: 'primary', label: 'Host', raise: 6 })
+      const result: PhoneScene = { kind: 'result', marks, others: rv.lines, final: false }
+      const hostLine = `Host: ${entry(rv.host)}`
       const tie = rv.tie ? [tieLine(rv.tie)] : []
-      if (rv.replay) return { headline: ['Nobody cut ·', 'new cake'], lines: ['Nobody is out.', 'Get ready.', ...offline], scene: { kind: 'text', logo: true } }
+      if (rv.replay) {
+        const words = game?.words.replay ?? 'Nobody entered · new round'
+        const [a, b] = words.split(' · ')
+        return { headline: b ? [`${a} ·`, b] : [words], lines: ['Nobody is out.', 'Get ready.', ...offline], scene: { kind: 'text', logo: true } }
+      }
       if (rv.you) {
-        const yours = `You: ${splitText(rv.you.cut)}`
+        const yours = `You: ${entry(rv.you.entry)}`
         if (rv.you.advanced) {
           const next = rv.next === 'final' ? ['You meet the Host', 'in the final.'] : [`${rv.remaining} left. Next round soon.`]
-          return { headline: ['You advance'], lines: [yours, hostLine, ...next, ...offline], scene: linesScene, stamp: rv.hostSaved }
+          return { headline: ['You advance'], lines: [yours, hostLine, ...next, ...offline], scene: result, stamp: rv.hostSaved }
         }
-        const why = !rv.you.cut ? 'You missed the cut.' : rv.you.drawn === 'lost' ? 'You lost the draw.' : `${rv.advancing} advance.`
-        return { headline: ['You are out'], lines: [yours, why, hostLine, ...tie, ...offline], scene: linesScene, stamp: rv.hostSaved }
+        const why = !rv.you.entry ? `You missed the ${entered}.` : rv.you.drawn === 'lost' ? 'You lost the draw.' : `${rv.advancing} advance.`
+        return { headline: ['You are out'], lines: [yours, why, hostLine, ...tie, ...offline], scene: result, stamp: rv.hostSaved }
       }
       const head = rv.next === 'final' ? ['Challenger', 'found'] : [`${rv.advancing} advance`]
       return {
         headline: head,
         lines: [hostLine, `Spectating · ${rv.remaining} left`, ...(lastLine ? [lastLine] : []), ...offline],
-        scene: linesScene,
+        scene: result,
         stamp: rv.hostSaved,
       }
     }
     case 'finished': {
       const f = g.final
       if (!f) break
-      const scene: PhoneScene = {
-        kind: 'lines',
-        cakeSeed: f.cakeSeed,
-        host: f.host,
-        you: status === 'challenger' ? f.challenger : null,
-        others: null,
-        final: true,
-      }
-      const scores = [`Host: ${splitText(f.host)}`, `Challenger: ${splitText(f.challenger)}`]
+      const marks: Mark[] = []
+      if (status === 'challenger' && f.challenger) marks.push({ entry: f.challenger, color: 'secondary', label: 'You' })
+      if (f.host) marks.push({ entry: f.host, color: 'primary', label: 'Host', raise: 6 })
+      const scene: PhoneScene = { kind: 'result', marks, others: null, final: true }
+      const scores = [`Host: ${entry(f.host)}`, `Challenger: ${entry(f.challenger)}`]
       if (status === 'challenger') {
         if (f.winner === 'challenger') return { headline: ['You win'], lines: ['The Host wears the cap.', ...scores, ...offline], scene }
         if (f.winner === 'host')

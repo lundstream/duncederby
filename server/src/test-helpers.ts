@@ -1,9 +1,24 @@
-/** Helpers for the server tests: a fake clock and scheduler, tokens, positions with known deviations. */
-import { bestCut, generateCake } from '@duncederby/shared/half-baked/cake.ts'
-import { GRACE_MS, ROUND_MS, type RoomMode } from '@duncederby/shared/protocol.ts'
+/**
+ * Helpers for the server tests: a fake clock and scheduler, tokens, the fixture games, and cuts
+ * with known deviations. Test fixtures may name games; the server's runtime code never does.
+ */
+import { GRACE_MS, type RoomMode } from '@duncederby/shared/protocol.ts'
+import { bestCut, generateCake } from '../../games/half-baked/cake.ts'
+import { facts as halfBakedFacts } from '../../games/half-baked/game.ts'
+import halfBaked from '../../games/half-baked/server.ts'
 import { newSecret } from './control-auth.ts'
 import { MemoryEventLog } from './event-log.ts'
+import { DEFAULT_GAMES_DIR, type GameRegistry, registryOf } from './games.ts'
 import { Room, type RoomDeps } from './room.ts'
+
+/** Half Baked's round length: the fixture game's clock. */
+export const ROUND_MS = halfBakedFacts.roundMs
+export const HALF_BAKED = halfBakedFacts.id
+
+/** The games the server tests play: the real Half Baked from its folder. */
+export function fixtureGames(): GameRegistry {
+  return registryOf(DEFAULT_GAMES_DIR, new Map([[HALF_BAKED, halfBaked]]))
+}
 
 export interface Harness {
   deps: RoomDeps
@@ -32,8 +47,9 @@ export function harness(overrides: Partial<RoomDeps> = {}): Harness {
       return seq
     },
     log: (e) => log.write(e),
-    roundMs: ROUND_MS,
+    roundMs: null,
     graceMs: GRACE_MS,
+    games: fixtureGames(),
     ...overrides,
   }
   return {
@@ -54,9 +70,9 @@ export function harness(overrides: Partial<RoomDeps> = {}): Harness {
 
 export const token = (i: number): string => i.toString(16).padStart(32, '0')
 
-/** A room on the harness (Measured unless told otherwise), with a fresh control secret. */
-export function newRoom(h: Harness, mode: RoomMode = 'measured', code = 'BCDF'): Room {
-  return new Room(code, h.deps, { mode, controlSecret: newSecret() })
+/** A room on the harness (Measured unless told otherwise), playing Half Baked, with a fresh control secret. */
+export function newRoom(h: Harness, mode: RoomMode = 'measured', code = 'BCDF', game = HALF_BAKED): Room {
+  return new Room(code, h.deps, { mode, game, controlSecret: newSecret() })
 }
 
 /** A room with a connected host and `n` connected viewers in the lobby. */
@@ -71,6 +87,21 @@ export function roomWithViewers(h: Harness, n: number, mode: RoomMode = 'measure
     viewers.push(r.player.id)
   }
   return { room, viewers }
+}
+
+/**
+ * A Half Baked cut through the room's generic submit, answered in the shape the tests were written
+ * for: `{ ok: true, played, position }`, or `{ ok: false, error }`.
+ */
+export function cut(
+  room: Room,
+  playerId: string,
+  played: number,
+  position: number,
+): { ok: true; played: number; position: number } | { ok: false; error: string } {
+  const r = room.submit(playerId, played, { position })
+  if (!r.ok) return { ok: false, error: r.error }
+  return { ok: true, played: r.played, position: (r.locked as { position: number }).position }
 }
 
 /**

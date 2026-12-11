@@ -17,17 +17,18 @@ import '../profile/style.ts'
 import './control.css'
 import { C2S, type ControlSnapshot, type Progress, type RevokeReply, paths } from '@duncederby/shared/protocol.ts'
 import { normalizeRoomCode } from '@duncederby/shared/room-code.ts'
-import { AimPad } from '../common/aim-pad.ts'
-import { boundaryAt, preparedCake } from '../common/cakes.ts'
+
 import { copyText } from '../common/copy.ts'
-import { Connection, CutSender, deviceToken } from '../common/net.ts'
+import { Connection, SubmitSender, deviceToken } from '../common/net.ts'
+import type { GameClient, InputHandle } from '../kit/contract.ts'
+import { gameNow, loadGame } from '../kit/games.ts'
 import type { Pen } from '../common/stage-draw.ts'
 import { PixelStage } from '../profile/pixel-stage.ts'
 import { redrawWhenFontsLoad } from '../profile/pixel-text.ts'
 import { currentFont, currentPalette, initTheme } from '../profile/theme.ts'
 import { STAGE_H, STAGE_W, type StageView, renderStage, stageOverlay } from '../stage/render.ts'
-import { PAD_AIM_BOTTOM, PAD_H, PAD_LAYOUT, PAD_W, type PadDraw, insidePadConfirm, padOverlay, renderPad } from './pad.ts'
-import { controlAction, controlCounts, controlError, controlStatus, padScreen } from './view.ts'
+
+import { controlAction, controlCounts, controlError, controlStatus, inputOpen } from './view.ts'
 
 initTheme()
 
@@ -74,8 +75,9 @@ const conn = new Connection<ControlSnapshot>(
       if (s.game?.revealAgeMs !== null && s.game?.revealAgeMs !== undefined) revealStart = performance.now() - s.game.revealAgeMs
       if (progress && s.game?.round && progress.played !== s.game.round.played) progress = null
       const r = s.game?.round
-      if (r && r.played !== cut.played) pad.reset()
-      cut.sync(r, s.yourCut && r && s.yourCut.played === r.played ? s.yourCut : null)
+      const id = r?.game ?? s.next
+      if (!gameNow(id)) void loadGame(id).then(() => update())
+      sender.sync(r, s.yours && r && s.yours.played === r.played ? s.yours.locked : null)
       update()
     },
     progress(p) {
@@ -114,7 +116,7 @@ const conn = new Connection<ControlSnapshot>(
     },
   },
 )
-const cut = new CutSender(conn as Connection<unknown>, () => update())
+const sender = new SubmitSender(conn as Connection<unknown>, () => update())
 
 function showNotice(msg: string): void {
   noticeEl.textContent = msg
@@ -125,64 +127,51 @@ function base(): string {
   return publicUrl ?? location.origin
 }
 
-/* ---------- The cut pad ---------- */
-
-const padStage = new PixelStage(padHost, {
-  width: PAD_W,
-  height: PAD_H,
-  mode: { kind: 'fit', maxCssScale: 3 },
-  className: 'control__pad-canvas',
-  onFit: () => drawPad(),
-})
-padStage.canvas.tabIndex = 0
-padStage.canvas.setAttribute('aria-label', 'Your cut: drag to aim, let go, then Confirm. Keyboard: arrows aim, Enter places, Enter again confirms.')
+/* ---------- The Host's own entry: the round's game input, on the pad surface ---------- */
 
 function round() {
   return snapshot?.game?.round ?? null
 }
 
-function timeUp(): boolean {
-  const r = round()
-  return !!r?.open && conn.timeLeft(r) <= 0
+function game(): GameClient | null {
+  return gameNow(round()?.game ?? snapshot?.next)
 }
 
-function padNow(): ReturnType<typeof padScreen> {
-  return padScreen(snapshot, { cut: cut.state, aimed: pad.aimed, timeUp: timeUp() })
-}
-
-const pad = new AimPad(padStage, {
-  boundary(vx) {
-    const r = round()
-    return r ? boundaryAt(preparedCake(r.cakeSeed, PAD_LAYOUT), vx) : null
-  },
-  cakeWidth() {
-    const r = round()
-    return r ? preparedCake(r.cakeSeed, PAD_LAYOUT).cake.width : null
-  },
-  canAim: () => !!padNow()?.interactive && cut.state === 'none',
-  confirmShown: () => !!padNow()?.confirm,
-  insideConfirm: insidePadConfirm,
-  aimAreaBottom: PAD_AIM_BOTTOM,
-  confirm(position) {
-    const r = round()
-    if (!r || timeUp()) return
-    cut.send(r.played, position)
-  },
-  redraw: () => drawPad(),
-})
+/** The game input mounted for the open round, and the round it is for. */
+let input: { handle: InputHandle; played: number } | null = null
 
 function drawPad(): void {
-  const screen = padNow()
   const r = round()
-  padHost.hidden = !screen
-  if (!screen || !r) return
-  const knife = cut.state === 'locked' || cut.state === 'sending' ? cut.position : screen.interactive ? pad.aim : null
-  const d: PadDraw = { screen, cakeSeed: r.cakeSeed, knife, touchY: pad.touchY, timeLeft: conn.timeLeft(r), duration: r.durationMs, pressing: pad.pressing }
-  const pen: Pen = { ctx: padStage.ctx, palette: currentPalette(), font: currentFont() }
-  padStage.ctx.clearRect(0, 0, PAD_W, PAD_H)
-  renderPad(pen, d)
-  padStage.overlay = (ctx, choice) => padOverlay(ctx, choice, d, pen.palette)
-  padStage.present()
+  const g = game()
+  const open = inputOpen(snapshot)
+  const want = open && r && g ? r.played : null
+  if (input && input.played !== want) {
+    input.handle.destroy()
+    input = null
+  }
+  padHost.hidden = want === null
+  if (want !== null && !input && r && g) {
+    input = {
+      played: r.played,
+      handle: g.mountInput(padHost, {
+        surface: 'pad',
+        task: r.task,
+        locked: () => sender.locked,
+        lockState: () => sender.state,
+        timeLeft: () => conn.timeLeft(round()),
+        durationMs: r.durationMs,
+        cue: () => false,
+        intro: '',
+        notes: () => [],
+        lock: (submission) => {
+          const now = round()
+          if (now && now.played === r.played && conn.timeLeft(now) > 0) sender.send(r.played, submission)
+        },
+        say: () => undefined,
+      }),
+    }
+  }
+  input?.handle.update()
 }
 
 /* ---------- The small copy of the stage ---------- */
@@ -205,8 +194,9 @@ function stageView(): StageView | null {
   return {
     snap: s,
     timeLeft: conn.timeLeft(r),
-    cutCount: r ? Math.max(p?.cutCount ?? 0, r.cutCount) : 0,
-    hostCut: !!(r?.hostCut || p?.hostCut),
+    lockedCount: r ? Math.max(p?.lockedCount ?? 0, r.lockedCount) : 0,
+    hostLocked: !!(r?.hostLocked || p?.hostLocked),
+    game: game(),
     viewersJoined: p?.viewersJoined ?? s.viewersJoined,
     botsJoined: p?.botsJoined ?? s.botsJoined,
     joinAddress: `${base().replace(/^https?:\/\//, '')}/${s.room}`,
@@ -228,11 +218,11 @@ function drawMini(): void {
 
 function update(): void {
   const v = stageView()
-  const action = conn.status === 'failed' ? null : controlAction(snapshot)
+  const action = conn.status === 'failed' ? null : controlAction(snapshot, game())
   primary.hidden = action === null
   if (action) primary.innerHTML = `${action.label} <kbd>(${action.key})</kbd>`
   primary.disabled = busy
-  statusEl.textContent = conn.status === 'failed' ? 'Not connected' : controlStatus(snapshot, v?.timeLeft ?? 0, v?.cutCount ?? 0)
+  statusEl.textContent = conn.status === 'failed' ? 'Not connected' : controlStatus(snapshot, v?.timeLeft ?? 0, v?.lockedCount ?? 0, game())
   countsEl.textContent = v ? controlCounts(snapshot, v.viewersJoined, v.botsJoined) : ''
   drawPad()
   drawMini()
@@ -240,7 +230,7 @@ function update(): void {
 
 async function act(): Promise<void> {
   const s = snapshot
-  const action = controlAction(s)
+  const action = controlAction(s, game())
   const g = s?.game
   if (!s || !action || busy) return
   busy = true
@@ -264,12 +254,13 @@ async function act(): Promise<void> {
 primary.addEventListener('click', () => void act())
 window.addEventListener('keydown', (e) => {
   if (e.repeat || e.target instanceof HTMLInputElement) return
-  const action = controlAction(snapshot)
-  if (e.code === 'Space' && e.target !== padStage.canvas) {
+  const action = controlAction(snapshot, game())
+  const inPad = e.target instanceof Node && padHost.contains(e.target)
+  if (e.code === 'Space' && !inPad) {
     // The space bar never scrolls or presses a focused button here: it is the reveal key.
     e.preventDefault()
     if (action?.key === 'Space') void act()
-  } else if (e.code === 'Enter' && action?.key === 'Enter' && !(e.target instanceof HTMLButtonElement) && e.target !== padStage.canvas) {
+  } else if (e.code === 'Enter' && action?.key === 'Enter' && !(e.target instanceof HTMLButtonElement) && !inPad) {
     e.preventDefault()
     void act()
   }

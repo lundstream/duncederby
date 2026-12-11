@@ -1,6 +1,7 @@
 import type { ControlSnapshot, Phase, PublicGame, PublicReveal, PublicRound } from '@duncederby/shared/protocol.ts'
 import { describe, expect, it } from 'vitest'
-import { controlAction, controlCounts, controlStatus, padScreen } from './view.ts'
+import { text as HB } from '../../../games/half-baked/words.ts'
+import { controlAction, controlCounts, controlStatus, inputOpen } from './view.ts'
 
 function round(o: Partial<PublicRound> = {}): PublicRound {
   return {
@@ -10,13 +11,15 @@ function round(o: Partial<PublicRound> = {}): PublicRound {
     replay: false,
     lastPlanned: false,
     places: 4,
-    cakeSeed: 1,
+    game: 'half-baked',
+    seed: 1,
+    task: { cakeSeed: 1 },
     durationMs: 15000,
     endsInMs: 9000,
     open: true,
-    cutCount: 3,
+    lockedCount: 3,
     playerCount: 9,
-    hostCut: false,
+    hostLocked: false,
     ...o,
   }
 }
@@ -25,11 +28,13 @@ function reveal(o: Partial<PublicReveal> = {}): PublicReveal {
   return {
     played: 0,
     number: 1,
-    cakeSeed: 1,
+    game: 'half-baked',
+    seed: 1,
+    task: { cakeSeed: 1 },
     replay: false,
     places: 4,
     players: 8,
-    cutCount: 8,
+    entries: 8,
     missedCount: 0,
     advancing: 4,
     eliminated: 4,
@@ -39,7 +44,7 @@ function reveal(o: Partial<PublicReveal> = {}): PublicReveal {
     lastAdvancing: null,
     best: null,
     lines: null,
-    spread: [],
+    show: { optimum: 40, spread: [] },
     tie: null,
     next: 'qualifying',
     remaining: 4,
@@ -55,7 +60,8 @@ function snap(phase: Phase, game: Partial<PublicGame> | null = {}): ControlSnaps
     viewersJoined: 8,
     botsJoined: 7,
     lateViewers: 0,
-    yourCut: null,
+    yours: null,
+    next: 'half-baked',
     controllers: 1,
     game:
       game === null
@@ -85,14 +91,14 @@ describe('the control page', () => {
     expect(controlAction(snap('final-closed'))?.kind).toBe('reveal')
     expect(controlAction(snap('revealed', { reveal: reveal() }))).toEqual({ kind: 'next', label: 'Next round', key: 'Space' })
     expect(controlAction(snap('revealed', { reveal: reveal({ next: 'final' }) }))?.label).toBe('Final')
-    expect(controlAction(snap('revealed', { reveal: reveal({ replay: true }) }))?.label).toBe('New cake')
+    expect(controlAction(snap('revealed', { reveal: reveal({ replay: true }) }), HB)?.label).toBe('New cake')
     expect(controlAction(snap('finished'))).toEqual({ kind: 'play-again', label: 'Play again', key: 'Enter' })
   })
 
   it('says only that the cuts are in before the reveal', () => {
-    const closed = controlStatus(snap('round-closed', { round: round({ open: false, endsInMs: 0 }) }), 0, 9)
+    const closed = controlStatus(snap('round-closed', { round: round({ open: false, endsInMs: 0 }) }), 0, 9, HB)
     expect(closed).toBe('Round 1: the cuts are in. Reveal when you are ready.')
-    expect(controlStatus(snap('round-open'), 8200, 4)).toBe('Round 1 is open · 9 s · 4 of 9 cut')
+    expect(controlStatus(snap('round-open'), 8200, 4, HB)).toBe('Round 1 is open · 9 s · 4 of 9 cut')
   })
 
   it('counts viewers and test bots', () => {
@@ -100,13 +106,11 @@ describe('the control page', () => {
     expect(controlCounts(snap('round-open'), 8, 7)).toBe('Connected: 8 viewers · 7 test bots. This game: 8 viewers · 7 test bots.')
   })
 
-  it("gives the Host's cut a confirm step and stops at the visible zero", () => {
-    const s = snap('round-open')
-    expect(padScreen(s, { cut: 'none', aimed: false, timeUp: false })).toEqual({ headline: 'Drag to aim', interactive: true, confirm: false })
-    expect(padScreen(s, { cut: 'none', aimed: true, timeUp: false })).toEqual({ headline: 'Tap Confirm', interactive: true, confirm: true })
-    expect(padScreen(s, { cut: 'none', aimed: true, timeUp: true })).toEqual({ headline: 'Time is up', interactive: false, confirm: false })
-    expect(padScreen(s, { cut: 'sending', aimed: true, timeUp: false })?.headline).toBe('Sending your cut')
-    expect(padScreen(s, { cut: 'locked', aimed: false, timeUp: false })?.headline).toBe('Cut locked')
-    expect(padScreen(snap('round-closed', { round: round({ open: false }) }), { cut: 'none', aimed: false, timeUp: false })).toBeNull()
+  // The pad's own steps (confirm, the visible zero) are the game's: games/half-baked/phone-view.test.ts.
+  it("shows the Host's input only while a round is open", () => {
+    expect(inputOpen(snap('round-open'))).toBe(true)
+    expect(inputOpen(snap('final-open', { round: round({ kind: 'final' }) }))).toBe(true)
+    expect(inputOpen(snap('round-closed', { round: round({ open: false }) }))).toBe(false)
+    expect(inputOpen(snap('lobby', null))).toBe(false)
   })
 })

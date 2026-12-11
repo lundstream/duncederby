@@ -14,9 +14,9 @@
  *   comes closer than one pixel to the cake, so it cannot be read as cake.
  * Every placement uses integer arithmetic and the seeded RNG: the same seed gives the same cake.
  */
-import type { ColorName } from '../profile/palettes.ts'
-import { createRng } from '../profile/rng.ts'
-import { colorIndex, emptyGrid, gridFromRows, TRANSPARENT, type PixelGrid } from '../profile/sprites/grid.ts'
+import type { ColorName } from '@duncederby/shared/profile/palettes.ts'
+import { createRng } from '@duncederby/shared/profile/rng.ts'
+import { colorIndex, emptyGrid, gridFromRows, TRANSPARENT, type PixelGrid } from '@duncederby/shared/profile/sprites/grid.ts'
 import type { Cake } from './cake.ts'
 
 export interface Mask {

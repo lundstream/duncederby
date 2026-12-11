@@ -17,7 +17,7 @@
 import {
   C2S,
   type ControlHello,
-  type CutMessage,
+  type SubmitMessage,
   type ErrorCode,
   type GameRef,
   type Progress,
@@ -292,14 +292,14 @@ export function attachGame(io: Server, registry: RoomRegistry, config: ServerCon
       }),
     )
 
-    on(C2S.cut, (payload) => {
+    on(C2S.submit, (payload) => {
       if (!session) return fail('not-joined')
-      const msg = payload as Partial<CutMessage> | undefined
-      if (!msg || !Number.isInteger(msg.played) || !Number.isInteger(msg.position)) return fail('bad-request')
-      if (session.kind === 'viewer') return session.room.cut(session.player.id, msg.played as number, msg.position as number)
+      const msg = payload as Partial<SubmitMessage> | undefined
+      if (!msg || !Number.isInteger(msg.played) || !('submission' in msg)) return fail('bad-request')
+      if (session.kind === 'viewer') return session.room.submit(session.player.id, msg.played as number, msg.submission)
       if (session.kind === 'control') {
         if (!session.room.control.hasSession(session.session)) return fail('revoked')
-        return session.room.cut(session.room.host.id, msg.played as number, msg.position as number)
+        return session.room.submit(session.room.host.id, msg.played as number, msg.submission)
       }
       return fail('not-playing')
     })

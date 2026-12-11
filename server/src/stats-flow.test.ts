@@ -2,18 +2,18 @@
  * The statistics from a real game: the room writes the log, shared/src/stats.ts reads it. Checks
  * that every number the live test needs comes out of what the server actually logs.
  */
-import { ROUND_MS, GRACE_MS, ADVANCE_COOLDOWN_MS } from '@duncederby/shared/protocol.ts'
+import { GRACE_MS, ADVANCE_COOLDOWN_MS } from '@duncederby/shared/protocol.ts'
 import { summarizeGames } from '@duncederby/shared/stats.ts'
 import { describe, expect, it } from 'vitest'
 import type { Room } from './room.ts'
-import { harness, positionsFor, roomWithViewers, token } from './test-helpers.ts'
+import { ROUND_MS, cut, harness, positionsFor, roomWithViewers, token } from './test-helpers.ts'
 
 const SPACE = ADVANCE_COOLDOWN_MS + 1
 
-function openRound(room: Room): { played: number; cakeSeed: number } {
+function openRound(room: Room): { played: number; seed: number; cakeSeed: number } {
   const r = room.snapshotFor(room.host.id).game?.round
   if (!r?.open) throw new Error(`no open round (${room.phase})`)
-  return { played: r.played, cakeSeed: r.cakeSeed }
+  return { played: r.played, seed: r.seed, cakeSeed: r.seed }
 }
 
 describe('statistics from a logged game and rematch', () => {
@@ -25,12 +25,12 @@ describe('statistics from a logged game and rematch', () => {
 
     // Round 1: everyone connected; six cut after 2 s, 3 s, ... ; two miss. The Host is worst.
     let r = openRound(room)
-    let pos = positionsFor(r.cakeSeed)
+    let pos = positionsFor(r.seed)
     viewers.slice(0, 6).forEach((id, i) => {
       h.tick(1000)
-      room.cut(id, r.played, pos.away(i))
+      cut(room, id, r.played, pos.away(i))
     })
-    room.cut(room.host.id, r.played, pos.away(40))
+    cut(room, room.host.id, r.played, pos.away(40))
     h.tick(ROUND_MS + GRACE_MS + 1)
     h.tick(SPACE)
     room.advance()
@@ -43,12 +43,12 @@ describe('statistics from a logged game and rematch', () => {
 
     // Round 2 (4 places planned, 4 remain... plan for 8 is 4, 2, 1): two of the four cut.
     r = openRound(room)
-    pos = positionsFor(r.cakeSeed)
+    pos = positionsFor(r.seed)
     const stillIn = viewers.filter((id) => room.statusOf(player(id)) === 'playing')
     expect(stillIn).toHaveLength(4)
-    room.cut(stillIn[0] as string, r.played, pos.away(0))
-    room.cut(stillIn[1] as string, r.played, pos.away(3))
-    room.cut(room.host.id, r.played, pos.away(1))
+    cut(room, stillIn[0] as string, r.played, pos.away(0))
+    cut(room, stillIn[1] as string, r.played, pos.away(3))
+    cut(room, room.host.id, r.played, pos.away(1))
     h.tick(ROUND_MS + GRACE_MS + 1)
     h.tick(SPACE)
     room.advance()
@@ -60,10 +60,10 @@ describe('statistics from a logged game and rematch', () => {
 
     // Round 3: places min(1, 2) = 1; the best of the two advances.
     r = openRound(room)
-    pos = positionsFor(r.cakeSeed)
-    room.cut(stillIn[0] as string, r.played, pos.away(0))
-    room.cut(stillIn[1] as string, r.played, pos.away(2))
-    room.cut(room.host.id, r.played, pos.away(9))
+    pos = positionsFor(r.seed)
+    cut(room, stillIn[0] as string, r.played, pos.away(0))
+    cut(room, stillIn[1] as string, r.played, pos.away(2))
+    cut(room, room.host.id, r.played, pos.away(9))
     h.tick(SPACE)
     room.advance()
     h.tick(SPACE)
@@ -71,9 +71,9 @@ describe('statistics from a logged game and rematch', () => {
     expect(room.phase).toBe('final-open')
 
     r = openRound(room)
-    pos = positionsFor(r.cakeSeed)
-    room.cut(stillIn[0] as string, r.played, pos.away(1))
-    room.cut(room.host.id, r.played, pos.away(0))
+    pos = positionsFor(r.seed)
+    cut(room, stillIn[0] as string, r.played, pos.away(1))
+    cut(room, room.host.id, r.played, pos.away(0))
     h.tick(SPACE)
     room.advance()
     expect(room.phase).toBe('finished')
@@ -82,8 +82,8 @@ describe('statistics from a logged game and rematch', () => {
     h.tick(SPACE)
     room.playAgain()
     r = openRound(room)
-    pos = positionsFor(r.cakeSeed)
-    for (const id of [viewers[4], viewers[5], late.player.id] as string[]) room.cut(id, r.played, pos.away(2))
+    pos = positionsFor(r.seed)
+    for (const id of [viewers[4], viewers[5], late.player.id] as string[]) cut(room, id, r.played, pos.away(2))
 
     const [g1, g2] = summarizeGames(h.log.events)
     expect(g1?.n).toBe(8)

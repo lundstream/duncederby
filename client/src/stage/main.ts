@@ -17,7 +17,9 @@ import { PixelStage } from '../profile/pixel-stage.ts'
 import { redrawWhenFontsLoad } from '../profile/pixel-text.ts'
 import { currentFont, currentPalette, initTheme } from '../profile/theme.ts'
 import { privilegeSequence, privilegeStep, privilegeWords } from './privilege.ts'
-import { REASON_TEXT, STAGE_H, STAGE_W, type StageView, renderStage, stageOverlay } from './render.ts'
+import { STAGE_H, STAGE_W, type StageView, reasonText, renderStage, stageOverlay } from './render.ts'
+import type { GameClient } from '../kit/contract.ts'
+import { gameNow, loadGame } from '../kit/games.ts'
 
 initTheme()
 
@@ -46,6 +48,8 @@ const conn = new Connection<StageSnapshot>(() => ({ role: 'stage', room }), {
     snapshot = s
     if (s.game?.revealAgeMs !== null && s.game?.revealAgeMs !== undefined) revealStart = performance.now() - s.game.revealAgeMs
     if (progress && s.game?.round && progress.played !== s.game.round.played) progress = null
+    const id = s.game?.round?.game ?? s.next
+    if (!gameNow(id)) void loadGame(id).then(() => draw())
     draw()
   },
   progress(p) {
@@ -69,6 +73,11 @@ function showNotice(msg: string): void {
   notice.hidden = msg === ''
 }
 
+function game(): GameClient | null {
+  const s = snapshot
+  return gameNow(s?.game?.round?.game ?? s?.next)
+}
+
 function view(): StageView | null {
   const s = snapshot
   if (!s) return null
@@ -78,8 +87,9 @@ function view(): StageView | null {
   return {
     snap: s,
     timeLeft: conn.timeLeft(r),
-    cutCount: r ? Math.max(p?.cutCount ?? 0, r.cutCount) : 0,
-    hostCut: !!(r?.hostCut || p?.hostCut),
+    lockedCount: r ? Math.max(p?.lockedCount ?? 0, r.lockedCount) : 0,
+    hostLocked: !!(r?.hostLocked || p?.hostLocked),
+    game: game(),
     viewersJoined: p?.viewersJoined ?? s.viewersJoined,
     botsJoined: p?.botsJoined ?? s.botsJoined,
     joinAddress: `${base.replace(/^https?:\/\//, '')}/${s.room}`,
@@ -99,15 +109,18 @@ function describe(v: StageView): string {
     case 'round-closed':
     case 'final-closed': {
       if (!r) return ''
-      const state = r.open ? `${Math.ceil(v.timeLeft / 1000)} s left` : 'Cuts are in'
+      const w = v.game?.words
+      const entries = w?.entries ?? 'entries'
+      const state = r.open ? `${Math.ceil(v.timeLeft / 1000)} s left` : `${entries.charAt(0).toUpperCase()}${entries.slice(1)} are in`
       const bots = s.game && s.game.bots > 0 ? ` ${viewersLine(s.game.n, s.game.bots)}.` : ''
-      return `${roundTitle(r)}. ${state}. ${v.cutCount} of ${r.playerCount} cut. Host: ${v.hostCut ? 'cut locked' : r.open ? 'cutting' : 'no cut'}.${bots}`
+      const host = v.hostLocked ? (w?.locked ?? 'locked') : r.open ? (w?.playing ?? 'playing') : (w?.none ?? 'no entry')
+      return `${roundTitle(r)}. ${state}. ${v.lockedCount} of ${r.playerCount} ${w?.entered ?? 'in'}. Host: ${host.toLowerCase()}.${bots}`
     }
     case 'revealed': {
       const rv = s.game?.reveal
       if (!rv) return ''
-      const head = rv.replay ? 'Nobody cut · new cake' : rv.next === 'final' ? 'Challenger found' : `${rv.advancing} advance`
-      const seq = privilegeSequence(rv)
+      const head = rv.replay ? (v.game?.words.replay ?? 'Not enough entries · new round') : rv.next === 'final' ? 'Challenger found' : `${rv.advancing} advance`
+      const seq = privilegeSequence(rv, v.game)
       return [`Round ${rv.number}: ${head}.`, ...(seq ? privilegeWords(seq, privilegeStep(v.revealAge)) : [])].join(' ')
     }
     case 'finished': {
@@ -115,7 +128,7 @@ function describe(v: StageView): string {
       if (!f) return ''
       const who = f.winner === 'host' ? 'Host wins' : f.winner === 'challenger' ? 'Challenger wins' : 'Shared win'
       const cap = f.capOn === 'host' ? 'The Host wears the cap.' : f.capOn === 'challenger' ? 'The Challenger wears the cap.' : 'Nobody wears the cap.'
-      return `Final: ${who}. ${REASON_TEXT[f.reason] ?? ''}. ${cap}`
+      return `Final: ${who}. ${reasonText(f.reason, v.game)}. ${cap}`
     }
   }
 }

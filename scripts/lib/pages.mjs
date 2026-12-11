@@ -2,8 +2,8 @@
 // region, tap buttons, cut on a phone or on the Host's pad, and cakes with known pixel deviations.
 import { sleep } from './cdp.mjs'
 
-const { generateCake, splitAt } = await import('../../shared/src/half-baked/cake.ts')
-const { judgeCut } = await import('../../shared/src/half-baked/scoring.ts')
+const { generateCake, splitAt } = await import('../../games/half-baked/cake.ts')
+const { judgeCut } = await import('../../games/half-baked/scoring.ts')
 
 export const live = (page) => page.evaluate('document.getElementById("live")?.textContent ?? ""')
 export const waitLive = (page, text, ms = 20_000) => page.waitFor(`(document.getElementById("live")?.textContent ?? "").includes(${JSON.stringify(text)})`, ms)

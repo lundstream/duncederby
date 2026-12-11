@@ -7,11 +7,11 @@
  * Real sockets and the real server; the room's clock and randomness are injected, so the two runs
  * produce the same room code, ids, seeds and clocks.
  */
-import { bestCut, generateCake } from '@duncederby/shared/half-baked/cake.ts'
-import { C2S } from '@duncederby/shared/protocol.ts'
-import { deviation } from '@duncederby/shared/rules/cut.ts'
+import { bestCut, generateCake } from '../../games/half-baked/cake.ts'
+
+const deviation = (c: { left: number; right: number }): number => Math.abs(c.left - c.right)
 import { describe, expect, it } from 'vitest'
-import { type Client, createRoom, joinViewer, openHost, openStage, sleep } from '../../scripts/lib/clients.ts'
+import { type Client, createRoom, joinViewer, openHost, openStage, sendCut, sleep } from '../../scripts/lib/clients.ts'
 import { createGameServer } from './app.ts'
 import { DEFAULTS } from './config.ts'
 import type { RoomDeps } from './room.ts'
@@ -84,13 +84,13 @@ async function playRound(hostPick: 'best' | 'worst'): Promise<Run> {
     await settle()
     const round = host.last?.game?.round
     if (!round) throw new Error('no round')
-    const cake = generateCake(round.cakeSeed)
+    const cake = generateCake(round.seed)
     const best = bestCut(cake).cut
     const away = (k: number): number => (best + k <= cake.width ? best + k : best - k)
     // Viewers cut one by one, a second apart: 1, 3, 5 and 7 columns from the best cut.
     for (const [i, v] of viewers.entries()) {
       clock.tick(1000)
-      expect(await v.send(C2S.cut, { played: round.played, position: away(1 + 2 * i) })).toMatchObject({ ok: true })
+      expect(await sendCut(v, round.played, away(1 + 2 * i))).toMatchObject({ ok: true })
       await settle()
     }
     // The only difference: the Host cuts on the best boundary, or far away from it.

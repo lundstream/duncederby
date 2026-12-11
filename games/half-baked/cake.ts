@@ -12,7 +12,7 @@
  * - cuttable well: at least one column boundary gives a cut in the "great" band.
  * Seeds whose first attempt fails are re-rolled deterministically from the same RNG stream.
  */
-import { createRng, hashSeed, type Rng } from '../profile/rng.ts'
+import { createRng, hashSeed, type Rng } from '@duncederby/shared/profile/rng.ts'
 import { judgeCut } from './scoring.ts'
 
 export interface Cake {

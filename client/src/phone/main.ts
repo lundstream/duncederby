@@ -2,25 +2,26 @@
  * The phone page (/<CODE>): join by link with no typing, then follow the game.
  *
  * The phone is the player's clock: a stream can be many seconds behind, so a viewer never needs
- * it to know when to cut. Each round the phone gives its own start cue (a bright band and a short
- * vibration), its own countdown (a bar and the seconds) and its own confirmation ("Cut locked",
- * only after the server acknowledged the cut). At the visible zero it stops taking a confirmation.
+ * it to know when to play. Each round the phone gives its own start cue (a bright band and a short
+ * vibration), its own countdown and its own confirmation (only after the server acknowledged the
+ * submission). At the visible zero it stops taking one.
  *
- * Cutting is two steps (common/aim-pad.ts): drag to aim, let go, tap Confirm.
+ * While a round the player plays is open, the round's game takes the screen (its `mountInput`);
+ * every other moment the phone draws the format's screen with the game's picture.
  */
 import '../profile/style.ts'
 import './phone.css'
 import type { Snapshot } from '@duncederby/shared/protocol.ts'
 import { normalizeRoomCode } from '@duncederby/shared/room-code.ts'
-import { AimPad } from '../common/aim-pad.ts'
-import { boundaryAt, preparedCake } from '../common/cakes.ts'
-import { Connection, CutSender, deviceToken } from '../common/net.ts'
+import { Connection, SubmitSender, deviceToken } from '../common/net.ts'
 import type { Pen } from '../common/stage-draw.ts'
+import type { GameClient, InputHandle, RoundPicture } from '../kit/contract.ts'
+import { gameNow, loadGame } from '../kit/games.ts'
 import { PixelStage } from '../profile/pixel-stage.ts'
 import { redrawWhenFontsLoad } from '../profile/pixel-text.ts'
 import { currentFont, currentPalette, initTheme } from '../profile/theme.ts'
-import { AIM_AREA_BOTTOM, CUT_LAYOUT, PHONE_H, PHONE_W, type PhoneDraw, insideConfirm, phoneOverlay, renderPhone } from './render.ts'
-import { type PhoneScreen, phoneScreen } from './view.ts'
+import { PHONE_H, PHONE_W, type PhoneDraw, phoneOverlay, renderPhone } from './render.ts'
+import { type PhoneScreen, phoneScreen, roundIntro } from './view.ts'
 
 initTheme()
 
@@ -28,6 +29,7 @@ initTheme()
 const CUE_MS = 1500
 
 const host = document.getElementById('stage') as HTMLElement
+const inputHost = document.getElementById('input') as HTMLElement
 const live = document.getElementById('live') as HTMLElement
 const stage = new PixelStage(host, {
   width: PHONE_W,
@@ -43,6 +45,8 @@ const room = normalizeRoomCode(location.pathname.split('/')[1]) ?? ''
 let snapshot: Snapshot | null = null
 let played = -1
 let cueUntil = 0
+/** The game input mounted for the open round, and the round it is for. */
+let input: { handle: InputHandle; played: number } | null = null
 
 const conn = new Connection<Snapshot>(() => ({ role: 'viewer', token: deviceToken(), room }), {
   state(s) {
@@ -50,9 +54,8 @@ const conn = new Connection<Snapshot>(() => ({ role: 'viewer', token: deviceToke
     const r = s.game?.round
     if (r && r.played !== played) {
       played = r.played
-      pad.reset()
       // A round this phone plays has just reached it: the start cue.
-      if (r.open && r.youPlay && !r.yourCut && conn.timeLeft(r) > 1000) {
+      if (r.open && r.youPlay && !r.yours && conn.timeLeft(r) > 1000) {
         cueUntil = performance.now() + CUE_MS
         try {
           // Browsers only allow vibration after the page has had a tap; asking earlier logs an error.
@@ -62,78 +65,91 @@ const conn = new Connection<Snapshot>(() => ({ role: 'viewer', token: deviceToke
         }
       }
     }
-    cut.sync(r, r?.yourCut ?? null)
+    sender.sync(r, r?.yours ?? null)
+    // Load the game's screens as soon as the room names it (in the lobby already).
+    const id = r?.game ?? s.next
+    if (!gameNow(id)) void loadGame(id).then(() => draw())
     draw()
   },
   status() {
     draw()
   },
 })
-const cut = new CutSender(conn as Connection<unknown>, () => draw())
+const sender = new SubmitSender(conn as Connection<unknown>, () => draw())
 
 function round() {
   return snapshot?.game?.round ?? null
 }
 
-/** The phone's own clock reached zero while the round is open. */
-function timeUp(): boolean {
-  const r = round()
-  return !!r?.open && conn.timeLeft(r) <= 0
+function game(): GameClient | null {
+  return gameNow(round()?.game ?? snapshot?.next)
 }
 
 function screen(): PhoneScreen {
-  return phoneScreen(snapshot, {
-    status: conn.status,
-    error: conn.error,
-    cut: cut.state,
-    aimed: pad.aimed,
-    cue: performance.now() < cueUntil && !pad.aimed,
-    timeUp: timeUp(),
-  })
+  return phoneScreen(snapshot, { status: conn.status, error: conn.error, locked: sender.state === 'locked' }, game())
 }
 
-function knife(): number | null {
-  if (cut.state === 'locked' || cut.state === 'sending') return cut.position
-  return timeUp() ? null : pad.aim
+/** The game's picture for the format's screen: the task while watching, the outcome after a reveal. */
+function picture(s: PhoneScreen): RoundPicture | null {
+  const g = snapshot?.game
+  const sc = s.scene
+  if (sc.kind === 'task' && g?.round) {
+    return { task: g.round.task, show: null, marks: [], others: null, stopAt: null, locked: g.round.yours ?? null, winnerLabel: null }
+  }
+  if (sc.kind === 'result') {
+    const src = sc.final ? g?.final : g?.reveal
+    if (!src) return null
+    return { task: src.task, show: src.show, marks: sc.marks, others: sc.others, stopAt: null, locked: null, winnerLabel: null }
+  }
+  return null
 }
 
-const pad = new AimPad(stage, {
-  boundary(vx) {
-    const r = round()
-    return r ? boundaryAt(preparedCake(r.cakeSeed, CUT_LAYOUT), vx) : null
-  },
-  cakeWidth() {
-    const r = round()
-    return r ? preparedCake(r.cakeSeed, CUT_LAYOUT).cake.width : null
-  },
-  canAim() {
-    const s = screen()
-    return s.scene.kind === 'cut' && s.scene.interactive && cut.state === 'none'
-  },
-  confirmShown: () => !!screen().confirm,
-  insideConfirm,
-  aimAreaBottom: AIM_AREA_BOTTOM,
-  confirm(position) {
-    const r = round()
-    if (!r || timeUp()) return
-    cut.send(r.played, position)
-  },
-  redraw: () => draw(),
-})
+/** Mounts the game's input while the player's round is open; removes it otherwise. */
+function syncInput(s: PhoneScreen): void {
+  const r = round()
+  const g = game()
+  const want = s.scene.kind === 'input' && r && g ? r.played : null
+  if (input && input.played !== want) {
+    input.handle.destroy()
+    input = null
+  }
+  inputHost.hidden = want === null
+  host.hidden = want !== null
+  if (want === null || input || !r || !g) return
+  const intro = roundIntro(r, g)
+  input = {
+    played: r.played,
+    handle: g.mountInput(inputHost, {
+      surface: 'phone',
+      task: r.task,
+      locked: () => sender.locked,
+      lockState: () => sender.state,
+      timeLeft: () => conn.timeLeft(round()),
+      durationMs: r.durationMs,
+      cue: () => performance.now() < cueUntil,
+      intro,
+      notes: () => (conn.status === 'offline' ? ['Connection lost. Reconnecting.'] : []),
+      lock: (submission) => {
+        const now = round()
+        if (now && now.played === r.played && conn.timeLeft(now) > 0) sender.send(r.played, submission)
+      },
+      say: (t) => {
+        if (live.textContent !== t) live.textContent = t
+      },
+    }),
+  }
+}
 
 let lastLive = ''
 function draw(): void {
   const s = screen()
-  const r = round()
-  const d: PhoneDraw = {
-    screen: s,
-    cakeSeed: r?.cakeSeed ?? null,
-    knife: s.scene.kind === 'cut' && (r?.youPlay ?? false) ? knife() : null,
-    touchY: pad.touchY,
-    timeLeft: conn.timeLeft(r),
-    duration: r?.durationMs ?? 1,
-    pressing: pad.pressing,
+  syncInput(s)
+  if (input) {
+    input.handle.update()
+    return
   }
+  const r = round()
+  const d: PhoneDraw = { screen: s, game: game(), picture: picture(s), timeLeft: conn.timeLeft(r), duration: r?.durationMs ?? 1 }
   const pen: Pen = { ctx: stage.ctx, palette: currentPalette(), font: currentFont() }
   stage.ctx.clearRect(0, 0, PHONE_W, PHONE_H)
   renderPhone(pen, d)

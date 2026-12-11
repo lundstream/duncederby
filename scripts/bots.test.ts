@@ -4,7 +4,7 @@
  * the statistics compute from the server's log.
  */
 import { afterEach, describe, expect, it } from 'vitest'
-import { bestCut, generateCake } from '../shared/src/half-baked/cake.ts'
+import { bestCut, generateCake } from '../games/half-baked/cake.ts'
 import { summarizeGames } from '../shared/src/stats.ts'
 import { createGameServer, type GameServer } from '../server/src/app.ts'
 import { DEFAULTS } from '../server/src/config.ts'
@@ -27,10 +27,10 @@ async function setup(mode: 'rehearsal' | 'measured', roundMs = 2500) {
 }
 
 /** The Host cuts a little off the best cut: sometimes saved, sometimes not. */
-const hostCut = (s: { game: { round: { cakeSeed: number } | null } | null }) => {
+const hostCut = (s: { game: { round: { seed: number } | null } | null }) => {
   const r = s.game?.round
   if (!r) return null
-  return bestCut(generateCake(r.cakeSeed)).cut + 3
+  return bestCut(generateCake(r.seed)).cut + 3
 }
 
 describe('rehearsal bots', () => {

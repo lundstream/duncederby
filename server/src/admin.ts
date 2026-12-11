@@ -21,6 +21,7 @@ import type { ServerConfig } from './config.ts'
 import { sameSecret } from './control-auth.ts'
 import type { MemoryEventLog } from './event-log.ts'
 import { TokenBucket } from './rate-limit.ts'
+import type { GameRegistry } from './games.ts'
 import type { RoomRegistry } from './rooms.ts'
 
 export const ADMIN_COOKIE = 'dd_admin'
@@ -61,6 +62,7 @@ function bearer(req: FastifyRequest): string | null {
 export interface AdminOptions {
   config: ServerConfig
   registry: RoomRegistry
+  games: GameRegistry
   logPath: () => string | null
   memory: MemoryEventLog
   /** Serves a page of the built client, or null when the client is not built. */
@@ -109,14 +111,18 @@ export function registerAdmin(app: FastifyInstance, o: AdminOptions): void {
       return reply.code(403).send({ ok: false, error: 'creation-off', message: 'Room creation is turned off on this server: ORGANIZER_TOKEN is not set.' })
     }
     if (!failures.peek()) return reply.code(429).send({ ok: false, error: 'rate-limited', message: 'Too many wrong tokens. Wait a minute and try again.' })
-    const body = (req.body ?? {}) as { organizerToken?: unknown; mode?: unknown }
+    const body = (req.body ?? {}) as { organizerToken?: unknown; mode?: unknown; game?: unknown }
     if (!sameSecret(body.organizerToken, config.organizerToken)) {
       failures.take()
       return reply.code(401).send({ ok: false, error: 'bad-token', message: 'That organizer token is not right.' })
     }
     const mode = body.mode
     if (mode !== 'rehearsal' && mode !== 'measured') return reply.code(400).send({ ok: false, error: 'bad-request', message: 'Choose Rehearsal or Measured.' })
-    const created = o.registry.create(mode as RoomMode)
+    // The game: the one asked for, or the first game that can be played in a Stream room.
+    const playable = o.games.list().filter((g) => g.facts.modes.includes('room') && g.facts.formats.includes('elimination'))
+    const game = body.game === undefined ? playable[0]?.facts.id : playable.find((g) => g.facts.id === body.game)?.facts.id
+    if (!game) return reply.code(400).send({ ok: false, error: 'bad-game', message: 'That game cannot be played in a room.' })
+    const created = o.registry.create(mode as RoomMode, game)
     if (!created) return reply.code(503).send({ ok: false, error: 'too-many-rooms', message: 'The server is full. Try again later.' })
     return reply.code(201).send({ ok: true, room: created.room.code, mode, secret: created.secret, publicUrl: config.publicUrl })
   })

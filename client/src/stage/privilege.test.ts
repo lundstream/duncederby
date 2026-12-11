@@ -1,6 +1,11 @@
-import { judgeCut } from '@duncederby/shared/half-baked/scoring.ts'
+import { judgeCut } from '../../../games/half-baked/scoring.ts'
+import { compareCuts } from '../../../games/half-baked/split.ts'
+import { words } from '../../../games/half-baked/words.ts'
 import { describe, expect, it } from 'vitest'
-import { FIRST_SAVE_NOTE, STEP_MS, privilegeSequence, privilegeStep, privilegeWords } from './privilege.ts'
+import { FIRST_SAVE_NOTE, STEP_MS, privilegeSequence as sequenceOf, privilegeStep, privilegeWords } from './privilege.ts'
+
+/** The fixture game's comparison and words: Half Baked's. */
+const privilegeSequence = (rv: Parameters<typeof sequenceOf>[0]) => sequenceOf(rv, { compare: compareCuts, words })
 
 const cut = (left: number, right: number) => ({ position: 10, left, right })
 

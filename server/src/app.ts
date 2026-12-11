@@ -18,6 +18,7 @@ import { Server } from 'socket.io'
 import { registerAdmin } from './admin.ts'
 import type { ServerConfig } from './config.ts'
 import { type EventSink, FileEventLog, MemoryEventLog, TeeEventLog, logFilePath } from './event-log.ts'
+import { type GameRegistry, loadGames } from './games.ts'
 import { attachGame } from './io.ts'
 import type { RoomDeps } from './room.ts'
 import { RoomRegistry } from './rooms.ts'
@@ -28,6 +29,7 @@ export interface GameServer {
   app: FastifyInstance
   io: Server
   registry: RoomRegistry
+  games: GameRegistry
   /** In-memory copy of every event (tests and the simulation read it). */
   memory: MemoryEventLog
   close(): Promise<void>
@@ -37,6 +39,8 @@ export interface GameServerOptions {
   quiet?: boolean
   /** Replaces parts of the room's dependencies (tests: a fake clock, seeded randomness). */
   deps?: Partial<RoomDeps>
+  /** The games (tests); otherwise read from the games folder. */
+  games?: GameRegistry
 }
 
 /** Public pages; the room pages (/<CODE>, /stage/<CODE>, /control/<CODE>) are routed below. */
@@ -69,6 +73,7 @@ export async function createGameServer(config: ServerConfig, options: GameServer
   if (file) sinks.push(file)
   const log = new TeeEventLog(sinks)
 
+  const games = options.games ?? (await loadGames(config.gamesDir ?? undefined, { quiet: options.quiet }))
   const timers = new Set<NodeJS.Timeout>()
   const deps: RoomDeps = {
     now: () => Date.now(),
@@ -88,6 +93,7 @@ export async function createGameServer(config: ServerConfig, options: GameServer
     roundMs: config.roundMs,
     graceMs: config.graceMs,
     ...options.deps,
+    games: options.deps?.games ?? games,
   }
   const registry = new RoomRegistry(deps, config.maxRooms, config.maxControlSessions)
 
@@ -100,6 +106,12 @@ export async function createGameServer(config: ServerConfig, options: GameServer
   })
 
   app.get('/health', async () => ({ status: 'ok', uptimeS: Math.round(process.uptime()), rooms: registry.count, players: registry.players() }))
+
+  // The games: their facts only (titles, modes, formats), for the pages that list them.
+  app.get('/api/games', async (_req, reply) => {
+    reply.header('Cache-Control', 'no-store')
+    return { games: games.list().map((g) => ({ ...g.facts, steps: g.steps?.map((s) => ({ label: s.label, practice: s.practice === true })) ?? [] })) }
+  })
 
   const clientDir = config.clientDir && existsSync(join(config.clientDir, 'index.html')) ? config.clientDir : null
   const sendPage = clientDir
@@ -123,7 +135,7 @@ export async function createGameServer(config: ServerConfig, options: GameServer
     })
   }
 
-  registerAdmin(app, { config, registry, logPath: () => (config.logDir ? logFilePath(config.logDir) : null), memory, sendPage, now: deps.now })
+  registerAdmin(app, { config, registry, games, logPath: () => (config.logDir ? logFilePath(config.logDir) : null), memory, sendPage, now: deps.now })
 
   if (sendPage) {
     const page = (file: string) => async (_req: unknown, reply: FastifyReply) => sendPage(reply, file)
@@ -178,6 +190,7 @@ export async function createGameServer(config: ServerConfig, options: GameServer
     app,
     io,
     registry,
+    games,
     memory,
     async close() {
       clearInterval(sweeper)

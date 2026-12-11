@@ -11,8 +11,6 @@ import { type ColorName, type Palette, resolveColor } from '@duncederby/shared/p
 import { type Align, drawText, measureText } from '../profile/pixel-text.ts'
 import { ascent, lineHeight } from '../profile/stage-ui.ts'
 
-export { splitShort, splitText } from './split.ts'
-
 export interface Pen {
   ctx: CanvasRenderingContext2D
   palette: Palette

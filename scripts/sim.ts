@@ -14,14 +14,21 @@
  * min(planned, remaining), and confirmed cuts of disconnected viewers still count.
  */
 import { pathToFileURL } from 'node:url'
-import { bestCut, generateCake, splitAt } from '../shared/src/half-baked/cake.ts'
-import { judgeCut } from '../shared/src/half-baked/scoring.ts'
+import { bestCut, generateCake, splitAt } from '../games/half-baked/cake.ts'
+import { judgeCut } from '../games/half-baked/scoring.ts'
 import { createRng } from '../shared/src/profile/rng.ts'
-import { C2S, type ControlSnapshot, type FinalView, type PublicReveal } from '../shared/src/protocol.ts'
+import type { ControlSnapshot, FinalView, PublicReveal } from '../shared/src/protocol.ts'
 import { createGameServer } from '../server/src/app.ts'
 import { DEFAULTS } from '../server/src/config.ts'
 import { type GameStats, summarizeGames } from '../shared/src/stats.ts'
-import { type ViewerClient, createRoom, gauss, joinViewer, openHost, sleep, tokenFrom } from './lib/clients.ts'
+import { type ViewerClient, createRoom, gauss, joinViewer, openHost, sendCut, sleep, tokenFrom } from './lib/clients.ts'
+import type { CutView } from '../games/half-baked/view.ts'
+
+/** A cut's split in words, or "Missed". */
+const split = (x: unknown): string => {
+  const c = x as CutView | null
+  return c ? judgeCut(c.left, c.right).headline : 'Missed'
+}
 
 /** The organizer token of the simulation's own in-process server. */
 const SIM_ORGANIZER_TOKEN = 'simulation-organizer-token'
@@ -133,7 +140,7 @@ export async function runSimulation(options: SimOptions): Promise<SimResult> {
         const snap = await host.until((s) => s.phase === 'round-open' || s.phase === 'final-open', 20_000)
         const round = snap.game?.round
         if (!round) throw new Error('no round')
-        const cake = generateCake(round.cakeSeed)
+        const cake = generateCake(round.seed)
         const best = bestCut(cake).cut
         const aim = (skill: number): number => Math.max(0, Math.min(cake.width, best + Math.round(gauss(rng) * skill)))
         const confirmedDrops: Viewer[] = []
@@ -165,7 +172,7 @@ export async function runSimulation(options: SimOptions): Promise<SimResult> {
                 return
               }
               if (!cuts) return
-              const r = await v.client.send<{ position: number }>(C2S.cut, { played: round.played, position })
+              const r = await sendCut(v.client, round.played, position)
               if (!r?.ok) {
                 problems.push(`viewer ${v.index} cut refused: ${r && !r.ok ? r.error : 'no reply'}`)
                 return
@@ -183,7 +190,7 @@ export async function runSimulation(options: SimOptions): Promise<SimResult> {
           (async () => {
             await sleep(Math.round(roundMs * (0.1 + rng.next() * 0.5)))
             if (scenario === 'random' && rng.next() < 0.1) return
-            const r = await host.send(C2S.cut, { played: round.played, position: aim(6) })
+            const r = await sendCut(host, round.played, aim(6))
             if (!r?.ok) problems.push(`host cut refused: ${r && !r.ok ? r.error : 'no reply'}`)
           })(),
         )
@@ -214,7 +221,7 @@ export async function runSimulation(options: SimOptions): Promise<SimResult> {
             advancing: 0,
             eliminated: 0,
             tie: '',
-            host: f.host ? judgeCut(f.host.left, f.host.right).headline : 'Missed',
+            host: split(f.host),
             saved: false,
           })
           checkFinal(f, problems)
@@ -227,7 +234,7 @@ export async function runSimulation(options: SimOptions): Promise<SimResult> {
           number: rv.number,
           replay: rv.replay,
           players: rv.players,
-          cuts: rv.cutCount,
+          cuts: rv.entries,
           missed: rv.missedCount,
           places: rv.places,
           advancing: rv.advancing,
@@ -235,13 +242,13 @@ export async function runSimulation(options: SimOptions): Promise<SimResult> {
           tie: rv.tie
             ? `${rv.tie.method === 'random-draw' ? `${rv.tie.drawFrom} for ${rv.tie.drawSpots}, draw` : `${rv.tie.tied} for ${rv.tie.spots}, earlier`}`
             : '',
-          host: rv.host ? judgeCut(rv.host.left, rv.host.right).headline : 'Missed',
+          host: split(rv.host),
           saved: rv.hostSaved,
         })
         checkReveal(rv, closed, problems)
         for (const v of confirmedDrops) {
           const you = v.client.last?.game?.reveal?.you
-          if (v.client.last?.game?.reveal?.played !== rv.played || !you?.cut) problems.push(`viewer ${v.index}: confirmed cut lost after a disconnect`)
+          if (v.client.last?.game?.reveal?.played !== rv.played || !you?.entry) problems.push(`viewer ${v.index}: confirmed cut lost after a disconnect`)
         }
         // Some eliminated viewers close the tab for good (to watch the final on the stream).
         for (const v of viewers) {
@@ -282,16 +289,19 @@ export async function runSimulation(options: SimOptions): Promise<SimResult> {
 function checkReveal(rv: PublicReveal, closed: ControlSnapshot, problems: string[]): void {
   const places = closed.game?.round?.places ?? 0
   if (rv.replay) {
-    if (rv.cutCount !== 0 || rv.advancing !== 0 || rv.eliminated !== 0) problems.push('a replay must have nobody cutting, advancing or out')
+    if (rv.entries !== 0 || rv.advancing !== 0 || rv.eliminated !== 0) problems.push('a replay must have nobody cutting, advancing or out')
     return
   }
-  if (rv.advancing !== Math.min(places, rv.cutCount)) problems.push(`round ${rv.number}: ${rv.advancing} advanced, expected min(${places}, ${rv.cutCount})`)
+  if (rv.advancing !== Math.min(places, rv.entries)) problems.push(`round ${rv.number}: ${rv.advancing} advanced, expected min(${places}, ${rv.entries})`)
   if (rv.advancing + rv.eliminated !== rv.players) problems.push(`round ${rv.number}: advancing + out != players`)
   if (rv.places !== places) problems.push(`round ${rv.number}: places ${rv.places} != ${places}`)
 }
 
 function checkFinal(f: FinalView, problems: string[]): void {
-  const dev = (c: FinalView['host']): number | null => (c ? Math.abs(c.left - c.right) : null)
+  const dev = (x: FinalView['host']): number | null => {
+    const c = x as CutView | null
+    return c ? Math.abs(c.left - c.right) : null
+  }
   const h = dev(f.host)
   const c = dev(f.challenger)
   let expected: FinalView['winner']
@@ -327,7 +337,6 @@ function printTable(rounds: SimRound[], finals: FinalView[], stats: GameStats[],
   for (const r of rows) log(line(r))
   log('')
   finals.forEach((f, i) => {
-    const split = (c: FinalView['host']): string => (c ? judgeCut(c.left, c.right).headline : 'Missed')
     const winner = f.winner === 'host' ? 'Host wins' : f.winner === 'challenger' ? 'Challenger wins' : 'Shared win'
     const cap = f.capOn === 'host' ? 'the Host wears the cap' : f.capOn === 'challenger' ? 'the Challenger wears the cap' : 'nobody wears the cap'
     const saves = `${f.hostSaves} ${f.hostSaves === 1 ? 'time' : 'times'}`

@@ -4,7 +4,7 @@
  * by streamer privilege at least once, otherwise the win is shared. If both miss, the win is
  * shared. The loser wears the dunce cap; in a shared win nobody does.
  */
-import { deviation, type ScoredCut } from './cut.ts'
+import { rankOf, type Entry } from './entry.ts'
 
 export type FinalWinner = 'host' | 'challenger' | 'shared'
 export type FinalReason = 'closer' | 'tie-after-privilege' | 'tie' | 'both-missed' | 'host-missed' | 'challenger-missed'
@@ -16,7 +16,7 @@ export interface FinalOutcome {
   capOn: 'host' | 'challenger' | null
 }
 
-export function decideFinal(host: ScoredCut | null, challenger: ScoredCut | null, hostSaves: number): FinalOutcome {
+export function decideFinal(host: Entry | null, challenger: Entry | null, hostSaves: number): FinalOutcome {
   const result = (winner: FinalWinner, reason: FinalReason): FinalOutcome => ({
     winner,
     reason,
@@ -25,8 +25,8 @@ export function decideFinal(host: ScoredCut | null, challenger: ScoredCut | null
   if (!host && !challenger) return result('shared', 'both-missed')
   if (!host) return result('challenger', 'host-missed')
   if (!challenger) return result('host', 'challenger-missed')
-  const dh = deviation(host)
-  const dc = deviation(challenger)
+  const dh = rankOf(host)
+  const dc = rankOf(challenger)
   if (dh < dc) return result('host', 'closer')
   if (dc < dh) return result('challenger', 'closer')
   return hostSaves > 0 ? result('challenger', 'tie-after-privilege') : result('shared', 'tie')

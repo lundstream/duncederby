@@ -10,7 +10,7 @@
  */
 import {
   C2S,
-  type CutReply,
+  type SubmitReply,
   type ErrorCode,
   type HelloMessage,
   type HelloReply,
@@ -154,18 +154,20 @@ export class Connection<S> {
   }
 }
 
-export type CutState = 'none' | 'sending' | 'locked' | 'failed'
+export type LockState = 'none' | 'sending' | 'locked' | 'failed'
 
 /**
- * Sends one confirmed cut and keeps trying until the server acknowledges it. The cut counts as
+ * Sends one final submission and keeps trying until the server acknowledges it. It counts as
  * locked only after the server's acknowledgement (or a snapshot that holds it), never on the tap.
- * After a reconnect the pending cut is sent again; the server returns the cut it already has, so a
- * resend can never change a confirmed cut.
+ * After a reconnect the pending submission is sent again; the server returns the one it already
+ * has, so a resend can never change a locked submission.
  */
-export class CutSender {
-  state: CutState = 'none'
+export class SubmitSender {
+  state: LockState = 'none'
   played = -1
-  position = -1
+  submission: unknown = null
+  /** The server's locked view of it (the game's `lockedView`), once acknowledged. */
+  locked: unknown | null = null
   failure: ErrorCode | null = null
   private readonly conn: Connection<unknown>
   private readonly changed: () => void
@@ -179,28 +181,29 @@ export class CutSender {
     })
   }
 
-  /** Brings the sender in line with a snapshot: a new round resets it; a snapshot with our cut locks it. */
-  sync(round: { played: number; open: boolean } | null | undefined, yourCut: { position: number } | null): void {
+  /** Brings the sender in line with a snapshot: a new round resets it; a snapshot with our submission locks it. */
+  sync(round: { played: number; open: boolean } | null | undefined, yours: unknown | null): void {
     if (!round) return
     if (round.played !== this.played) {
       this.played = round.played
       this.state = 'none'
-      this.position = -1
+      this.submission = null
+      this.locked = null
       this.failure = null
     }
-    if (yourCut) {
+    if (yours) {
       this.state = 'locked'
-      this.position = yourCut.position
+      this.locked = yours
     } else if (!round.open && this.state === 'sending') {
       this.state = 'failed'
       this.failure = 'too-late'
     }
   }
 
-  send(played: number, position: number): void {
+  send(played: number, submission: unknown): void {
     if (this.state === 'sending' || this.state === 'locked') return
     this.played = played
-    this.position = position
+    this.submission = submission
     this.state = 'sending'
     this.failure = null
     this.changed()
@@ -217,14 +220,14 @@ export class CutSender {
     const t0 = performance.now()
     const reply = (await this.conn.socket
       .timeout(4000)
-      .emitWithAck(C2S.cut, { played: this.played, position: this.position })
-      .catch(() => null)) as CutReply | null
+      .emitWithAck(C2S.submit, { played: this.played, submission: this.submission })
+      .catch(() => null)) as SubmitReply | null
     if (reply) this.conn.rtt = performance.now() - t0
     if (this.state !== 'sending') return
     if (reply?.ok) {
       if (reply.played === this.played) {
         this.state = 'locked'
-        this.position = reply.position
+        this.locked = reply.locked
         this.changed()
       }
       return

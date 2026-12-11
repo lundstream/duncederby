@@ -5,7 +5,7 @@
  * no slang that will date. Lines in `great` must not claim the halves are exactly equal (that is
  * what `perfect` is for, and it is only used when the pixel counts are identical).
  */
-import { hashSeed } from '../profile/rng.ts'
+import { hashSeed } from '@duncederby/shared/profile/rng.ts'
 import type { CutResult } from './scoring.ts'
 
 export const LINES = {

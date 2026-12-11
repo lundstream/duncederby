@@ -4,10 +4,10 @@
  * the Host's deviation is strictly worse than the last advancing viewer's, or the Host missed.
  * A round in which no viewer advanced (nobody cut, the round is replayed) saves nobody.
  */
-import { deviation, type ScoredCut } from './cut.ts'
+import { rankOf, type Entry } from './entry.ts'
 
-export function hostSaved(hostCut: ScoredCut | null, lastAdvancing: ScoredCut | null): boolean {
+export function hostSaved(hostCut: Entry | null, lastAdvancing: Entry | null): boolean {
   if (!lastAdvancing) return false
   if (!hostCut) return true
-  return deviation(hostCut) > deviation(lastAdvancing)
+  return rankOf(hostCut) > rankOf(lastAdvancing)
 }

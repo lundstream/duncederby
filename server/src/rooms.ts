@@ -39,7 +39,7 @@ export class RoomRegistry {
     return this.rooms.get(code)
   }
 
-  create(mode: RoomMode): CreatedRoom | null {
+  create(mode: RoomMode, game: string): CreatedRoom | null {
     if (this.rooms.size >= this.maxRooms) return null
     const rng = createRng(this.deps.random32())
     let code = randomRoomCode(rng)
@@ -48,7 +48,7 @@ export class RoomRegistry {
       code = randomRoomCode(rng)
     }
     const secret = newSecret()
-    const room = new Room(code, this.deps, { mode, controlSecret: secret, maxControlSessions: this.maxControlSessions })
+    const room = new Room(code, this.deps, { mode, game, controlSecret: secret, maxControlSessions: this.maxControlSessions })
     this.rooms.set(code, room)
     return { room, secret }
   }

@@ -23,12 +23,11 @@
  * counts. Real viewers playing among the bots are counted by the page too; the bots then say so.
  */
 import { randomBytes } from 'node:crypto'
-import { bestCut, generateCake } from '../shared/src/half-baked/cake.ts'
-import { judgeCut } from '../shared/src/half-baked/scoring.ts'
 import { createRng, type Rng } from '../shared/src/profile/rng.ts'
-import { C2S, type CutReply, type Snapshot, roundTitle } from '../shared/src/protocol.ts'
+import { C2S, type Snapshot, type SubmitReply, roundTitle } from '../shared/src/protocol.ts'
 import type { Ratio } from '../shared/src/stats.ts'
-import { type ClientOptions, type ViewerClient, gauss, joinViewer } from './lib/clients.ts'
+import { type ClientOptions, type ViewerClient, joinViewer } from './lib/clients.ts'
+import { botRoundSeed, loadBot } from './lib/game-bots.ts'
 
 export type BotScenario = 'mixed' | 'clean'
 
@@ -76,7 +75,7 @@ interface Bot {
   name: string
   token: string
   role: Role
-  /** Spread of the aim in columns: small is near perfect. */
+  /** 0 (poor) to 1 (near perfect), passed to the game's bot. */
   skill: number
   /** Share of its own clock it waits before cutting. */
   wait: number
@@ -108,7 +107,7 @@ export function startBots(options: BotOptions): BotRun {
   const transports = options.transports ?? ['websocket']
   const mixed = scenario === 'mixed' && n >= 3
 
-  // Skills from near perfect (0.3 columns) to poor (15 columns) and waits from 10 % to 75 % of the
+  // Skills from near perfect (1) to poor (0) and waits from 10 % to 75 % of the
   // clock, each spread over the bots in a seeded order.
   const order = (): number[] => {
     const a = Array.from({ length: n }, (_, i) => i)
@@ -126,7 +125,7 @@ export function startBots(options: BotOptions): BotRun {
     name: `bot ${i + 1}`,
     token: randomBytes(16).toString('hex'),
     role: 'normal' as Role,
-    skill: spread(skillRank[i] as number, 0.3, 15),
+    skill: spread(skillRank[i] as number, 1, 0),
     wait: spread(waitRank[i] as number, 0.1, 0.75),
     rng: createRng(((seed >>> 0) * 1_000_003 + i * 7919) >>> 0),
     client: null,
@@ -139,7 +138,7 @@ export function startBots(options: BotOptions): BotRun {
   }))
   if (mixed) {
     // The dropper is the poorest aim (likely out anyway); the late bot is the last.
-    const poorest = bots.filter((b) => b.index !== n - 1).sort((a, b) => b.skill - a.skill)[0] as Bot
+    const poorest = bots.filter((b) => b.index !== n - 1).sort((a, b) => a.skill - b.skill)[0] as Bot
     poorest.role = 'dropper'
     ;(bots[n - 1] as Bot).role = 'late'
   }
@@ -162,6 +161,9 @@ export function startBots(options: BotOptions): BotRun {
   const finalOpened = new Map<string, { connectedEliminated: Set<number> }>()
   const rematchOf = new Map<string, string>()
   const printed = new Set<string>()
+
+  /** Words for an entry at the reveal, from each game's bot. */
+  const describers = new Map<string, (entry: unknown) => string>()
 
   const connectedBots = (): Bot[] => bots.filter((b) => b.client && !b.gone && b.client.socket.connected)
 
@@ -222,11 +224,12 @@ export function startBots(options: BotOptions): BotRun {
       const connectedEliminated = new Set(connectedBots().map((b) => b.index))
       finalOpened.set(g.id, { connectedEliminated })
     }
-    if (r?.open && r.youPlay && !r.yourCut) planCut(bot, s)
+    if (r && !describers.has(r.game)) void loadBot(r.game).then((b) => b?.describe && describers.set(r.game, (e) => b.describe?.(e) ?? ''))
+    if (r?.open && r.youPlay && !r.yours) void planCut(bot, s)
     if (s.phase === 'revealed' || s.phase === 'finished') onReveal(bot, s)
   }
 
-  function planCut(bot: Bot, s: Snapshot): void {
+  async function planCut(bot: Bot, s: Snapshot): Promise<void> {
     const g = s.game
     const r = g?.round
     if (!g || !r) return
@@ -243,15 +246,23 @@ export function startBots(options: BotOptions): BotRun {
         return
       }
     }
-    const cake = generateCake(r.cakeSeed)
-    const best = bestCut(cake).cut
-    const position = Math.max(0, Math.min(cake.width, best + Math.round(gauss(bot.rng) * bot.skill)))
+    // The round's game decides the entry from what a player sees: the public task.
+    const gameBot = await loadBot(r.game)
+    if (!gameBot) {
+      bot.note.set(key, `has no bot for ${r.game}`)
+      return
+    }
+    const submission = gameBot.submission({ task: r.task, seed: botRoundSeed(seed, bot.index, r.seed), skill: bot.skill })
+    if (submission === null) {
+      bot.note.set(key, 'made no entry')
+      return
+    }
     // Its own clock: a share of the time left when the round reached it, never past 1 s before zero.
     const delay = Math.max(200, Math.min(r.endsInMs - 1000, Math.round(r.endsInMs * bot.wait)))
     const started = Date.now()
     setTimeout(async () => {
       if (stopped || bot.gone || !bot.client) return
-      const reply = (await bot.client.send(C2S.cut, { played: r.played, position })) as CutReply | null
+      const reply = (await bot.client.send(C2S.submit, { played: r.played, submission })) as SubmitReply | null
       if (!reply?.ok) {
         bot.note.set(key, `cut refused (${reply && !reply.ok ? reply.error : 'no reply'})`)
         return
@@ -276,9 +287,10 @@ export function startBots(options: BotOptions): BotRun {
     if (bot.handled.has(`reveal|${key}`)) return
     bot.handled.add(`reveal|${key}`)
     const you = g.reveal?.you
-    const split = (c: { left: number; right: number } | null | undefined): string => (c ? judgeCut(c.left, c.right).headline : 'no cut')
+    const describe = describers.get(g.reveal?.game ?? g.final?.game ?? '')
+    const split = (c: unknown): string => (c ? (describe?.(c) ?? 'an entry') : 'no cut')
     let outcome = ''
-    if (g.reveal && you) outcome = you.advanced ? `${split(you.cut)}, advances` : `${split(you.cut)}, out`
+    if (g.reveal && you) outcome = you.advanced ? `${split(you.entry)}, advances` : `${split(you.entry)}, out`
     if (g.final && s.you.status === 'challenger')
       outcome = `${split(g.final.challenger)}, ${g.final.winner === 'challenger' ? 'wins the final' : g.final.winner === 'host' ? 'wears the cap' : 'shares the win'}`
     if (g.reveal && !g.reveal.replay && s.you.status === 'out' && you) bot.eliminated.add(g.id)
@@ -376,7 +388,7 @@ export function startBots(options: BotOptions): BotRun {
   void (async () => {
     log(`Bots joining room ${options.room} (${scenario}, seed ${seed}):`)
     for (const b of bots) {
-      log(`  ${b.name}: aim spread ${b.skill.toFixed(1)} columns, waits ${Math.round(b.wait * 100)} % of its clock${mixed ? ROLE_TEXT[b.role] : ''}`)
+      log(`  ${b.name}: skill ${b.skill.toFixed(2)}, waits ${Math.round(b.wait * 100)} % of its clock${mixed ? ROLE_TEXT[b.role] : ''}`)
     }
     // The first bot alone says whether the room admits bots at all.
     const first = bots.find((b) => b.role !== 'late') as Bot

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { ColorName } from '../profile/palettes.ts'
-import { colorIndex, TRANSPARENT, type PixelGrid } from '../profile/sprites/grid.ts'
+import type { ColorName } from '@duncederby/shared/profile/palettes.ts'
+import { colorIndex, TRANSPARENT, type PixelGrid } from '@duncederby/shared/profile/sprites/grid.ts'
 import { generateCake, splitAt, type Cake } from './cake.ts'
 import {
   BERRIES,

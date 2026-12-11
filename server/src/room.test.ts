@@ -1,17 +1,17 @@
-import { generateCake } from '@duncederby/shared/half-baked/cake.ts'
-import { ADVANCE_COOLDOWN_MS, ABSENT_DROP_MS, GRACE_MS, ROUND_MS } from '@duncederby/shared/protocol.ts'
+import { generateCake } from '../../games/half-baked/cake.ts'
+import { ADVANCE_COOLDOWN_MS, ABSENT_DROP_MS, GRACE_MS } from '@duncederby/shared/protocol.ts'
 import { describe, expect, it } from 'vitest'
 import { summarizeGames } from '@duncederby/shared/stats.ts'
 import { FORBIDDEN_LOG_KEYS } from './event-log.ts'
 import type { Room } from './room.ts'
-import { harness, newRoom, positionsFor, roomWithViewers, token } from './test-helpers.ts'
+import { ROUND_MS, cut, harness, newRoom, positionsFor, roomWithViewers, token } from './test-helpers.ts'
 
 const SPACE = ADVANCE_COOLDOWN_MS + 1
 
-function openRound(room: Room): { played: number; cakeSeed: number } {
+function openRound(room: Room): { played: number; seed: number; cakeSeed: number } {
   const r = room.snapshotFor(room.host.id).game?.round
   if (!r?.open) throw new Error(`no open round (phase ${room.phase})`)
-  return { played: r.played, cakeSeed: r.cakeSeed }
+  return { played: r.played, seed: r.seed, cakeSeed: r.seed }
 }
 
 describe('room: lobby and start', () => {
@@ -61,7 +61,7 @@ describe('room: a round', () => {
       endsInMs: ROUND_MS,
       durationMs: ROUND_MS,
       youPlay: true,
-      yourCut: null,
+      yours: null,
     })
     h.tick(ROUND_MS + GRACE_MS)
     expect(room.phase).toBe('round-open')
@@ -98,15 +98,15 @@ describe('room: a round', () => {
     const { played, cakeSeed } = openRound(room)
     const cake = generateCake(cakeSeed)
     const [a, b] = viewers as [string, string]
-    expect(room.cut(a, played, 10)).toEqual({ ok: true, played, position: 10 })
+    expect(cut(room, a, played, 10)).toEqual({ ok: true, played, position: 10 })
     // Confirmed cuts are final: a second cut returns the first.
-    expect(room.cut(a, played, 40)).toEqual({ ok: true, played, position: 10 })
-    expect(room.cut(b, played + 1, 10)).toEqual({ ok: false, error: 'wrong-round' })
-    expect(room.cut(b, played, -1)).toEqual({ ok: false, error: 'invalid-cut' })
-    expect(room.cut(b, played, cake.width + 1)).toEqual({ ok: false, error: 'invalid-cut' })
-    expect(room.cut(b, played, 1.5)).toEqual({ ok: false, error: 'invalid-cut' })
-    expect(room.snapshotFor(a).game?.round?.yourCut).toEqual({ position: 10 })
-    const logged = h.log.events.find((e) => e.type === 'cut')
+    expect(cut(room, a, played, 40)).toEqual({ ok: true, played, position: 10 })
+    expect(cut(room, b, played + 1, 10)).toEqual({ ok: false, error: 'wrong-round' })
+    expect(cut(room, b, played, -1)).toEqual({ ok: false, error: 'invalid-entry' })
+    expect(cut(room, b, played, cake.width + 1)).toEqual({ ok: false, error: 'invalid-entry' })
+    expect(cut(room, b, played, 1.5)).toEqual({ ok: false, error: 'invalid-entry' })
+    expect(room.snapshotFor(a).game?.round?.yours).toEqual({ position: 10 })
+    const logged = h.log.events.find((e) => e.type === 'entry')
     expect(logged).toMatchObject({ player: a, position: 10, left: cake.prefix[10], right: cake.area - (cake.prefix[10] as number), timeMs: 0 })
   })
 
@@ -120,17 +120,17 @@ describe('room: a round', () => {
     h.tick(ROUND_MS)
     expect(room.snapshotFor(a).game?.round?.endsInMs).toBe(0)
     h.tick(GRACE_MS - 1)
-    expect(room.cut(a, played, 5)).toEqual({ ok: true, played, position: 5 })
+    expect(cut(room, a, played, 5)).toEqual({ ok: true, played, position: 5 })
     // Exactly 500 ms after zero: still counts.
     h.tick(1)
-    expect(room.cut(b, played, 6)).toEqual({ ok: true, played, position: 6 })
+    expect(cut(room, b, played, 6)).toEqual({ ok: true, played, position: 6 })
     expect(room.phase).toBe('round-open')
     // One millisecond later the round closes; nothing more is accepted.
     h.tick(1)
     expect(room.phase).toBe('round-closed')
-    expect(room.cut(c, played, 7)).toEqual({ ok: false, error: 'wrong-phase' })
+    expect(cut(room, c, played, 7)).toEqual({ ok: false, error: 'wrong-phase' })
     // An acknowledged cut stays final, before and after the close.
-    expect(room.cut(a, played, 40)).toEqual({ ok: false, error: 'wrong-phase' })
+    expect(cut(room, a, played, 40)).toEqual({ ok: false, error: 'wrong-phase' })
     const closed = h.log.events.find((e) => e.type === 'round_closed')
     expect(closed).toMatchObject({ cuts: 2, missed: 1, durationMs: ROUND_MS + GRACE_MS + 1, early: false })
   })
@@ -143,7 +143,7 @@ describe('room: a round', () => {
     const { played } = openRound(room)
     h.tick(ROUND_MS + GRACE_MS + 1)
     expect(room.phase).toBe('round-open')
-    expect(room.cut(viewers[0] as string, played, 5)).toEqual({ ok: false, error: 'too-late' })
+    expect(cut(room, viewers[0] as string, played, 5)).toEqual({ ok: false, error: 'too-late' })
   })
 
   it('closes early when every player, the Host included, has cut', () => {
@@ -151,10 +151,10 @@ describe('room: a round', () => {
     const { room, viewers } = roomWithViewers(h, 2)
     room.start()
     const { played } = openRound(room)
-    room.cut(viewers[0] as string, played, 5)
-    room.cut(viewers[1] as string, played, 6)
+    cut(room, viewers[0] as string, played, 5)
+    cut(room, viewers[1] as string, played, 6)
     expect(room.phase).toBe('round-open')
-    room.cut(room.host.id, played, 7)
+    cut(room, room.host.id, played, 7)
     expect(room.phase).toBe('round-closed')
     expect(h.log.events.find((e) => e.type === 'round_closed')).toMatchObject({ early: true, cuts: 2, missed: 0, hostCut: true })
   })
@@ -173,9 +173,9 @@ describe('room: a whole game', () => {
       const snap = room.snapshotFor(room.host.id)
       // Viewer i cuts i columns away from the best cut; the Host is worst of all.
       viewers.forEach((id, i) => {
-        if (room.statusOf(room.player(id)!) === 'playing') room.cut(id, played, pos.away(i))
+        if (room.statusOf(room.player(id)!) === 'playing') cut(room, id, played, pos.away(i))
       })
-      room.cut(room.host.id, played, pos.away(30))
+      cut(room, room.host.id, played, pos.away(30))
       expect(room.phase).toBe('round-closed')
       h.tick(SPACE)
       room.advance()
@@ -195,9 +195,9 @@ describe('room: a whole game', () => {
     expect(room.snapshotFor(viewers[5] as string).you.status).toBe('out')
     const { played, cakeSeed } = openRound(room)
     const pos = positionsFor(cakeSeed)
-    expect(room.cut(viewers[5] as string, played, 3)).toEqual({ ok: false, error: 'not-playing' })
-    room.cut(challenger, played, pos.away(5))
-    room.cut(room.host.id, played, pos.away(1))
+    expect(cut(room, viewers[5] as string, played, 3)).toEqual({ ok: false, error: 'not-playing' })
+    cut(room, challenger, played, pos.away(5))
+    cut(room, room.host.id, played, pos.away(1))
     expect(room.phase).toBe('final-closed')
     expect(room.snapshotFor(room.host.id).game?.final).toBeNull()
     h.tick(SPACE)
@@ -235,7 +235,7 @@ describe('room: a whole game', () => {
     expect(snap.you.status).toBe('late')
     expect(snap.game?.round?.youPlay).toBe(false)
     expect(snap.lateViewers).toBe(1)
-    expect(room.cut(late.player.id, snap.game?.round?.played ?? 0, 5)).toEqual({ ok: false, error: 'not-playing' })
+    expect(cut(room, late.player.id, snap.game?.round?.played ?? 0, 5)).toEqual({ ok: false, error: 'not-playing' })
     expect(h.log.events.find((e) => e.type === 'viewer_joined' && e.player === late.player.id)).toMatchObject({ late: true })
   })
 
@@ -244,17 +244,17 @@ describe('room: a whole game', () => {
     const { room } = roomWithViewers(h, 8)
     room.start()
     const first = openRound(room)
-    room.cut(room.host.id, first.played, 5)
+    cut(room, room.host.id, first.played, 5)
     h.tick(ROUND_MS + GRACE_MS + 1)
     h.tick(SPACE)
     room.advance()
     const reveal = room.snapshotFor(room.host.id).game?.reveal
-    expect(reveal).toMatchObject({ replay: true, advancing: 0, eliminated: 0, cutCount: 0, missedCount: 8, hostSaved: false })
+    expect(reveal).toMatchObject({ replay: true, advancing: 0, eliminated: 0, entries: 0, missedCount: 8, hostSaved: false })
     h.tick(SPACE)
     room.advance()
     const second = openRound(room)
     expect(second.played).toBe(first.played + 1)
-    expect(second.cakeSeed).not.toBe(first.cakeSeed)
+    expect(second.seed).not.toBe(first.seed)
     expect(room.snapshotFor(room.host.id).game?.round).toMatchObject({ number: 1, replay: true })
     expect(h.log.events.some((e) => e.type === 'nobody_cut')).toBe(true)
   })
@@ -265,21 +265,21 @@ describe('room: a whole game', () => {
     room.start()
     const { played, cakeSeed } = openRound(room)
     const pos = positionsFor(cakeSeed)
-    viewers.forEach((id, i) => room.cut(id, played, pos.away(i)))
+    viewers.forEach((id, i) => cut(room, id, played, pos.away(i)))
     h.tick(ROUND_MS + GRACE_MS + 1)
     h.tick(SPACE)
     room.advance()
     const r1 = room.snapshotFor(room.host.id).game?.reveal
     expect(r1?.lines).toBeNull()
-    expect(r1?.spread.reduce((a, b) => a + b, 0)).toBe(12)
-    expect(r1?.cutCount).toBe(12)
+    expect((r1?.show as { spread: number[] } | undefined)?.spread.reduce((a, b) => a + b, 0)).toBe(12)
+    expect(r1?.entries).toBe(12)
     h.tick(SPACE)
     room.advance()
     // Round 2: six remain, five cut: lines for each of them, the advancing ones marked.
     const r2open = openRound(room)
-    const pos2 = positionsFor(r2open.cakeSeed)
+    const pos2 = positionsFor(r2open.seed)
     const stillIn = viewers.filter((id) => room.statusOf(room.player(id)!) === 'playing')
-    stillIn.slice(0, 5).forEach((id, i) => room.cut(id, r2open.played, pos2.away(i)))
+    stillIn.slice(0, 5).forEach((id, i) => cut(room, id, r2open.played, pos2.away(i)))
     h.tick(ROUND_MS + GRACE_MS + 1)
     h.tick(SPACE)
     room.advance()
@@ -298,7 +298,7 @@ describe('room: a whole game', () => {
       const { played, cakeSeed } = openRound(room)
       const pos = positionsFor(cakeSeed)
       viewers.forEach((id, i) => {
-        if (room.statusOf(room.player(id)!) === 'playing') room.cut(id, played, pos.away(i % 9))
+        if (room.statusOf(room.player(id)!) === 'playing') cut(room, id, played, pos.away(i % 9))
       })
       h.tick(ROUND_MS + GRACE_MS + 1)
       h.tick(SPACE)
@@ -309,7 +309,7 @@ describe('room: a whole game', () => {
       room.advance()
     }
     expect(deciding).not.toBeNull()
-    expect(deciding?.lines?.length).toBe(deciding?.cutCount)
+    expect(deciding?.lines?.length).toBe(deciding?.entries)
     expect(deciding?.lines?.filter((l) => l.advanced)).toHaveLength(1)
   })
 
@@ -320,7 +320,7 @@ describe('room: a whole game', () => {
     const { played, cakeSeed } = openRound(room)
     const pos = positionsFor(cakeSeed)
     // Two clear, six on the same position: 6 tied for 2 spots.
-    viewers.forEach((id, i) => room.cut(id, played, i < 2 ? pos.away(i) : pos.away(5)))
+    viewers.forEach((id, i) => cut(room, id, played, i < 2 ? pos.away(i) : pos.away(5)))
     h.tick(ROUND_MS + GRACE_MS + 1)
     h.tick(SPACE)
     room.advance()
@@ -339,7 +339,7 @@ describe('room: a whole game', () => {
     const { room, viewers } = roomWithViewers(h, 4)
     room.start()
     const { played } = openRound(room)
-    for (const id of viewers) room.cut(id, played, 4)
+    for (const id of viewers) cut(room, id, played, 4)
     h.tick(ROUND_MS + GRACE_MS + 1)
     const text = JSON.stringify(h.log.events)
     for (let i = 0; i <= 4; i++) expect(text).not.toContain(token(i))
@@ -354,12 +354,12 @@ describe('room: who is in a game, and when a round ends', () => {
     room.start()
     const { played } = openRound(room)
     const [a, b, c] = viewers as [string, string, string]
-    room.cut(a, played, 5)
-    room.cut(b, played, 6)
-    room.cut(c, played, 7)
+    cut(room, a, played, 5)
+    cut(room, b, played, 6)
+    cut(room, c, played, 7)
     // Every viewer cut, the Host not: the round stays open.
     expect(room.phase).toBe('round-open')
-    room.cut(room.host.id, played, 8)
+    cut(room, room.host.id, played, 8)
     expect(room.phase).toBe('round-closed')
     expect(h.log.events.find((e) => e.type === 'round_closed')).toMatchObject({ early: true })
   })
@@ -371,14 +371,14 @@ describe('room: who is in a game, and when a round ends', () => {
     const { played } = openRound(room)
     const [a, b, c] = viewers as [string, string, string]
     room.setConnected(room.player(a)!, false)
-    room.cut(b, played, 6)
-    room.cut(room.host.id, played, 8)
+    cut(room, b, played, 6)
+    cut(room, room.host.id, played, 8)
     expect(room.phase).toBe('round-open') // c is connected and has not cut
-    room.cut(c, played, 7)
+    cut(room, c, played, 7)
     expect(room.phase).toBe('round-closed')
     h.tick(SPACE)
     room.advance()
-    expect(room.snapshotFor(a).game?.reveal?.you).toMatchObject({ cut: null, advanced: false })
+    expect(room.snapshotFor(a).game?.reveal?.you).toMatchObject({ entry: null, advanced: false })
     expect(h.log.events.find((e) => e.type === 'eliminated')).toMatchObject({ missed: [a] })
   })
 
@@ -388,8 +388,8 @@ describe('room: who is in a game, and when a round ends', () => {
     room.start()
     const { played } = openRound(room)
     const [a, b] = viewers as [string, string]
-    room.cut(a, played, 6)
-    room.cut(room.host.id, played, 8)
+    cut(room, a, played, 6)
+    cut(room, room.host.id, played, 8)
     expect(room.phase).toBe('round-open')
     room.setConnected(room.player(b)!, false)
     expect(room.phase).toBe('round-closed')
@@ -416,8 +416,8 @@ describe('room: who is in a game, and when a round ends', () => {
     for (let guard = 0; guard < 8 && room.phase !== 'finished'; guard++) {
       if (room.phase === 'round-open' || room.phase === 'final-open') {
         const { played } = openRound(room)
-        for (const id of [a, b]) if (room.snapshotFor(id).game?.round?.youPlay) room.cut(id, played, 4 + guard)
-        room.cut(room.host.id, played, 3)
+        for (const id of [a, b]) if (room.snapshotFor(id).game?.round?.youPlay) cut(room, id, played, 4 + guard)
+        cut(room, room.host.id, played, 3)
         h.tick(ROUND_MS + GRACE_MS + 1)
       }
       h.tick(SPACE)
@@ -434,27 +434,27 @@ describe('room: who is in a game, and when a round ends', () => {
     room.start()
     // Round 1: everybody cuts after 3 s, closes early.
     let r = openRound(room)
-    let pos = positionsFor(r.cakeSeed)
+    let pos = positionsFor(r.seed)
     h.tick(3000)
-    viewers.forEach((id, i) => room.cut(id, r.played, pos.away(i)))
-    room.cut(room.host.id, r.played, pos.away(9))
+    viewers.forEach((id, i) => cut(room, id, r.played, pos.away(i)))
+    cut(room, room.host.id, r.played, pos.away(9))
     h.tick(SPACE)
     room.advance() // reveal: two are out
     const outAt = h.now()
     h.tick(10_000)
     room.advance() // round 2 opens
     r = openRound(room)
-    pos = positionsFor(r.cakeSeed)
+    pos = positionsFor(r.seed)
     h.tick(ROUND_MS + GRACE_MS + 1) // nobody cuts: replayed
     h.tick(SPACE)
     room.advance()
     h.tick(SPACE)
     room.advance()
     r = openRound(room)
-    pos = positionsFor(r.cakeSeed)
+    pos = positionsFor(r.seed)
     const left = viewers.filter((id) => room.snapshotFor(id).game?.round?.youPlay)
-    left.forEach((id, i) => room.cut(id, r.played, pos.away(i)))
-    room.cut(room.host.id, r.played, pos.away(0))
+    left.forEach((id, i) => cut(room, id, r.played, pos.away(i)))
+    cut(room, room.host.id, r.played, pos.away(0))
     h.tick(SPACE)
     room.advance() // reveal: the Challenger is found
     h.tick(4000)
@@ -474,9 +474,9 @@ describe('room: who is in a game, and when a round ends', () => {
     const { played, cakeSeed } = openRound(room)
     const pos = positionsFor(cakeSeed)
     const [a, b] = viewers as [string, string]
-    room.cut(a, played, pos.away(0))
-    room.cut(b, played, pos.away(3))
-    room.cut(room.host.id, played, pos.away(10)) // worse than both: a save
+    cut(room, a, played, pos.away(0))
+    cut(room, b, played, pos.away(3))
+    cut(room, room.host.id, played, pos.away(10)) // worse than both: a save
     expect(room.phase).toBe('round-closed')
     for (const id of viewers) {
       const s = room.snapshotFor(id)

@@ -8,13 +8,13 @@
  */
 import type { Palette } from '@duncederby/shared/profile/palettes.ts'
 import { resolveColor } from '@duncederby/shared/profile/palettes.ts'
-import { drawGrid, drawSprite, sprite } from '../profile/sprites/bank.ts'
+import { drawGrid, drawSprite, sprite } from '../../client/src/profile/sprites/bank.ts'
 import { KNIFE_SEAM_X, KNIFE_TIP_Y } from '@duncederby/shared/profile/sprites/art/knife.ts'
 import { BASE_ANCHOR, BEAM_HALF_LENGTH, PAN_ANCHOR, PIVOT_IN_BEAM, beamOffset, beamSpriteId } from '@duncederby/shared/profile/sprites/art/scale.ts'
 import type { PixelGrid } from '@duncederby/shared/profile/sprites/grid.ts'
-import { splitAt, type Cake } from '@duncederby/shared/half-baked/cake.ts'
-import { cakeGrid, cutPieces, plateGrid, shadowGrid, type Piece } from '@duncederby/shared/half-baked/render.ts'
-import { judgeCut, type CutResult } from '@duncederby/shared/half-baked/scoring.ts'
+import { splitAt, type Cake } from './cake.ts'
+import { cakeGrid, cutPieces, plateGrid, shadowGrid, type Piece } from './render.ts'
+import { judgeCut, type CutResult } from './scoring.ts'
 
 export interface Point {
   x: number

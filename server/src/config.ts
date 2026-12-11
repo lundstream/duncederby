@@ -2,7 +2,7 @@
  * Server settings, from the environment with defaults. Limits are explained in decisions.md and
  * the README.
  */
-import { GRACE_MS, ROOM_IDLE_MS, ROUND_MS } from '@duncederby/shared/protocol.ts'
+import { GRACE_MS, ROOM_IDLE_MS } from '@duncederby/shared/protocol.ts'
 
 export interface ServerConfig {
   port: number
@@ -11,7 +11,10 @@ export interface ServerConfig {
   logDir: string | null
   /** Built client (client/dist); null serves no pages (tests). */
   clientDir: string | null
-  roundMs: number
+  /** Overrides the length of every round (ROUND_MS); null keeps each game's own. */
+  roundMs: number | null
+  /** The folder the games are read from. */
+  gamesDir: string | null
   graceMs: number
   /** Creating a room needs this (ORGANIZER_TOKEN); null turns room creation off. */
   organizerToken: string | null
@@ -46,7 +49,8 @@ export const DEFAULTS: ServerConfig = {
   host: '0.0.0.0',
   logDir: 'data',
   clientDir: null,
-  roundMs: ROUND_MS,
+  roundMs: null,
+  gamesDir: null,
   graceMs: GRACE_MS,
   organizerToken: null,
   adminToken: null,
@@ -103,7 +107,8 @@ export function configFromEnv(env: NodeJS.ProcessEnv, clientDir: string | null):
     host: env.HOST || DEFAULTS.host,
     logDir: env.LOG_DIR || DEFAULTS.logDir,
     clientDir,
-    roundMs: int('ROUND_MS', env.ROUND_MS, DEFAULTS.roundMs, 1000),
+    roundMs: env.ROUND_MS ? int('ROUND_MS', env.ROUND_MS, 15_000, 1000) : null,
+    gamesDir: env.GAMES_DIR || null,
     maxRooms: int('MAX_ROOMS', env.MAX_ROOMS, DEFAULTS.maxRooms, 1),
     maxRoomPlayers: int('MAX_ROOM_PLAYERS', env.MAX_ROOM_PLAYERS, DEFAULTS.maxRoomPlayers, 2),
     organizerToken: token('ORGANIZER_TOKEN', env.ORGANIZER_TOKEN),

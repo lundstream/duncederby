@@ -129,6 +129,9 @@ export interface HostClient extends Client<ControlSnapshot> {
   advance(): Promise<Reply | null>
   start(): Promise<Reply | null>
   playAgain(): Promise<Reply | null>
+  /** The Host's final submission for the open round (any game). */
+  submit(submission: unknown): Promise<Reply<{ played: number; locked: unknown }> | null>
+  /** Half Baked's cut, answered as `{ ok, played, position }`. */
   cut(position: number): Promise<Reply<{ played: number; position: number }> | null>
 }
 
@@ -190,12 +193,25 @@ export async function openHost(
     })
   c.start = () => c.send(C2S.start)
   c.playAgain = () => retry(async () => (c.last?.game ? c.send(C2S.playAgain, { game: c.last.game.id }) : null))
-  c.cut = async (position) => {
+  c.submit = async (submission) => {
     const r = c.last?.game?.round
     if (!r) return null
-    return c.send<{ played: number; position: number }>(C2S.cut, { played: r.played, position })
+    return c.send<{ played: number; locked: unknown }>(C2S.submit, { played: r.played, submission })
   }
+  c.cut = async (position) => cutReply(await c.submit({ position }))
   return c
+}
+
+/** A submit reply in the shape Half Baked's tests use: `{ ok: true, played, position }`. */
+export function cutReply(r: Reply<{ played: number; locked: unknown }> | null): Reply<{ played: number; position: number }> | null {
+  if (!r) return null
+  if (!r.ok) return { ok: false, error: r.error }
+  return { ok: true, played: r.played, position: (r.locked as { position: number }).position }
+}
+
+/** Sends a Half Baked cut as a viewer (`{ played, submission: { position } }`), answered as `cutReply`. */
+export async function sendCut(c: Client<unknown>, played: number, position: number): Promise<Reply<{ played: number; position: number }> | null> {
+  return cutReply(await c.send<{ played: number; locked: unknown }>(C2S.submit, { played, submission: { position } }))
 }
 
 export interface DriveOptions {

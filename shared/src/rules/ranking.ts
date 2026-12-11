@@ -8,13 +8,13 @@
  * whole group advances or the whole group is out.
  */
 import type { Rng } from '../profile/rng.ts'
-import { compareHistory, deviation, type ScoredCut } from './cut.ts'
+import { compareHistory, rankOf, type Entry } from './entry.ts'
 
 export interface Contender {
   id: string
-  cut: ScoredCut
+  cut: Entry
   /** The player's cuts in earlier rounds of this game, oldest first; null for a missed round. */
-  history: readonly (ScoredCut | null)[]
+  history: readonly (Entry | null)[]
 }
 
 export interface DrawRecord {
@@ -61,22 +61,22 @@ const byId = (a: Contender, b: Contender): number => (a.id < b.id ? -1 : a.id > 
 
 export function rankRound(contenders: readonly Contender[], places: number, rng: Rng): Ranking {
   if (!Number.isInteger(places) || places < 0) throw new RangeError(`places must be a whole number >= 0, got ${places}`)
-  const sorted = [...contenders].sort((a, b) => deviation(a.cut) - deviation(b.cut) || compareHistory(a.history, b.history) || byId(a, b))
+  const sorted = [...contenders].sort((a, b) => rankOf(a.cut) - rankOf(b.cut) || compareHistory(a.history, b.history) || byId(a, b))
   const ids = (list: readonly Contender[]): string[] => list.map((c) => c.id)
 
   if (sorted.length <= places) return { order: ids(sorted), advancing: ids(sorted), eliminated: [], tie: null }
   if (places === 0) return { order: ids(sorted), advancing: [], eliminated: ids(sorted), tie: null }
 
-  const lineDev = deviation((sorted[places - 1] as Contender).cut)
-  const nextDev = deviation((sorted[places] as Contender).cut)
+  const lineDev = rankOf((sorted[places - 1] as Contender).cut)
+  const nextDev = rankOf((sorted[places] as Contender).cut)
   if (lineDev !== nextDev) {
     return { order: ids(sorted), advancing: ids(sorted.slice(0, places)), eliminated: ids(sorted.slice(places)), tie: null }
   }
 
   // A tie straddles the line.
-  const before = sorted.filter((c) => deviation(c.cut) < lineDev)
-  const group = sorted.filter((c) => deviation(c.cut) === lineDev)
-  const after = sorted.filter((c) => deviation(c.cut) > lineDev)
+  const before = sorted.filter((c) => rankOf(c.cut) < lineDev)
+  const group = sorted.filter((c) => rankOf(c.cut) === lineDev)
+  const after = sorted.filter((c) => rankOf(c.cut) > lineDev)
   const spots = places - before.length
   // `group` is already ordered by earlier rounds, then id.
   const edge = group[spots - 1] as Contender

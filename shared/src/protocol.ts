@@ -1,20 +1,22 @@
 /**
  * Messages between the server and the three kinds of client in a room:
- * - the viewer's phone (`/<CODE>`), a player;
+ * - the participant's phone (`/<CODE>`), a player;
  * - the stage (`/stage/<CODE>`), the 320 x 180 view loaded as a browser source in streaming
- *   software: it takes no input and is never a player;
- * - the Host's private control (`/control/<CODE>`), authorized by a controller session.
+ *   software or on a TV: it takes no input and is never a player;
+ * - the private control (`/control/<CODE>`), authorized by a controller session. In a Stream room
+ *   its holder is the Host, who plays every round.
  *
- * The server is authoritative: a client sends a cut position (a column boundary of the round's
- * cake) and the server counts the pixels. Snapshots are personal: each client gets the state it
- * may see. Nothing about a round's result (scores, splits, the cut distribution, the privilege
- * outcome, who is out) is sent to anyone before the Host reveals it, and the Host's cut position
- * is sent to the Host's control only.
+ * The server is authoritative: a client sends its game's input (a submission, in Half Baked a cut
+ * position) and the server's game part scores it. Snapshots are personal: each client gets the
+ * state it may see. Nothing about a round's result (outcomes, the game's picture of the round, the
+ * privilege outcome, who is out) is sent to anyone before the round is revealed, and a
+ * participant's locked submission goes to that participant only until the reveal.
+ *
+ * The game's parts of a message (`task`, `yours`, entry views, `show`) are opaque here: each game
+ * types them in its own `view.ts`.
  */
 import type { FinalReason, FinalWinner } from './rules/final.ts'
 
-/** Length of a round as shown on every clock. */
-export const ROUND_MS = 15_000
 /** A confirmation that arrives within this long after the clock's zero still counts. */
 export const GRACE_MS = 500
 /** A second press sooner than this after a phase change is ignored. */
@@ -57,13 +59,14 @@ export type ErrorCode =
   | 'not-playing'
   | 'too-late'
   | 'too-soon'
-  | 'invalid-cut'
+  | 'invalid-entry'
   | 'rate-limited'
   | 'replaced'
   | 'revoked'
   | 'measured-room'
   | 'too-many-stages'
   | 'too-many-controls'
+  | 'no-game'
 
 /* ---------- Client to server ---------- */
 
@@ -94,7 +97,7 @@ export interface ControlHello {
 
 export type HelloMessage = ViewerHello | StageHello | ControlHello
 
-export type Reply<T = Record<never, never>> = ({ ok: true } & T) | { ok: false; error: ErrorCode }
+export type Reply<T = Record<never, never>> = ({ ok: true } & T) | { ok: false; error: ErrorCode; message?: string }
 
 export type HelloReply = Reply<{
   room: string
@@ -107,14 +110,16 @@ export type HelloReply = Reply<{
   session?: string
 }>
 
-export interface CutMessage {
-  /** Which round (played) the cut is for. */
+/** A participant's final submission for one round. */
+export interface SubmitMessage {
+  /** Which round (played) it is for. */
   played: number
-  /** Column boundary of the cake, 0 to cake width. */
-  position: number
+  /** The game's input, e.g. Half Baked's `{ position }`. */
+  submission: unknown
 }
 
-export type CutReply = Reply<{ played: number; position: number }>
+/** The stored submission's locked view: a repeated submit returns the first one (submissions are final). */
+export type SubmitReply = Reply<{ played: number; locked: unknown }>
 
 /** Reveal or open the next round: names the round it means, so a repeated press does nothing. */
 export interface RoundRef {
@@ -133,7 +138,7 @@ export type RevokeReply = Reply<{ secret: string }>
 export const C2S = {
   hello: 'hello',
   start: 'start',
-  cut: 'cut',
+  submit: 'submit',
   reveal: 'reveal',
   next: 'next',
   playAgain: 'play-again',
@@ -148,43 +153,42 @@ export const S2C = {
 
 /* ---------- Server to client ---------- */
 
-export interface CutView {
-  position: number
-  left: number
-  right: number
-}
-
-/** A round as everyone may see it: no scores, no positions. */
+/** A round as everyone may see it: no outcomes, no submissions. */
 export interface PublicRound {
-  /** Rounds played before this one in the game, replays included: the id a cut refers to. */
+  /** Rounds played before this one in the session, replays included: the id a submission refers to. */
   played: number
   kind: 'qualifying' | 'final'
   /** Qualifying round number (1-based); for the final, the number of qualifying rounds planned. */
   number: number
-  /** This round replays one that nobody cut. */
+  /** This round replays one without enough entries. */
   replay: boolean
   /** The last planned qualifying round: its winner meets the Host. */
   lastPlanned: boolean
   places: number
-  cakeSeed: number
+  /** The mini-game's id. */
+  game: string
+  /** The task's seed. */
+  seed: number
+  /** The game's public view of the task. */
+  task: unknown
   durationMs: number
   /** Time left on the clock when this message was made (0 once closed). */
   endsInMs: number
   open: boolean
-  /** Confirmed cuts so far, the Host's included. */
-  cutCount: number
+  /** Locked submissions so far, the Host's included. */
+  lockedCount: number
   /** Players in the round, the Host included. */
   playerCount: number
-  /** Whether the Host has a confirmed cut: a state only, never where. */
-  hostCut: boolean
+  /** Whether the Host has locked a submission: a state only, never what. */
+  hostLocked: boolean
 }
 
 /** The viewer's own view of the round. */
 export interface RoundView extends PublicRound {
-  /** Whether you cut in this round. */
+  /** Whether you play in this round. */
   youPlay: boolean
-  /** Your confirmed cut (the server has it; it is final). Scores come with the reveal. */
-  yourCut: { position: number } | null
+  /** Your locked submission's view (the server has it; it is final). Its outcome comes with the reveal. */
+  yours: unknown | null
 }
 
 export interface TieView {
@@ -199,29 +203,34 @@ export interface TieView {
 export interface PublicReveal {
   played: number
   number: number
-  cakeSeed: number
-  /** Nobody cut: nobody advances, the round is replayed on a new cake. */
+  game: string
+  seed: number
+  task: unknown
+  /** Fewer valid entries than the game needs: nobody advances, the round is replayed on a new task. */
   replay: boolean
   places: number
   /** Viewers in the round. */
   players: number
-  cutCount: number
+  /** Viewers with a valid entry. */
+  entries: number
+  /** Viewers with no entry. */
   missedCount: number
   advancing: number
   eliminated: number
-  host: CutView | null
+  /** The Host's entry view, or null for no entry. */
+  host: unknown | null
   hostSaved: boolean
   /** Saves so far in this game, this one included. */
   hostSaves: number
-  lastAdvancing: CutView | null
-  best: CutView | null
+  lastAdvancing: unknown | null
+  best: unknown | null
   /**
-   * Every viewer's cut line, with the advancing ones marked: for the round that decides the
-   * Challenger and for any round with 8 or fewer viewers cutting. Null otherwise.
+   * Every viewer's entry view, with the advancing ones marked: for the round that decides the
+   * Challenger and for any round with 8 or fewer viewer entries. Null otherwise.
    */
-  lines: Array<{ position: number; advanced: boolean }> | null
-  /** How many viewer cuts landed on each column boundary (index = position). */
-  spread: number[]
+  lines: Array<{ entry: unknown; advanced: boolean }> | null
+  /** The game's picture of the round. */
+  show: unknown
   tie: TieView | null
   next: 'qualifying' | 'final'
   /** Viewers still in after this round. */
@@ -229,15 +238,19 @@ export interface PublicReveal {
 }
 
 export interface RevealView extends PublicReveal {
-  /** Your own result, if you cut in this round. */
-  you: { cut: CutView | null; rank: number | null; advanced: boolean; drawn: 'won' | 'lost' | null } | null
+  /** Your own result, if you played in this round. */
+  you: { entry: unknown | null; rank: number | null; advanced: boolean; drawn: 'won' | 'lost' | null } | null
 }
 
 export interface FinalView {
   played: number
-  cakeSeed: number
-  host: CutView | null
-  challenger: CutView | null
+  game: string
+  seed: number
+  task: unknown
+  host: unknown | null
+  challenger: unknown | null
+  /** The game's picture of the final. */
+  show: unknown
   winner: FinalWinner
   reason: FinalReason
   capOn: 'host' | 'challenger' | null
@@ -248,7 +261,8 @@ export interface LastResult {
   /** Which round it was. */
   kind: 'qualifying' | 'final'
   number: number
-  cut: CutView | null
+  game: string
+  entry: unknown | null
   advanced: boolean
 }
 
@@ -280,6 +294,8 @@ export interface Snapshot {
   botsJoined: number
   /** Viewers watching who joined during this game (they play next game). */
   lateViewers: number
+  /** The game the room plays next (in the lobby) or now. */
+  next: string
   game: GameView | null
 }
 
@@ -306,22 +322,24 @@ export interface StageSnapshot {
   viewersJoined: number
   botsJoined: number
   lateViewers: number
+  /** The game the room plays next (in the lobby) or now. */
+  next: string
   game: PublicGame | null
 }
 
-/** The Host control's snapshot: the stage's, plus the Host's own cut. */
+/** The Host control's snapshot: the stage's, plus the Host's own submission. */
 export interface ControlSnapshot extends StageSnapshot {
-  /** The Host's confirmed cut in the current round. */
-  yourCut: { played: number; position: number } | null
+  /** The Host's locked submission in the current round. */
+  yours: { played: number; locked: unknown } | null
   /** Control pages connected right now. */
   controllers: number
 }
 
 export interface Progress {
   played: number
-  cutCount: number
+  lockedCount: number
   playerCount: number
-  hostCut: boolean
+  hostLocked: boolean
   viewersJoined: number
   botsJoined: number
 }

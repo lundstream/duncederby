@@ -3,6 +3,7 @@ import type { Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
 import { ROOM_CODE_PATTERN } from '@duncederby/shared/room-code.ts'
 import { profilePlugin } from './src/profile/vite/profile-plugin.ts'
+import { serverOnly } from './src/kit/server-only.ts'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 const SERVER = `http://localhost:${process.env.PORT ?? 8090}`
@@ -39,9 +40,11 @@ function gameRoutes(): Plugin {
 
 export default defineConfig({
   root,
-  plugins: [profilePlugin(), gameRoutes()],
+  plugins: [profilePlugin(), gameRoutes(), serverOnly()],
   // `host: true` listens on all interfaces so a phone on the same network can open the dev server.
   server: {
+    // The games live next to the client (../games): the dev server may read them.
+    fs: { allow: [fileURLToPath(new URL('..', import.meta.url))] },
     host: true,
     port: 5173,
     strictPort: true,

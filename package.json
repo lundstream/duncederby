@@ -19,7 +19,7 @@
     "start": "node --experimental-strip-types --no-warnings server/src/main.ts",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc -p shared && tsc -p server && tsc -p client && tsc -p scripts",
+    "typecheck": "tsc -p shared && tsc -p server && tsc -p client && tsc -p games && tsc -p scripts",
     "lint": "biome check .",
     "format": "biome check --write .",
     "sprites": "node --experimental-strip-types --no-warnings scripts/build-sprites.ts",

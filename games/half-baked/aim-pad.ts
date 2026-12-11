@@ -9,7 +9,7 @@
  *
  * Keyboard: arrow keys aim (Shift for 5 columns), Enter places the knife, Enter again confirms.
  */
-import type { PixelStage } from '../profile/pixel-stage.ts'
+import type { PixelStage } from '../../client/src/profile/pixel-stage.ts'
 
 export interface AimPadHooks {
   /** The column boundary nearest to a virtual x, clamped to the cake; null without a cake. */
