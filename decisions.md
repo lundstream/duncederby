@@ -626,3 +626,7 @@ The contract did not change in this item. The foundation gained:
   game with eight server-run bots and a Try run of every game (Half Baked and The Judge's Rule solo,
   Think Like Everyone Else in a Try room with three bots), all in Rehearsal or Try rooms, so the
   deployment's statistics and visibility setting are left alone.
+- **`PUBLIC_URL` stays as found: in the stack's environment, but empty.** The brief expected it to
+  be set. Setting it means choosing the public address and the proxy in front of it, and that is
+  not the deploy's decision. The deploy keeps every variable as it was, so the public address was
+  not checked (docs/verification.md).

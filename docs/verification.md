@@ -7,8 +7,8 @@ internet-test version it builds on. Each says what was verified and, separately,
 
 Checked on 2026-12-11 on a Windows 11 workstation with Node 22.14 and headless Microsoft Edge,
 against a local server started from the working tree (`npm start` with random tokens kept in a
-file, never printed, and `ALLOW_TEST_CLOCK=1` for the solo dates). The deployment is recorded
-separately below (item 6).
+file, never printed, and `ALLOW_TEST_CLOCK=1` for the solo dates). The deployment (item 6) was
+checked on 2026-12-14 and is recorded below in "Deployment through the server port (item 6)".
 
 ## Verified
 
@@ -97,6 +97,39 @@ and the temporary server were closed by their own handles. Screenshots in `.veri
 - The Party stage shortened "Lurker #4" to "Lurker ." and could have cut a duplicate's number; a
   label's number now always stays ("Lur. #4"), and the label gets the width the points leave.
 
+### Deployment through the server port (item 6)
+
+- **Before the push**, at a082b1d: `npm test` (905 tests in 46 files), `npm run typecheck` and
+  `npm run lint` pass. The working tree and every commit of the history were searched for the
+  Portainer server's address and token, the stack's tokens and the endpoint's host (read in memory,
+  never printed), the local test tokens, IPv4 addresses, private host names, and private key and
+  token shapes. Nothing secret was found: the only hits were names of this repository and the RFC
+  5737 documentation address in an old README.
+- **`npm run deploy`** redeployed the existing stack from the pushed `main`. The build on the
+  Portainer server ran every test first. The first deploy answered `commit: unknown`, because
+  Portainer's checkout has no `.git` folder (decisions.md, item 6). The fix was a082b1d: the deploy
+  now also sets `BUILD_COMMIT`. After that, `/health` through the server port reported a082b1d.
+  Every other stack variable came back unchanged (compared after the redeploy), automatic updates
+  are still off and `ROUND_MS` is not set. No other stack was touched.
+- **Try runs through the server port** (`npm run verify:games -- <base> --only B,D`, tokens read
+  from the stack's environment in memory, address and tokens masked in the output): **25 of 25
+  checks pass**.
+  - A Stream session of Half Baked with eight server-run bots added from the controls ("8 viewers ·
+    8 test bots" on the stage), played by the Host on the pad to the final in four rounds, all eight
+    bots in the game.
+  - On the Try page, behind the admin sign-in:
+    - Half Baked solo on seed 4242, twice: the same task, a different result.
+    - The Judge's Rule solo on its practice step, to the result and again from the start.
+    - A Try room of Think Like Everyone Else on seed 99 with three server-run bots, played twice
+      with "Play this round again": the same seed, the bots voted the same (mug, plant, scissors),
+      and only the player's own vote changed.
+  - Every page: no console errors, no requests to other origins.
+- **Statistics left alone:** afterwards the deployed `/api/stats` counts no session, no round and no
+  solo play by default. With `?rehearsal=1` it lists the six Rehearsal sessions (two of them Try
+  sessions) and their rounds.
+- **`PUBLIC_URL`** is in the stack's environment but empty. No public address was loaded: there is
+  none to load, and every address on the deployment is built from the page's own address.
+
 ## Not verified
 
 - **Real phones and a real TV.** Phones were emulated by headless Edge at 360 x 800 with touch; the
@@ -105,6 +138,14 @@ and the temporary server were closed by their own handles. Screenshots in `.veri
   clock); no step was played across a real midnight or a daylight-saving change in TIME_ZONE.
 - **Load with server-run bots.** Several rooms with many server-run bots at once were not measured;
   each press adds at most 50, and the room's limit on players applies.
+- **The public address.** `PUBLIC_URL` is empty on the stack, so nothing was checked through a
+  public https address. That includes the join address built from it, the `Secure` admin cookie and
+  sockets through a proxy. Everything on the deployment was checked through the server port only.
+- **Parts A, C, E and F against the deployment.** They were run locally only:
+  - A would add a Measured session to the live statistics.
+  - C needs the test clock (off on the deployment) and adds solo plays.
+  - E changes the visibility setting.
+  - F reads the server's data folder.
 - **Deleting a game on the deployed server.** Folder removal was verified in a temporary copy on
   this machine, not on the Portainer server; a redeploy there ends running rooms (they live in memory).
 - **The scaffold outside this machine.** `npm run new-game` and its test ran on Windows only.
