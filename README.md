@@ -91,6 +91,7 @@ Vite forwards the socket, the API and `/stats` to the server (`/stats` needs a b
 
 | Variable | Default | Meaning |
 |----------|---------|---------|
+| `APP_ENV` | `play` | Which environment the server is: `dev` or `play`. `/health` reports it; on dev every page carries a "DEV" marker and every answer a `noindex` header. No feature depends on it yet. Any other value stops the server at start. |
 | `PORT` | `8090` | Port the server listens on (inside the container: always 8090). |
 | `HOST_PORT` | `8090` | Host port in `docker-compose.yml`. |
 | `LOG_DIR` | `data` (`/data` in Docker) | Folder for `events.jsonl`, `solo.jsonl` (solo progress) and `visibility.json` (the games ordinary visitors see). |

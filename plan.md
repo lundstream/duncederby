@@ -75,3 +75,19 @@ and no deploy until Fredrik has seen the captures.
 | B13 | The reveal's timing (0 to 800, 800 to 1600, batches, the final comparison, the gavel, standings) and its special cases | done |
 | B14 | Presenter and Judge states and lines | done |
 | B15 | Phones unchanged; the spoiler captured; the TV-first follow-up described | done |
+
+## Two environments: dev and play
+
+`duncederby-dev` follows main; `duncederby-prototype` (play) follows the branch `release` and
+moves only when told to.
+
+| # | Item | Status |
+|---|------|--------|
+| 1 | How the existing stack is defined and found; two stacks told apart by name | done |
+| 2 | `APP_ENV`: `/health`, the DEV marker on every page, the noindex header; no feature switched | done |
+| 3 | The dev stack `duncederby-dev`, healthy with the expected commit | todo |
+| 4 | The play stack: `release` at the running commit, `APP_ENV`, `PUBLIC_URL`; nothing deployed | todo |
+| 5 | `npm run deploy:dev` and `npm run deploy:play`; `npm run deploy` as an alias | todo |
+| 6 | No host port or volume name in docs/verification.md; the working tree searched | todo |
+| 7 | README and CLAUDE.md: both deploys from the text alone | todo |
+| 8 | Verified: tests, `deploy:dev` for real, `deploy:play` without `--yes`, both `/health` routes | todo |

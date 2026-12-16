@@ -1,6 +1,6 @@
 /**
  * Starts the game server from the environment (see the README for every variable):
- * PORT, LOG_DIR, ROUND_MS, MAX_ROOMS, MAX_ROOM_PLAYERS, ORGANIZER_TOKEN, ADMIN_TOKEN, PUBLIC_URL.
+ * APP_ENV, PORT, LOG_DIR, ROUND_MS, MAX_ROOMS, MAX_ROOM_PLAYERS, ORGANIZER_TOKEN, ADMIN_TOKEN, PUBLIC_URL.
  * Serves the built client from client/dist.
  *   node --experimental-strip-types server/src/main.ts
  */

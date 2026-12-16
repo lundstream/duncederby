@@ -8,7 +8,7 @@
  * and no IP address is read or stored.
  */
 import { randomBytes } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import fastifyStatic from '@fastify/static'
@@ -17,6 +17,7 @@ import { isRoomCode } from '@duncederby/shared/room-code.ts'
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify'
 import { Server } from 'socket.io'
 import { registerAdmin } from './admin.ts'
+import { markDevPage, NOINDEX } from './app-env.ts'
 import { buildCommit } from './build-info.ts'
 import type { ServerConfig } from './config.ts'
 import { type EventSink, FileEventLog, MemoryEventLog, TeeEventLog, logFilePath } from './event-log.ts'
@@ -118,12 +119,21 @@ export async function createGameServer(config: ServerConfig, options: GameServer
     reply.header('X-Content-Type-Options', 'nosniff')
     reply.header('Referrer-Policy', 'no-referrer')
     reply.header('Content-Security-Policy', CSP)
+    if (config.appEnv === 'dev') reply.header(NOINDEX.name, NOINDEX.value)
     return payload
   })
 
-  // The commit the server was built from (build-info.ts), read once at start.
+  // The commit the server was built from (build-info.ts), read once at start, and the environment it
+  // is. `rooms` counts the rooms that exist now; nothing here says who is in them.
   const commit = buildCommit(REPO_ROOT)
-  app.get('/health', async () => ({ status: 'ok', commit, uptimeS: Math.round(process.uptime()), rooms: registry.count, players: registry.players() }))
+  app.get('/health', async () => ({
+    status: 'ok',
+    commit,
+    environment: config.appEnv,
+    uptimeS: Math.round(process.uptime()),
+    rooms: registry.count,
+    players: registry.players(),
+  }))
 
   // The visible games: their facts only (titles, modes, formats), for the pages that list them.
   app.get('/api/games', async (_req, reply) => {
@@ -137,9 +147,17 @@ export async function createGameServer(config: ServerConfig, options: GameServer
   })
 
   const clientDir = config.clientDir && existsSync(join(config.clientDir, 'index.html')) ? config.clientDir : null
+  // Every page is sent here and nowhere else, so on dev every page carries the marker.
+  const devPages = new Map<string, string>()
+  const devPage = (dir: string, page: string): string => {
+    const html = devPages.get(page) ?? markDevPage(readFileSync(join(dir, page), 'utf8'))
+    devPages.set(page, html)
+    return html
+  }
   const sendPage = clientDir
     ? (reply: FastifyReply, page: string, status = 200): FastifyReply => {
         reply.header('Cache-Control', 'no-store')
+        if (config.appEnv === 'dev') return reply.code(status).type('text/html; charset=utf-8').send(devPage(clientDir, page))
         return reply.code(status).sendFile(page)
       }
     : null
@@ -220,6 +238,7 @@ export async function createGameServer(config: ServerConfig, options: GameServer
 
   if (!options.quiet) {
     const notes = [
+      `environment ${config.appEnv}`,
       file ? `log ${file.path}` : 'log in memory',
       clientDir ? null : 'client not built',
       config.organizerToken ? null : 'room creation off (ORGANIZER_TOKEN unset)',

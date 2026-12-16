@@ -830,3 +830,32 @@ landing page and the other games are unchanged.
     blocked, on the controls either.
   - It needs one timer per room (cancelled by Next and when the room closes), one field in the
     snapshot, and a Party case in `hidden-info.test.ts` that reads every message before the release.
+
+## Two environments: dev and play
+
+`dev.duncederby.com` is where changes are tested, with server-run bots, and follows main.
+`play.duncederby.com` is the product and moves only when told to. Both are built from this one
+repository, as two Portainer stacks: `duncederby-dev` and `duncederby-prototype`.
+
+### APP_ENV
+
+- **One stack variable says which environment a server is: `APP_ENV`, `dev` or `play`; unset means
+  play.** A server nobody configured must never call itself a test server. Any other value stops the
+  start, like every other wrong setting: a typing error must not quietly turn dev into play.
+- **Developer features will later be switched by this variable, and never by looking at the host
+  name.** A host name is the proxy's business, arrives in a header anyone can write, and is different
+  on the server's own port. Nothing is switched by it yet: test bots, Rehearsal rooms, the Try page
+  and the game picker work in both environments.
+- **`/health` reports `environment` next to `commit`,** so a deploy can tell that it reached the
+  server it meant.
+- **The "DEV" marker is one attribute on `<html>`, set by the server, and one rule in the shared
+  stylesheet.** Every page is sent from one place in the server, so none can miss it (a test walks
+  every page file the client has, signed in and not), and the Content-Security-Policy stays as it is. On
+  play the page files are sent untouched. The marker sits in the lower right corner, where no page has
+  anything, takes no presses, and is larger on wide screens so that it reads across a room.
+- **Dev sends `X-Robots-Tag: noindex, nofollow` with every answer; play does not.** The pages'
+  own `noindex` meta tag is older than this and stays in both: play is still not listed by search
+  engines until that tag is taken out, which is a decision of its own.
+- **Each environment has its own image tag (`duncederby:dev`, `duncederby:play`).** Both stacks build on
+  the same Docker host, and with one shared tag the later build would have replaced the image the
+  other stack's name points to.

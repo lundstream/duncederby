@@ -2,10 +2,13 @@
  * Server settings, from the environment with defaults. Limits are explained in decisions.md and
  * the README.
  */
+import { type AppEnv, parseAppEnv } from './app-env.ts'
 import { GRACE_MS, ROOM_IDLE_MS } from '@duncederby/shared/protocol.ts'
 import { isTimeZone } from '@duncederby/shared/solo.ts'
 
 export interface ServerConfig {
+  /** APP_ENV: dev or play (app-env.ts). */
+  appEnv: AppEnv
   port: number
   host: string
   /** Folder for events.jsonl; null keeps the log in memory only (tests). */
@@ -50,6 +53,7 @@ export interface ServerConfig {
 }
 
 export const DEFAULTS: ServerConfig = {
+  appEnv: 'play',
   port: 8090,
   host: '0.0.0.0',
   logDir: 'data',
@@ -117,6 +121,7 @@ function token(name: string, value: string | undefined): string | null {
 export function configFromEnv(env: NodeJS.ProcessEnv, clientDir: string | null): ServerConfig {
   return {
     ...DEFAULTS,
+    appEnv: parseAppEnv(env.APP_ENV),
     port: int('PORT', env.PORT, DEFAULTS.port, 0),
     host: env.HOST || DEFAULTS.host,
     logDir: env.LOG_DIR || DEFAULTS.logDir,

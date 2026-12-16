@@ -165,3 +165,29 @@ canvas {
     scroll-behavior: auto !important;
   }
 }
+
+/*
+ * The DEV marker. The server puts data-env="dev" on <html> in its dev environment (APP_ENV) and
+ * nothing at all in play, so this rule draws nothing there. It never takes a press.
+ */
+html[data-env="dev"]::after {
+  content: "DEV";
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  z-index: 1000;
+  padding: 0 calc(var(--u) * 2);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--c-on-danger);
+  background: var(--c-danger);
+  pointer-events: none;
+}
+
+/* On a TV and other wide screens it must be told from across the room. */
+@media (min-width: 1200px) {
+  html[data-env="dev"]::after {
+    font-size: var(--fs-h3);
+    line-height: var(--lh-h3);
+  }
+}
