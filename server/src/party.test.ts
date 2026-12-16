@@ -57,6 +57,57 @@ describe('the Party preset', () => {
     for (const n of ['Anna', 'Bo', 'Cid']) expect(log).not.toContain(n)
   })
 
+  it('never shows two participants with the same label, whatever numbers they type', () => {
+    const three = party(['Anna', 'Anna', 'Anna (2)'], ['half-baked'])
+    expect(three.room.stageSnapshot().names).toEqual(['Anna', 'Anna (2)', 'Anna (2) (2)'])
+    const four = party(['Anna', 'Anna', 'Anna (2)', 'Anna (3)'], ['half-baked'])
+    expect(four.room.stageSnapshot().names).toEqual(['Anna', 'Anna (2)', 'Anna (2) (2)', 'Anna (3)'])
+    // The same labels, still one to one, in the released rows and the standings.
+    four.room.start()
+    const r = four.round()
+    for (const [i, id] of four.ids.entries()) four.room.submit(id, r?.played as number, { position: 30 + i })
+    const rv = four.reveal()
+    const labels = four.room.stageSnapshot().names ?? []
+    expect(new Set(rv?.rows.map((x) => x.label))).toEqual(new Set(labels))
+    expect(new Set(four.room.stageSnapshot().game?.points?.standings.map((s) => s.label))).toEqual(new Set(labels))
+    expect(new Set(labels).size).toBe(4)
+  })
+
+  it('never renames anyone who is in the room already', () => {
+    const t = party(['Anna', 'Anna'], ['half-baked'])
+    const names = () => t.room.stageSnapshot().names
+    // The organizer plays too and has the same name: the last to come gets the number.
+    expect(t.room.setHostPlays('Anna')).toMatchObject({ ok: true, label: 'Anna (3)' })
+    expect(names()).toEqual(['Anna (3)', 'Anna', 'Anna (2)'])
+    // Anna becomes Bo: Anna (2) stays Anna (2), and giving the same name again changes nothing.
+    const [first, second] = t.ids.map((id) => t.room.player(id)) as [NonNullable<ReturnType<Room['player']>>, NonNullable<ReturnType<Room['player']>>]
+    expect(t.room.setName(first, 'Bo')).toMatchObject({ ok: true, label: 'Bo' })
+    expect(t.room.setName(second, 'Anna')).toMatchObject({ ok: true, label: 'Anna (2)' })
+    expect(names()).toEqual(['Anna (3)', 'Bo', 'Anna (2)'])
+    t.room.setHostPlays(null)
+    expect(names()).toEqual(['Bo', 'Anna (2)'])
+    // Test bots are named last, around a name somebody typed.
+    t.room.setName(first, 'Bot 1')
+    t.room.addServerBots(2, 100)
+    expect(names()).toEqual(['Bot 1', 'Anna (2)', 'Bot 1 (2)', 'Bot 2'])
+  })
+
+  it('keeps typed names and generated labels apart, and leaves the Stream labels as they are', () => {
+    const t = party(['Lurker #3', 'Bo'], ['half-baked'])
+    const j = t.room.join(token(9), 100)
+    if (!j.ok) throw new Error(j.error)
+    expect(j.player.label).toBe('Lurker #3 (2)')
+    const h = harness({ games: GAMES })
+    const stream = new Room('BCDF', h.deps, { mode: 'rehearsal', preset: 'stream', playlist: ['half-baked'], controlSecret: newSecret() })
+    const labels = [1, 2, 3].map((i) => {
+      const v = stream.join(token(i), 100)
+      return v.ok ? v.player.label : ''
+    })
+    stream.addServerBots(2, 100)
+    expect(labels).toEqual(['Lurker #1', 'Lurker #2', 'Lurker #3'])
+    expect([...stream.allPlayers()].map((p) => p.label)).toEqual(['Host', 'Lurker #1', 'Lurker #2', 'Lurker #3', 'Bot 1', 'Bot 2'])
+  })
+
   it('plays a mixed playlist of all three games, with a tied round and a "No entry", then the end', () => {
     const t = party(['Anna', 'Bo', 'Anna', 'Cid'])
     const [a, b, a2, c] = t.ids as [string, string, string, string]

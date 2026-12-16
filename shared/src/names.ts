@@ -4,7 +4,7 @@
  * - Stream rooms show generated labels ("Lurker #4"), so an audience can follow a finalist; free-text
  *   names are off there by default.
  * - Party rooms ask for a name of at most 12 characters; duplicates are allowed and shown with a
- *   visible number ("Anna (2)").
+ *   visible number ("Anna (2)"). No two participants of a room are shown with the same label.
  * Names are rendered as plain text and never written to the statistics or the event log.
  */
 
@@ -31,10 +31,29 @@ export function cleanName(raw: unknown): string | null {
   return chars ? chars : null
 }
 
-/** "Anna", or "Anna (2)" when an earlier participant already has the name. */
-export function labelFor(name: string, earlier: readonly string[]): string {
-  const same = earlier.filter((n) => n.toLowerCase() === name.toLowerCase()).length
-  return same === 0 ? name : `${name} (${same + 1})`
+/**
+ * What two labels are compared by: the way they look. Case, the space between words, composed and
+ * decomposed letters and signs that take no room on a screen make no difference.
+ */
+export function labelKey(label: string): string {
+  return label
+    .normalize('NFKC')
+    .replace(/\p{Default_Ignorable_Code_Point}/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase()
+}
+
+/**
+ * "Anna", or "Anna (2)" when someone in the room is already shown as "Anna". `taken` holds the labels
+ * shown now, numbers included, so a name typed with a number of its own is never given out twice:
+ * Anna, Anna and "Anna (2)" become "Anna", "Anna (2)" and "Anna (2) (2)".
+ */
+export function labelFor(name: string, taken: readonly string[]): string {
+  const keys = new Set(taken.map(labelKey))
+  let label = name
+  for (let n = 2; keys.has(labelKey(label)); n++) label = `${name} (${n})`
+  return label
 }
 
 /** A generated label in join order: "Lurker #4". */

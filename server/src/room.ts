@@ -323,7 +323,9 @@ export class Room {
     while (this.players.has(id))
     // Labels are generated (Stream rooms show no free-text names): "Lurker #N" in join order.
     if (role === 'viewer') this.viewerCount++
-    const label = role === 'host' ? 'Host' : generatedLabel(this.viewerCount)
+    // Only a room with names can have someone who typed such a label.
+    const generated = generatedLabel(this.viewerCount)
+    const label = role === 'host' ? 'Host' : this.names ? labelFor(generated, this.shownLabels()) : generated
     const p: Player = { id, token, role, bot, label, name: null, connected: false, lastSeen: this.deps.now(), lastResult: null }
     this.players.set(id, p)
     if (token) this.byToken.set(token, p)
@@ -337,8 +339,7 @@ export class Room {
     if (!name) return { ok: false, error: 'bad-name' }
     // A name is set once a game is running only by someone who has none yet (a late joiner).
     if (player.name !== null && this.phase !== 'lobby') return { ok: false, error: 'wrong-phase' }
-    player.name = name
-    this.relabel()
+    this.nameAs(player, name)
     this.touch()
     this.listener?.all()
     return { ok: true, label: player.label }
@@ -351,31 +352,31 @@ export class Room {
     if (raw === null) {
       this.hostPlays = false
       this.host.name = null
+      this.host.label = 'Host'
     } else {
       const name = cleanName(raw)
       if (!name) return { ok: false, error: 'bad-name' }
       this.hostPlays = true
-      this.host.name = name
+      this.nameAs(this.host, name)
     }
-    this.relabel()
     this.touch()
     this.listener?.all()
     return { ok: true, label: this.host.label }
   }
 
-  /** Labels from names, numbered in join order where a name repeats ("Anna (2)"); generated where none. */
-  private relabel(): void {
-    const earlier: string[] = []
-    // The playing organizer counts first, then the viewers in join order.
-    const order = [this.host, ...[...this.players.values()].filter((p) => p.role === 'viewer')]
-    let n = 0
-    for (const p of order) {
-      if (p.role === 'viewer') n++
-      if (p.name) {
-        p.label = labelFor(p.name, earlier)
-        earlier.push(p.name)
-      } else p.label = p.role === 'host' ? 'Host' : generatedLabel(n)
-    }
+  /** The labels others see now, without `except`'s own. An organizer who does not play is shown to nobody by label. */
+  private shownLabels(except?: Player): string[] {
+    return [...this.players.values()].filter((p) => p !== except && (p.role === 'viewer' || this.host.name !== null)).map((p) => p.label)
+  }
+
+  /**
+   * Gives one participant a name, and a label nobody else in the room is shown with ("Anna (2)").
+   * Everyone else keeps theirs; giving the same name again keeps the label too.
+   */
+  private nameAs(p: Player, name: string): void {
+    if (p.name === name) return
+    p.name = name
+    p.label = labelFor(name, this.shownLabels(p))
   }
 
   /** A device that opened the Host's controls. */
@@ -412,11 +413,10 @@ export class Room {
     const late = this.game !== null && this.phase !== 'lobby'
     for (let i = 0; i < n; i++) {
       const p = this.addPlayer('', 'viewer', true)
-      p.name = `Bot ${this.serverBots.add(p.id)}`
+      this.nameAs(p, `Bot ${this.serverBots.add(p.id)}`)
       this.deps.log({ type: 'viewer_joined', room: this.code, player: p.id, late, bot: true, serverRun: true, game: late ? (this.game?.id ?? null) : null })
       this.setConnected(p, true)
     }
-    this.relabel()
     this.touch()
     this.listener?.all()
     return { ok: true, added: n }
