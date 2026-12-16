@@ -23,4 +23,6 @@ export default defineClient({
   phoneOverlay,
   stagePicture,
   stageOverlay,
+  // The painted Party studio's pictures: a chunk of its own, loaded by the Party TV alone.
+  studio: () => import('./studio.ts').then((m) => m.default),
 })

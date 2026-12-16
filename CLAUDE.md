@@ -29,6 +29,7 @@ visibility setting are written to disk.
 | `server/src/` | Fastify + socket.io: the games registry (`games.ts`), rooms, phases, the clock, reconnects, rate limits, server-run test bots (`room-bots.ts`), solo play (`solo.ts`, `solo-store.ts`), the Try routes (`try.ts`), the visibility setting (`visibility.ts`), the event log, `/health`, `/api/stats`, the built client. |
 | `client/` | Vite, vanilla TypeScript, canvas. Pages: `/` (home and the solo games), `/solo/<game>/<step>`, `/host` (the organizer creates a room), `/stage/<CODE>` (the browser source), `/control/<CODE>` (the private controls), `/<CODE>` (phone), `/stats` and `/try` (admin), `/specimen`. `client/src/kit/` holds what games use (contract, loader, build guard). |
 | `client/src/profile/` | Browser half of the profile: pixel stage, pixel text, stage UI, theme, sprite drawing, CSS. |
+| `client/src/studio/` | The painted Party studio (opt-in, TV stage only): the committed WebP derivatives and their manifest, the loader, the shot (studio, Presenter, Judge, camera, lighting). Never on phones, the controls, solo, Stream or Try. |
 | `scripts/` | `build-sprites.ts`, `sim.ts`, `bots.ts` and `rehearse.ts` (rehearsal bots), `new-game.ts` and `new-game/template/` (the game scaffold), `verify-browser.mjs`, `verify-games.mjs`, `verify-hidden.ts`, `verify-rehearse.mjs`, `lib/clients.ts` (socket clients), `lib/pages.mjs` and `lib/cdp.mjs` (headless browser). |
 | `docs/graphic-profile.md` | The graphic profile (copied from the landing repository, game notes at the end). |
 | `docs/adding-a-game.md` | Adding, trying, showing, hiding and deleting a game. |
@@ -64,6 +65,16 @@ On this Windows machine run Vitest from PowerShell after `Set-Location 'C:\Dev\d
   (Chalkboard by default), nothing else on a canvas or in CSS: no alpha, no fades, no gradients.
   Font Jersey 10. No free rotation, no antialiasing. Sprites are grids of palette roles behind the
   asset manifest (`shared/src/profile/sprites/manifest.ts`), never loose image files drawn at runtime.
+- **The painted studio is a narrow, opt-in exception** (decisions.md, "Polish round 1"). Only the
+  Party TV stage (`/stage/<CODE>` in the Points format), only for a round or reveal of a game that
+  opts in with the optional `studio` hook, may draw the approved painted art in full color at
+  device resolution. The 320 x 180 logical stage, the palette roles and the pixel renderer stay,
+  and they are the fallback (art missing, failed or `?look=pixel`). Every new game must build and
+  play with no generated art, no new character pose and no change to the shared studio; props
+  belong to their game. The painted character is called Presenter in code (in Stream the Host is
+  a real person). Reactions follow only what has been released to that surface. The masters stay
+  outside the repository; `scripts/import-studio-art.ts` makes the committed derivatives offline,
+  and no build, test or game ever needs a master or generates anything.
 - **8-bit style.** Few colors, figures about 48 px tall, expression through pose and silhouette.
 - **The server is authoritative.** Clients send a cut position (a column boundary); the server
   owns the seed, the clock and every score. What you see is what is scored: the score is the count

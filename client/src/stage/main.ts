@@ -15,12 +15,15 @@ import { Connection } from '../common/net.ts'
 import type { Pen } from '../common/stage-draw.ts'
 import { PixelStage } from '../profile/pixel-stage.ts'
 import { redrawWhenFontsLoad } from '../profile/pixel-text.ts'
-import { currentFont, currentPalette, initTheme } from '../profile/theme.ts'
+import { currentFont, currentPalette, fontReady, initTheme } from '../profile/theme.ts'
 import { privilegeSequence, privilegeStep, privilegeWords } from './privilege.ts'
 import { describeParty } from './party.ts'
 import { STAGE_H, STAGE_W, type StageView, partyView, reasonText, renderStage, stageOverlay } from './render.ts'
-import type { GameClient } from '../kit/contract.ts'
+import type { GameClient, StudioHook } from '../kit/contract.ts'
 import { gameNow, loadGame } from '../kit/games.ts'
+import { prefersReducedMotion } from '../profile/motion.ts'
+import { LookLatch, pixelForced, sceneEligible, sceneGames, sceneKey } from '../studio/look.ts'
+import type { PartyStudio } from '../studio/party-studio.ts'
 
 initTheme()
 
@@ -69,6 +72,79 @@ const conn = new Connection<StageSnapshot>(() => ({ role: 'stage', room }), {
     else showNotice('')
   },
 })
+
+/* ---------- The painted Party studio (studio/): optional, and never needed ---------- */
+
+const forcedPixel = pixelForced(location.search)
+const latch = new LookLatch()
+/** The painted renderer once its code, its whole set of art and the font are ready; null: the pixel stage. */
+let studio: PartyStudio | null = null
+let studioAsked = false
+const hooks = new Map<string, StudioHook>()
+const hooksAsked = new Set<string>()
+
+const optsIn = (id: string): boolean => gameNow(id)?.studio !== undefined
+
+/**
+ * Asks for the painted studio on a Party TV whose playlist holds a game that opts in, and nowhere
+ * else. The same files are asked for whatever happens in the room. If any of it fails, the match
+ * goes on with the pixel stage.
+ */
+function askForStudio(s: StageSnapshot): void {
+  if (forcedPixel || s.format !== 'points') return
+  for (const id of new Set(s.playlist)) {
+    const load = gameNow(id)?.studio
+    if (!load || hooksAsked.has(id)) continue
+    hooksAsked.add(id)
+    load().then(
+      (hook) => {
+        hooks.set(id, hook)
+        draw()
+      },
+      () => undefined,
+    )
+    if (studioAsked) continue
+    studioAsked = true
+    Promise.all([import('../studio/party-studio.ts'), import('../studio/art.ts').then((m) => m.loadStudioArt()), fontReady()]).then(
+      ([m, art]) => {
+        if (!art) return
+        studio = new m.PartyStudio(art)
+        draw()
+      },
+      () => undefined,
+    )
+  }
+}
+
+/** Draws the painted picture if this scene is painted; false when the pixel stage must draw. */
+function drawPainted(v: StageView): boolean {
+  const s = v.snap
+  const games = sceneGames(s)
+  const own = s.phase === 'lobby' || s.phase === 'finished' ? null : (hooks.get(games[0] ?? '') ?? null)
+  const ready = studio !== null && games.every((id) => hooks.has(id))
+  const look = latch.next({ key: sceneKey(s), phase: s.phase, eligible: !forcedPixel && sceneEligible(s, optsIn), ready })
+  host.dataset.look = look
+  const painter = studio
+  if (look !== 'painted' || !painter) return false
+  let words: string | null = null
+  let failed = false
+  stage.overlay = (ctx, choice) => {
+    try {
+      words = painter.draw(ctx, choice, partyView(v), own, prefersReducedMotion())
+    } catch {
+      failed = true
+    }
+  }
+  stage.present()
+  if (failed) {
+    // Never a blank or half-drawn stage: the pixel renderer takes over for good.
+    studio = null
+    host.dataset.look = 'pixel'
+    return false
+  }
+  say(words ?? describe(v))
+  return true
+}
 
 function showNotice(msg: string): void {
   notice.textContent = msg
@@ -141,16 +217,20 @@ let lastLive = ''
 function draw(): void {
   const v = view()
   if (!v) return
-  const pen: Pen = { ctx: stage.ctx, palette: currentPalette(), font: currentFont() }
+  askForStudio(v.snap)
   stage.ctx.clearRect(0, 0, STAGE_W, STAGE_H)
+  if (drawPainted(v)) return
+  const pen: Pen = { ctx: stage.ctx, palette: currentPalette(), font: currentFont() }
   renderStage(pen, v)
   stage.overlay = (ctx, choice) => stageOverlay(ctx, choice, v, pen.palette)
   stage.present()
-  const said = describe(v)
-  if (said !== lastLive) {
-    lastLive = said
-    live.textContent = said
-  }
+  say(describe(v))
+}
+
+function say(words: string): void {
+  if (words === lastLive) return
+  lastLive = words
+  live.textContent = words
 }
 
 // Redraw while a clock runs or a reveal sequence plays.

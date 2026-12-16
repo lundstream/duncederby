@@ -630,3 +630,131 @@ The contract did not change in this item. The foundation gained:
   be set. Setting it means choosing the public address and the proxy in front of it, and that is
   not the deploy's decision. The deploy keeps every variable as it was, so the public address was
   not checked (docs/verification.md).
+
+## Polish round 1: the Party TV stage for Half Baked
+
+Scope: the public Party TV page (`/stage/<CODE>`, Party preset, Points format) while it shows a
+Half Baked round or reveal. Phones, the controls and their stage copy, Stream, solo, Try, the
+landing page and the other games are unchanged.
+
+### A1: the playing organizer in Points
+
+- **Traced, not changed.** `start()` puts the organizer first in the roster when playing too; the
+  round's `hostPlays` follows the roster; the close resolves every roster submission, the
+  organizer's included; `showOf` passes `host: null` to the game's `show` in Points (only Stream
+  passes the Host's id), so Half Baked's spread counts the organizer's cut like any other;
+  `roundPoints`, the reveal rows and `standings` all run over the roster. The regression test
+  (`server/src/party.test.ts`, "a playing organizer in Points") asserts the spread's bins, the
+  rows, places, points and standings with the organizer and two others, and that an organizer who
+  does not play is in none of them (a cut is refused with `not-playing`).
+
+### A2: the baseline and the public phases
+
+- **Baseline:** `scripts/party-tv.ts` (an in-process server with seeded randomness, real sockets,
+  synthetic names, one headless stage per viewport) captured today's pixel stage at 1920 x 1080,
+  1366 x 768 and 1280 x 720, device pixel ratio 1, eight named players (one duplicate name), three
+  Half Baked rounds, at every public phase, into `.captures/party-tv/baseline/` (git-ignored; the older passes clear `.verify/`). The
+  three fixture cakes are 88 x 82, 107 x 76 and 89 x 77 cells: 6 CSS px per cell at 1920 x 1080
+  and 4 at the other two (the stage's whole-number scale).
+- **The public phases a Party TV sees:** `lobby`; `round-open` (the clock runs; a participant's
+  lock only raises the public lock count, `lockedCount` in the snapshot and in `progress`);
+  `round-closed` (everyone locked or the clock ran out; nothing about the result is public);
+  `revealed` (only after the organizer presses Reveal: the round's rows, places, points, the
+  game's `show`, the standings and `revealAgeMs`); the next `round-open`; and after the last
+  round's reveal and one more press, `finished` (the standings and the end label). The instruction
+  and the standings are presentation inside these phases; no timed intro is added to a running
+  round. Every field the new design uses exists already: the round number and the number of rounds
+  (`round.number`, `points.rounds`), the public lock count, the rows, the show's best boundary
+  (`optimum`) and spread, the standings and the end label.
+
+### A3: the direction
+
+- **Full color and device resolution are allowed for this opt-in presentation only** (CLAUDE.md,
+  "Hard rules"). The 320 x 180 logical stage, the palette roles and the pixel renderer stay and
+  are the fallback. A game opts in with an optional `studio` hook on its browser part; no game has
+  to implement it, and a new game builds and plays with no generated art, no new pose and no
+  change to the shared studio. Props belong to their game (Half Baked's golden scale is its own;
+  it is not used in this round). The painted character is the Presenter in code; in Stream the
+  Host is a real person and never painted. Reactions follow only what has been released to the
+  TV. Generation is offline and never needed by a build, a test or a game.
+
+### A4: the art
+
+- **`scripts/import-studio-art.ts <folder>` makes the derivatives; the folder is an argument and is
+  written nowhere.** Scaling and encoding run in the headless browser the repository already drives
+  (`createImageBitmap` at high quality, then the canvas's WebP encoder); each file is decoded again
+  and checked for size and alpha. SHA-256 of every master, crop, sizes and bytes are in
+  `client/src/studio/art/manifest.json`.
+- **WebP only: there is no AVIF encoder here.** The browser's canvas cannot write AVIF (it answers
+  with PNG) and the repository has no image package; installing one was ruled out. WebP meets the
+  byte target without it.
+- **Nine pictures, 635,830 bytes, at the sizes of the 1920 x 1080 shot:** studio 1438 x 809 (the
+  crop at the master's own resolution; the screen enlarges it 1.34 times, the file never is),
+  foreground 1920 x 640, Presenter 560, Judge 640 (two expressions each, same square and scale),
+  gavel at the Judge's scale so its grip stays in his hand, cap 160 x 240, logo 470 x 296. The
+  defeated Presenter is not imported.
+
+### A5: loading and the look
+
+- **The hook is a function that loads a chunk (`GameClient.studio?()`),** so a phone, the controls,
+  solo, Stream and Try never download the painted code either, let alone the art. Only the stage
+  page calls it, only in the Points format, only when the playlist holds a game that opts in.
+- **The art is one fixed set, asked for at once** (the cap and both expressions included), so no
+  request can say anything about a result. It loads when the TV knows its playlist, usually in the
+  lobby; whether a scene is painted is decided by the game the round or the reveal belongs to.
+- **The painted picture uses the stage's own canvas at the stage's own whole-number scale,** so the
+  bounds are the same before, during and after loading, and nothing can jump. The margin around
+  it turns dark.
+- **A look is settled per scene (one phase of one round, `client/src/studio/look.ts`) and kept
+  through it.** Art that arrives late changes the look at once only in the lobby and in a closed
+  round; a running round and a reveal keep the pixel stage to their end. A page loaded again in the
+  middle of a reveal therefore shows the pixel result until the next round.
+- **Any failure leaves the pixel stage:** a picture that does not load or decode, a chunk that does
+  not arrive, or an error while painting (caught; pixels take over in the same frame, for good).
+
+### A6 and A7: the shot and the light
+
+- **A 1920 x 1080 design space drawn at device resolution.** The studio crop is 1438 of 1942 columns
+  centred on the board; the figures and the foreground are placed on their own. The Judge stands lower
+  than the Presenter, so the names have the board down to his gavel; the camera hides the
+  Presenter's lower edge.
+- **The viewfinder's feed is drawn between the figures and the foreground:** the same picture as the
+  large Presenter, scaled so his face fills the screen and clipped to the aperture.
+- **Light per phase, switched at phase boundaries, never faded and never moving:** warm in the
+  lobby and at the end; during play the room around the board and the figures are dimmed and the
+  board is not; darker still when the round is closed. The camera's lamp and screen keep their light.
+- **"ROUND 3 OF 7" in chalk over the right column,** from `round.number` and `points.rounds`.
+
+### A8: play, and the result in A
+
+- **One cell of the cake is exactly as large as one pixel of the pixel stage,** so the edible box is the
+  same size as before at every viewport (a test holds it to "at least"). A larger cell would not
+  leave the board room for eight names.
+- **The cake keeps one place from the opening of a round to the end of its reveal,** left of the
+  middle of the board; the right column holds the round, the clock, the instruction and the public
+  lock count during play, and the names and points at the reveal. The standings no longer stand
+  beside a running round; they follow every reveal instead.
+- **Closed is its own state:** no clock, "Cuts are in", the count, a darker room, no motion.
+
+### A9: the cake
+
+- **One transform (`painted-geometry.ts`): whole device pixels per cell and a whole-pixel origin,**
+  used by the edible shape, the clipping, the cuts and the best line. A column boundary is always a
+  pixel edge, so no line ever divides a drawn cell.
+- **Pale pink frosting** (the brief allowed cream or pink): the players' lines are cream and the best
+  line gold, and both read better on pink. Rosettes of cream follow the outline five cells in; up
+  to four strawberries lie further in. Both are placed from the mask and the seed with their own
+  random sequence, only where they fit whole, and never in relation to the best cut.
+- **The silhouette keeps its steps.** The rounded look of the edge is an inner shade, clipped to the
+  cells; the dark outline lies inside the edge cells.
+- **The plate is an oval of its own proportions,** the smallest that holds the cake within the
+  board's left part; cool porcelain with a blue ring, and a soft blue shadow.
+
+### A10: how it is checked
+
+- `games/half-baked/painted.test.ts` counts the drawn cells on both sides of every legal boundary,
+  without the prefix sums, for seven cakes (one with one-cell spikes) at three viewports and two
+  pixel ratios. `npm run verify:painted` counts the rendered pixels of the decorated cake in a real
+  browser. `npm run verify:hidden` has a Party TV case that compares whole screenshots, text,
+  markup, accessibility tree and requests. `npm run verify:party-tv` checks which pages ask for
+  painted files, the fallbacks, and the bytes.

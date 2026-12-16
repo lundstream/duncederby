@@ -20,6 +20,11 @@ body {
   justify-content: center;
 }
 
+/* Around the painted studio the margin is dark; the canvas keeps the same place and size in both looks. */
+body:has(.stage__stage[data-look="painted"]) {
+  background: var(--c-outline);
+}
+
 .stage__canvas {
   display: block;
   image-rendering: pixelated;

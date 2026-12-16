@@ -52,3 +52,26 @@ Each item is a stopping point: tests, type check, lint and build pass, and it is
 | 4 | Development loop: Try page, server-run bots in Rehearsal rooms, replay a round, `npm run new-game`, visibility, docs/adding-a-game.md | done |
 | 5 | Statistics (round per game, session per room, solo funnel) and verification (tests, sim, browser passes), docs/verification.md | done |
 | 6 | Health with the commit, `npm run deploy`, secret scan, push, deploy, Try runs through the server port, the public address (`PUBLIC_URL` empty on the stack: not checked) | done |
+
+## Polish round 1: the Party TV stage for Half Baked
+
+Only the public Party TV page while it shows Half Baked. A, then B; a commit after each. No push
+and no deploy until Fredrik has seen the captures.
+
+| # | Item | Status |
+|---|------|--------|
+| A1 | The playing organizer in Points: traced, regression test (organizer + two, and an organizer who does not play) | done |
+| A2 | Baseline captures of today's pixel stage (fixed seeds, viewports, roster); the public phases traced | done |
+| A3 | The direction recorded narrowly (CLAUDE.md, decisions.md) | done |
+| A4 | The art imported: offline script, WebP derivatives at the sizes 1920 x 1080 needs, manifest | done |
+| A5 | Loading: eligible TV pages only, the pixel view until decoded, a fixed set, safe boundaries, fallback | done |
+| A6 | The shot: 16:9 crop of the studio, Presenter, Judge, registered foreground, viewfinder | done |
+| A7 | Broadcast details: round indicator on the board, lighting by phase | done |
+| A8 | Play: the cake at least today's size, timer, instruction, lock count, a quiet closed state; result and end complete | done |
+| A9 | The painted cake on the binary mask: one transform, frosting, rosettes, strawberries, plate and shadow | done |
+| A10 | Checks: projection tests, rendered coverage, hidden information on the Party TV, captures side by side, bytes, fallback | done |
+| B11 | The reveal sequence from `revealAgeMs`: no restarts, seek on reconnect, cancel on change, reduced motion | todo |
+| B12 | The reveal's data: released rows, best boundary, grouping, callouts or a keyed rail, labels | todo |
+| B13 | The reveal's timing (0 to 800, 800 to 1600, batches, the final comparison, the gavel, standings) and its special cases | todo |
+| B14 | Presenter and Judge states and lines | todo |
+| B15 | Phones unchanged; the spoiler captured; the TV-first follow-up described | todo |

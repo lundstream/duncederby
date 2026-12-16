@@ -11,6 +11,9 @@
  * closed round after a stage reload, and the closed round after a viewer reconnect. All four must be
  * the same in both runs; the reveal must differ. The primary check (every message the server sends)
  * is server/src/hidden-info.test.ts.
+ *
+ * Then the same question for the painted Party TV (lib/hidden-party.ts), compared as whole
+ * screenshots with text, markup, accessibility tree and requests.
  */
 import { mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -20,6 +23,7 @@ import { DEFAULTS } from '../server/src/config.ts'
 import { createRoom, joinViewer, openHost, sendCut, sleep } from './lib/clients.ts'
 // @ts-expect-error: the CDP driver is plain JavaScript without types
 import { launch } from './lib/cdp.mjs'
+import { partyHiddenCheck } from './lib/hidden-party.ts'
 
 const ORGANIZER = 'hidden-check-organizer-token'
 mkdirSync('.verify', { recursive: true })
@@ -127,4 +131,8 @@ for (const key of ['open', 'closed', 'reloaded', 'reconnected']) {
 const differs = a.revealed !== b.revealed
 if (!differs) failed++
 console.log(`${differs ? 'PASS' : 'FAIL'}  the reveal differs (the comparison can see a difference): ${a.revealed} / ${b.revealed}`)
+for (const r of await partyHiddenCheck(clientDir)) {
+  if (!r.ok) failed++
+  console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}`)
+}
 process.exit(failed ? 1 : 0)

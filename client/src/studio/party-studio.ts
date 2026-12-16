@@ -1,0 +1,218 @@
+/**
+ * The Party TV in the painted studio: the same phases and the same public data as the pixel stage
+ * (stage/party.ts), drawn at device resolution. The foundation draws the room, the round indicator,
+ * the clock, the instruction, the lock count, the standings, the lobby and the end; the game's
+ * optional `studio` hook draws its own picture on the board and says what the figures do.
+ *
+ * This module and the art are loaded by the stage page alone, through a dynamic import.
+ */
+import type { PointsView } from '@duncederby/shared/protocol.ts'
+import type { StudioBoard, StudioCues, StudioHook } from '../kit/contract.ts'
+import { chalk, chalkWidth, chip, fitLabel, fitSize, STUDIO_INK } from '../kit/painted.ts'
+import type { ScaleChoice } from '../profile/pixel-stage.ts'
+import { CAP_AFTER_MS, type PartyView } from '../stage/party.ts'
+import type { StudioArt } from './art.ts'
+import { BOARD, DESIGN_W, type Light, Shot, type ShotState } from './shot.ts'
+
+type Ctx = CanvasRenderingContext2D
+
+/** The board's right column (design units), clear of both figures. */
+const ASIDE = { x: 1136, w: 408, top: 142, listTop: 214, bottom: 664 } as const
+const CAPTION = { x: 430, y: 828, w: 960, h: 140 } as const
+
+const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
+const ordinal = (n: number): string => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`
+
+export function boardOf(choice: Pick<ScaleChoice, 'backingWidth' | 'deviceScale'>): StudioBoard {
+  const u = choice.backingWidth / DESIGN_W
+  const rect = (x: number, y: number, w: number, h: number) => ({ x: Math.round(x * u), y: Math.round(y * u), w: Math.round(w * u), h: Math.round(h * u) })
+  return {
+    ...rect(BOARD.x, BOARD.y, BOARD.w, BOARD.h),
+    cell: choice.deviceScale,
+    unit: u,
+    aside: rect(ASIDE.x, ASIDE.listTop, ASIDE.w, ASIDE.bottom - ASIDE.listTop),
+    caption: rect(CAPTION.x, CAPTION.y, CAPTION.w, CAPTION.h),
+  }
+}
+
+export class PartyStudio {
+  private readonly shot: Shot
+
+  constructor(art: StudioArt) {
+    this.shot = new Shot(art)
+  }
+
+  /**
+   * Draws the whole picture; `hook` is the round's game's, or null in the lobby and at the end.
+   * Returns what the screen reader may say, or null for the stage's usual words.
+   */
+  draw(ctx: Ctx, choice: ScaleChoice, v: PartyView, hook: StudioHook | null, reduced: boolean): string | null {
+    const w = choice.backingWidth
+    const h = choice.backingHeight
+    const board = boardOf(choice)
+    ctx.imageSmoothingEnabled = true
+    ctx.imageSmoothingQuality = 'high'
+    const g = v.snap.game
+    const pv = g?.points ?? null
+    const frame = (light: Light, paint: () => Partial<StudioCues> | undefined): string | null => {
+      const state: ShotState = { presenter: 'smug', judge: 'unimpressed', gavel: 0, light }
+      this.shot.drawBack(ctx, w, h, state)
+      const cues = paint()
+      this.shot.drawFront(ctx, w, h, { ...state, presenter: cues?.presenter ?? 'smug', judge: cues?.judge ?? 'unimpressed', gavel: cues?.gavel ?? 0 })
+      return cues?.said ?? null
+    }
+    switch (v.snap.phase) {
+      case 'lobby':
+        return frame('lobby', () => this.lobby(ctx, board, v))
+      case 'round-open':
+      case 'round-closed':
+        return frame(v.snap.phase === 'round-open' ? 'play' : 'closed', () => {
+          if (g?.round && pv) this.round(ctx, board, v, pv, hook)
+          return undefined
+        })
+      case 'revealed': {
+        const rv = pv?.reveal
+        if (!rv || !pv || !hook) return frame('reveal', () => undefined)
+        return frame('reveal', () => {
+          const cues = hook.reveal(
+            ctx,
+            board,
+            {
+              task: rv.task,
+              show: rv.show,
+              rows: rv.rows,
+              counted: rv.counted,
+              entries: rv.entries,
+              minEntries: rv.minEntries,
+              standings: pv.standings,
+              key: `${g?.id}|${g?.round?.played ?? rv.number}`,
+            },
+            v.revealAge,
+            reduced,
+          )
+          const standings = cues.standingsAtMs !== null && v.revealAge >= cues.standingsAtMs
+          if (standings) this.standings(ctx, board, pv)
+          this.indicator(
+            ctx,
+            board,
+            standings ? 'STANDINGS' : (cues.indicator ?? `ROUND ${rv.number} OF ${pv.rounds}`),
+            standings ? board.x + 60 * board.unit : board.aside.x,
+          )
+          return cues
+        })
+      }
+      case 'finished':
+        return frame('end', () => {
+          if (pv) this.end(ctx, board, v, pv)
+          return undefined
+        })
+      default:
+        return null
+    }
+  }
+
+  /** "ROUND 3 OF 7", in chalk at the top of the board. */
+  private indicator(ctx: Ctx, board: StudioBoard, words: string, x: number): void {
+    chalk(ctx, words, x, ASIDE.top * board.unit, 58 * board.unit, { color: STUDIO_INK.warm })
+  }
+
+  private round(ctx: Ctx, board: StudioBoard, v: PartyView, pv: PointsView, hook: StudioHook | null): void {
+    const r = v.snap.game?.round
+    if (!r) return
+    const u = board.unit
+    hook?.play(ctx, board, r.task)
+    this.indicator(ctx, board, `ROUND ${r.number} OF ${pv.rounds}`, board.aside.x)
+    const x = board.aside.x
+    const words = v.game?.words
+    if (r.open) {
+      const secs = Math.ceil(v.timeLeft / 1000)
+      chalk(ctx, String(secs), x - 6 * u, 196 * u, 224 * u, { color: secs <= 5 ? STUDIO_INK.danger : STUDIO_INK.chalk })
+      const line = v.game?.facts.instruction ?? ''
+      chalk(ctx, line, x, 428 * u, fitSize(ctx, line, 84 * u, board.aside.w), { color: STUDIO_INK.chalk })
+    } else {
+      const line = `${capital(words?.entries ?? 'entries')} are in`
+      chalk(ctx, line, x, 428 * u, fitSize(ctx, line, 84 * u, board.aside.w), { color: STUDIO_INK.chalk })
+    }
+    chalk(ctx, `${v.lockedCount} of ${r.playerCount} ${words?.entered ?? 'in'}`, x, 520 * u, 62 * u, { color: STUDIO_INK.chalkMuted })
+  }
+
+  /** The totals after this round, best first. */
+  private standings(ctx: Ctx, board: StudioBoard, pv: PointsView): void {
+    const u = board.unit
+    this.table(ctx, pv, {
+      x: board.x + 60 * u,
+      y: 222 * u,
+      w: 900 * u,
+      step: 70 * u,
+      size: 70 * u,
+      winners: pv.standings.filter((s) => s.place === 1).map((s) => s.label),
+    })
+  }
+
+  private table(ctx: Ctx, pv: PointsView, o: { x: number; y: number; w: number; step: number; size: number; winners: readonly string[] }): void {
+    const max = 8
+    const list = pv.standings.length > max ? pv.standings.slice(0, max - 1) : pv.standings
+    const placeW = chalkWidth(ctx, '88th', o.size)
+    list.forEach((s, i) => {
+      const y = o.y + o.step * i
+      const color = o.winners.includes(s.label) ? STUDIO_INK.success : STUDIO_INK.chalk
+      chalk(ctx, ordinal(s.place), o.x + placeW, y, o.size, { align: 'right', color: o.winners.includes(s.label) ? color : STUDIO_INK.chalkMuted })
+      const tw = chalk(ctx, s.total, o.x + o.w, y, o.size, { align: 'right', color })
+      const x = o.x + placeW + o.size * 0.4
+      chalk(ctx, fitLabel(ctx, s.label, o.size, o.x + o.w - tw - o.size * 0.4 - x), x, y, o.size, { color })
+    })
+    if (pv.standings.length > max)
+      chalk(ctx, `+${pv.standings.length - list.length} more`, o.x + placeW + o.size * 0.4, o.y + o.step * list.length, o.size, {
+        color: STUDIO_INK.chalkMuted,
+      })
+  }
+
+  /** The lobby: today's information (how to join, the code, who is in) under the logo. */
+  private lobby(ctx: Ctx, board: StudioBoard, v: PartyView): undefined {
+    const u = board.unit
+    const logo = this.shot.art.logo
+    const lw = 470 * u
+    ctx.drawImage(logo.image, 402 * u, 138 * u, lw, (lw * logo.image.naturalHeight) / logo.image.naturalWidth)
+    const cx = 1226 * u
+    chalk(ctx, 'Join on your phone', cx, 140 * u, 62 * u, { align: 'center' })
+    chalk(ctx, v.joinAddress, cx, 204 * u, fitSize(ctx, v.joinAddress, 84 * u, 620 * u, 40 * u), { align: 'center', color: STUDIO_INK.warm })
+    chip(ctx, v.snap.room, cx, 356 * u, 124 * u, { color: STUDIO_INK.chalk, padX: 26 * u })
+    const names = v.snap.names ?? []
+    const bots = v.botsJoined ? ` · ${v.botsJoined} test ${v.botsJoined === 1 ? 'bot' : 'bots'}` : ''
+    chalk(ctx, `${v.viewersJoined} joined${bots}`, 404 * u, 462 * u, 58 * u, { color: v.viewersJoined ? STUDIO_INK.success : STUDIO_INK.chalkMuted })
+    const title = v.titles[0] ?? ''
+    if (title)
+      chalk(ctx, `${title} · ${v.titles.length} ${v.titles.length === 1 ? 'round' : 'rounds'}`, 1534 * u, 462 * u, 58 * u, {
+        align: 'right',
+        color: STUDIO_INK.chalkMuted,
+      })
+    const shown = names.length > 12 ? 11 : names.length
+    const size = 60 * u
+    const place = (i: number): [number, number] => [(404 + (i % 3) * 340) * u, (538 + Math.floor(i / 3) * 66) * u]
+    names.slice(0, shown).forEach((n, i) => chalk(ctx, fitLabel(ctx, n, size, 322 * u), ...place(i), size))
+    if (names.length > shown) chalk(ctx, `+${names.length - shown} more`, ...place(shown), size, { color: STUDIO_INK.chalkMuted })
+    return undefined
+  }
+
+  /** The end: the winner first, then (as on the pixel stage) the cap, only where the format's own end label puts it. */
+  private end(ctx: Ctx, board: StudioBoard, v: PartyView, pv: PointsView): void {
+    const e = pv.end
+    if (!e) return
+    const u = board.unit
+    const head = e.winners.length > 1 ? `Joint winners: ${e.winners.join(', ')}` : `${e.winners[0] ?? ''} wins`
+    chalk(ctx, head, 960 * u, 136 * u, fitSize(ctx, head, 112 * u, 1120 * u, 56 * u), { align: 'center', color: STUDIO_INK.success })
+    this.table(ctx, pv, { x: 392 * u, y: 262 * u, w: 700 * u, step: 65 * u, size: 66 * u, winners: e.winners })
+    if (v.revealAge < CAP_AFTER_MS) return
+    const cx = 1310 * u
+    if (e.cap) {
+      const cap = this.shot.art['cap-d'].image
+      const ch = 236 * u
+      ctx.drawImage(cap, cx - (ch * cap.naturalWidth) / cap.naturalHeight / 2, 272 * u, (ch * cap.naturalWidth) / cap.naturalHeight, ch)
+      chalk(ctx, e.cap, cx, 520 * u, fitSize(ctx, e.cap, 70 * u, 400 * u), { align: 'center', color: STUDIO_INK.danger })
+      chalk(ctx, 'wears the cap', cx, 586 * u, 54 * u, { align: 'center', color: STUDIO_INK.chalkMuted })
+    } else {
+      chalk(ctx, e.allEqual ? 'Everyone tied' : 'Shared last place', cx, 380 * u, 60 * u, { align: 'center', color: STUDIO_INK.warm })
+      chalk(ctx, 'Nobody wears the cap', cx, 448 * u, 48 * u, { align: 'center', color: STUDIO_INK.chalkMuted })
+    }
+  }
+}

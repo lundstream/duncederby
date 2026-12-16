@@ -8,6 +8,7 @@ coverage
 !.git/refs
 !.git/packed-refs
 .verify
+.captures
 .vscode
 .idea
 data

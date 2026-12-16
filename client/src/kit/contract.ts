@@ -141,9 +141,74 @@ export interface ResultContext {
   say(text: string): void
 }
 
+/* ---------- The painted Party studio (optional; client/src/studio/) ---------- */
+
+/**
+ * The board of the painted studio, in device pixels: where a game draws its picture of a round on
+ * the Party TV. `cell` is the stage's whole-number scale in device pixels (the size of one virtual
+ * pixel on today's pixel stage), so a game that draws a grid at `cell` per unit is exactly as large
+ * as on the pixel stage. `unit` is device pixels per design unit (1920 x 1080 design space).
+ */
+export interface StudioBoard extends Rect {
+  cell: number
+  unit: number
+  /** The board's right column, under the round indicator: the foundation writes the clock there while a round is played; the game's names and points go there at a reveal. */
+  aside: Rect
+  /** The stage floor under the board, for one or two short lines at a reveal. */
+  caption: Rect
+}
+
+/** What a game may read of a released Points round on the TV: public data only. */
+export interface StudioReveal {
+  task: unknown
+  show: unknown
+  /** The released rows: label (with duplicate numbers), the entry view, place and points. */
+  rows: ReadonlyArray<{ label: string; entry: unknown | null; place: number | null; points: string }>
+  counted: boolean
+  entries: number
+  minEntries: number
+  /** The released standings after this round. */
+  standings: ReadonlyArray<{ label: string; total: string; place: number }>
+  /** The round's identity: the sequence is keyed by it and never mixes two rounds. */
+  key: string
+}
+
+/** What the shared studio does at a moment of a reveal, as the game decides from released data. */
+export interface StudioCues {
+  presenter: 'smug' | 'nervous'
+  judge: 'unimpressed' | 'raised'
+  /** The gavel's turn around its grip, in radians (0 at rest). */
+  gavel: number
+  /** The round indicator's words, or null for "ROUND n OF m". */
+  indicator: string | null
+  /** From this many ms after the release the standings replace the game's picture; null: never. */
+  standingsAtMs: number | null
+  /** At most one short line, or null for silence. */
+  line: { by: 'presenter' | 'judge'; text: string } | null
+  /** What the screen reader may say so far (never ahead of the picture); null: the stage's usual words. */
+  said: string | null
+}
+
+/**
+ * A game's opt-in for the painted Party studio. A game without it plays on the pixel stage, which
+ * stays the fallback for every game; nothing here is required. Both functions draw at device
+ * resolution inside the board, from public data only.
+ */
+export interface StudioHook {
+  /** While a round is played or closed: the task alone (never anyone's entry). */
+  play(ctx: CanvasRenderingContext2D, board: StudioBoard, task: unknown): void
+  /** A released round, `ageMs` after its release; `reduced` for reduced motion (static cuts at the same beats). */
+  reveal(ctx: CanvasRenderingContext2D, board: StudioBoard, reveal: StudioReveal, ageMs: number, reduced: boolean): StudioCues
+}
+
 export interface GameClient {
   facts: GameFacts
   words: GameWords
+  /**
+   * Optional: the game's pictures in the painted Party studio. Loaded on demand by the Party TV
+   * stage alone, so the other pages download neither the code nor the art.
+   */
+  studio?(): Promise<StudioHook>
   mountInput(host: HTMLElement, ctx: InputContext): InputHandle
   /** A game's own solo result screen (HTML); without it the foundation draws `phonePicture` and `feedback`. */
   mountResult?(host: HTMLElement, ctx: ResultContext): InputHandle

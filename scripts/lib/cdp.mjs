@@ -101,8 +101,11 @@ export async function launch({ width = 1280, height = 900, dpr = 1, mobile = fal
   const pending = new Map()
   const errors = []
   const requests = []
+  /** Extra listeners for protocol events: method -> handlers (page.on). */
+  const handlers = new Map()
   ws.onmessage = (ev) => {
     const msg = JSON.parse(ev.data)
+    if (msg.method) for (const fn of handlers.get(msg.method) ?? []) fn(msg.params)
     if (msg.id && pending.has(msg.id)) {
       const { resolve, reject } = pending.get(msg.id)
       pending.delete(msg.id)
@@ -166,6 +169,10 @@ export async function launch({ width = 1280, height = 900, dpr = 1, mobile = fal
     send,
     evaluate,
     setReducedMotion: media,
+    /** Calls `fn` with the parameters of every protocol event `method`. */
+    on(method, fn) {
+      handlers.set(method, [...(handlers.get(method) ?? []), fn])
+    },
     async goto(url) {
       await send('Page.navigate', { url })
       await page.waitFor('document.readyState === "complete"')

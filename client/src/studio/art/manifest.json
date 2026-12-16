@@ -1,0 +1,155 @@
+{
+  "note": "Written by scripts/import-studio-art.ts. AVIF: no encoder available, WebP only.",
+  "totalBytes": 635830,
+  "assets": {
+    "studio": {
+      "master": {
+        "sha256": "ee20d03783ed39e1e95ca7f77e849cf0e5258fe089f045b21292f3b0e75c7246",
+        "width": 1942,
+        "height": 809,
+        "alpha": false
+      },
+      "crop": {
+        "x": 251,
+        "y": 0,
+        "w": 1438,
+        "h": 809
+      },
+      "webp": {
+        "width": 1438,
+        "height": 809,
+        "bytes": 101622,
+        "quality": 0.8,
+        "clearPixels": 0
+      }
+    },
+    "foreground": {
+      "master": {
+        "sha256": "8dc552694c156ac4c8a7b7684ead6764117dc2515cbcfc510e1be33c51046111",
+        "width": 2172,
+        "height": 724,
+        "alpha": true
+      },
+      "crop": null,
+      "webp": {
+        "width": 1920,
+        "height": 640,
+        "bytes": 139056,
+        "quality": 0.8,
+        "clearPixels": 718228
+      }
+    },
+    "presenter-smug": {
+      "master": {
+        "sha256": "1998728033b34f6ad86c2ee1c5be3fb91d1a48a5dac3a2401b8faaf1ffaf1923",
+        "width": 887,
+        "height": 887,
+        "alpha": true
+      },
+      "crop": null,
+      "webp": {
+        "width": 560,
+        "height": 560,
+        "bytes": 72654,
+        "quality": 0.82,
+        "clearPixels": 168215
+      }
+    },
+    "presenter-nervous": {
+      "master": {
+        "sha256": "955948c3d93ea7574c25519a8c0ef2006258eeb6526e5d2e1442179eec81d2b9",
+        "width": 887,
+        "height": 887,
+        "alpha": true
+      },
+      "crop": null,
+      "webp": {
+        "width": 560,
+        "height": 560,
+        "bytes": 72066,
+        "quality": 0.82,
+        "clearPixels": 168215
+      }
+    },
+    "judge-unimpressed": {
+      "master": {
+        "sha256": "7bb148ed2158235647851cf5ce151ea6ba2cb42a854117f47b644f8b990b5239",
+        "width": 1254,
+        "height": 1254,
+        "alpha": true
+      },
+      "crop": null,
+      "webp": {
+        "width": 640,
+        "height": 640,
+        "bytes": 94492,
+        "quality": 0.82,
+        "clearPixels": 174801
+      }
+    },
+    "judge-raised": {
+      "master": {
+        "sha256": "d1dd6676c8ed0805621272ebc578b217329c84ec59ac048ee7556525c70c64b8",
+        "width": 1254,
+        "height": 1254,
+        "alpha": true
+      },
+      "crop": null,
+      "webp": {
+        "width": 640,
+        "height": 640,
+        "bytes": 93912,
+        "quality": 0.82,
+        "clearPixels": 174801
+      }
+    },
+    "gavel": {
+      "master": {
+        "sha256": "d5e356ec44eca7c876effc34e0aa9d19ea357310463fd70225c626d506dcdc40",
+        "width": 330,
+        "height": 305,
+        "alpha": true
+      },
+      "crop": null,
+      "webp": {
+        "width": 168,
+        "height": 155,
+        "bytes": 9314,
+        "quality": 0.85,
+        "clearPixels": 14213
+      }
+    },
+    "cap-d": {
+      "master": {
+        "sha256": "fae697d69ecfb7e403944786d85055d89ff7083fac5a64360581cb2a5fb26b31",
+        "width": 1024,
+        "height": 1536,
+        "alpha": true
+      },
+      "crop": null,
+      "webp": {
+        "width": 160,
+        "height": 240,
+        "bytes": 11472,
+        "quality": 0.85,
+        "clearPixels": 17567
+      }
+    },
+    "logo": {
+      "master": {
+        "sha256": "bcc018c5f3057c08532b49cdc1b13080187141d5daaefd8f5f6a2cc1669f74bd",
+        "width": 1654,
+        "height": 1042,
+        "alpha": true
+      },
+      "crop": null,
+      "webp": {
+        "width": 470,
+        "height": 296,
+        "bytes": 41242,
+        "quality": 0.85,
+        "clearPixels": 35448
+      }
+    }
+  }
+}

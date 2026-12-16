@@ -91,6 +91,9 @@ five tests. Change it into your game:
      formats' screens use about your entries. `mountResult` is an optional solo result screen.
    - HTML screens: `client/src/kit/dom.ts` builds them (text always as text). Scope your CSS with
      your own class prefix.
+   - `studio` is optional, and a new game does not need it: a chunk with the game's pictures for
+     the painted Party studio (the TV stage only). Without it the game plays on the pixel stage.
+     It uses the shared studio as it is and brings its own props.
 4. **`bot.ts`**: `play(round)` plays one round with only what a player sees (`round.task` is the
    public task, `round.view()` the bot's private view, `round.act()` an action) and returns the
    input to lock, or null. Its choices must depend only on `round.seed`, `round.skill` and the
