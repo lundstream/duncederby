@@ -7,12 +7,14 @@
  *   which belong to no round, look at the playlist: painted when every entry opts in.
  * - The look is settled when a scene begins and kept through it. If the art becomes ready in the
  *   middle of a scene, only the lobby and a closed round may switch at once. A running round keeps
- *   the pixel stage to its end, and a reveal until its sequence is long over: what a TV that was
- *   loaded again then shows is the settled standings.
+ *   the pixel stage to its end, and so does a reveal: its look never changes.
+ * - A page that is loaded (or loaded again) when a result is already out waits for the art, with a
+ *   neutral picture, and then shows the settled painted result. The wait is bounded: if the art fails or
+ *   takes longer than LOAD_WAIT_MS, the pixel stage has this scene for good.
  */
 import type { Phase, StageSnapshot } from '@duncederby/shared/protocol.ts'
 
-export type Look = 'pixel' | 'painted'
+export type Look = 'pixel' | 'painted' | 'loading'
 
 /** ?look=pixel on the stage's address forces the pixel stage (and no painted file is ever asked for). */
 export function pixelForced(search: string): boolean {
@@ -31,30 +33,67 @@ export function sceneGames(s: StageSnapshot): string[] {
   return id ? [id] : []
 }
 
-/** Whether the scene may be painted: the Points format, and every game it belongs to opts in. */
-export function sceneEligible(s: StageSnapshot, optsIn: (id: string) => boolean): boolean {
+/**
+ * Whether the scene may be painted: the Points format, and every game it belongs to opts in. Null while
+ * that is not known, because a game's browser part has not arrived (`optsIn` answers null for it).
+ */
+export function sceneEligible(s: StageSnapshot, optsIn: (id: string) => boolean | null): boolean | null {
   if (s.format !== 'points') return false
-  const games = sceneGames(s)
-  return games.length > 0 && games.every(optsIn)
+  const answers = sceneGames(s).map(optsIn)
+  if (answers.length === 0 || answers.includes(false)) return false
+  return answers.includes(null) ? null : true
 }
 
 /** Phases in which nobody aims and nothing is being revealed: a late upgrade may happen at once. */
 const SAFE: ReadonlySet<Phase> = new Set<Phase>(['lobby', 'round-closed'])
+/** Phases in which a result is out. */
+const OUT: ReadonlySet<Phase> = new Set<Phase>(['revealed', 'finished'])
 
-/** A reveal or an end this old (ms) has nothing left to show in steps: it counts as settled. */
+/** A page that comes to a result waits this long for the art (ms, from its first snapshot). */
+export const LOAD_WAIT_MS = 6000
+
+/** An age (ms) past every beat of any reveal: what a page that missed the reveal is given instead of its real age. */
 export const SETTLED_MS = 6000
+
+export interface Scene {
+  key: string
+  phase: Phase
+  eligible: boolean | null
+  /** Every painted file this scene needs has decoded. */
+  ready: boolean
+  /** One of them never will. */
+  failed: boolean
+}
 
 export class LookLatch {
   private key: string | null = null
   private look: Look = 'pixel'
+  private since = 0
+  private came = false
 
-  /** The look for this moment; `ready` means every painted file this scene needs has decoded. */
-  next(scene: { key: string; phase: Phase; eligible: boolean; ready: boolean; settled?: boolean }): Look {
-    const can = scene.eligible && scene.ready
+  /** This page came to the scene when its result was already out: it never plays the sequence. */
+  get cameLate(): boolean {
+    return this.came
+  }
+
+  /** The wait is over without the art: the next look is the pixel stage's. */
+  expired(now: number): boolean {
+    return this.look === 'loading' && now - this.since >= LOAD_WAIT_MS
+  }
+
+  /** The look for this moment; `now` is the page's monotonic clock. */
+  next(scene: Scene, now: number): Look {
+    const can = scene.eligible === true && scene.ready && !scene.failed
+    const hopeless = scene.eligible === false || scene.failed
     if (scene.key !== this.key) {
+      this.came = this.key === null && OUT.has(scene.phase)
       this.key = scene.key
-      this.look = can ? 'painted' : 'pixel'
-    } else if (this.look === 'pixel' && can && (SAFE.has(scene.phase) || scene.settled)) this.look = 'painted'
+      this.since = now
+      this.look = can ? 'painted' : this.came && !hopeless ? 'loading' : 'pixel'
+    } else if (this.look === 'loading') {
+      if (hopeless || this.expired(now)) this.look = 'pixel'
+      else if (can) this.look = 'painted'
+    } else if (this.look === 'pixel' && can && SAFE.has(scene.phase)) this.look = 'painted'
     return this.look
   }
 }

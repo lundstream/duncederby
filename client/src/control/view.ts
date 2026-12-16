@@ -99,9 +99,24 @@ export function inputOpen(s: ControlSnapshot | null): boolean {
   return !!s && !!r && r.open && s.hostPlays && (s.phase === 'round-open' || s.phase === 'final-open')
 }
 
-/** "8 viewers · 7 test bots" (and who joined late), from the live counts. */
+/**
+ * A Party room's counts. The live count is of the phones that joined: it never holds the organizer, so
+ * with an organizer who plays it is "other players". Who plays in this game is the released roster (the
+ * standings), which holds everyone.
+ */
+function partyCounts(s: ControlSnapshot, joined: number, bots: number): string {
+  const players = (n: number, other = ''): string => `${n} ${other}${n === 1 ? 'player' : 'players'}`
+  const test = (n: number): string => (n > 0 ? ` · ${n} test ${n === 1 ? 'bot' : 'bots'}` : '')
+  const late = s.lateViewers > 0 ? ` ${s.lateViewers} joined late and ${s.lateViewers === 1 ? 'plays' : 'play'} next game.` : ''
+  const roster = s.phase === 'lobby' ? 0 : (s.game?.points?.standings.length ?? 0)
+  const inGame = roster ? ` This game: ${players(roster)}${s.hostPlays ? ', you included' : ''}${test(s.game?.bots ?? 0)}.` : ''
+  return `Connected: ${players(joined, s.hostPlays ? 'other ' : '')}${test(bots)}.${inGame}${late}`
+}
+
+/** "8 viewers · 7 test bots" (and who joined late), from the live counts; players in a Party room. */
 export function controlCounts(s: ControlSnapshot | null, viewers: number, bots: number): string {
   if (!s) return ''
+  if (s.format === 'points') return partyCounts(s, viewers, bots)
   const late = s.lateViewers > 0 ? ` ${s.lateViewers} joined late and ${s.lateViewers === 1 ? 'plays' : 'play'} next game.` : ''
   const g = s.game
   const inGame = g && s.phase !== 'lobby' ? ` This game: ${viewersLine(g.n, g.bots)}.` : ''

@@ -392,8 +392,8 @@ next deploy, not before.
 ```sh
 npm run build
 npm run verify:hidden            # stage renders identical whatever anyone cut, until the reveal (Stream and Party TV)
-npm run verify:painted           # the painted cake's rendered pixels equal the scored cells
-npm run verify:party-tv          # the painted Party TV: which pages load it, fallbacks, the reveal, bytes
+npm run verify:painted           # the painted cake's pixels equal the scored cells; the reveal of synthetic rare rounds
+npm run verify:party-tv          # the painted Party TV over sockets: which pages load it, fallbacks, the reveal, reloads, bytes
 docker compose up -d --build     # with ORGANIZER_TOKEN and ADMIN_TOKEN in .env
 VERIFY_ORGANIZER_TOKEN=... VERIFY_ADMIN_TOKEN=... npm run verify:browser -- http://localhost:8090
 VERIFY_ORGANIZER_TOKEN=... VERIFY_ADMIN_TOKEN=... npm run verify:rehearse -- http://localhost:8090
@@ -409,7 +409,8 @@ the game's folder is removed in a temporary copy.
 
 A Party TV shows Half Baked in a painted studio when the art has loaded. Add `?look=pixel` to the
 stage's address for the pixel stage, with no painted file loaded. `scripts/party-tv.ts` captures
-both at every phase into `.captures/party-tv/`.
+both at every phase into `.captures/party-tv/`. `verify:painted` saves its synthetic rounds in
+`.verify/fixtures/`.
 
 `verify:browser` is the acceptance pass: a stage page, a control page and eight phone pages at
 360 x 800 (each its own browser profile) play a scripted game through 8, 4, 2, 1 with three

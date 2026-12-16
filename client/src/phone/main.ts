@@ -20,6 +20,7 @@ import { gameNow, loadGame } from '../kit/games.ts'
 import { PixelStage } from '../profile/pixel-stage.ts'
 import { redrawWhenFontsLoad } from '../profile/pixel-text.ts'
 import { currentFont, currentPalette, initTheme } from '../profile/theme.ts'
+import { partyIntro } from './points-view.ts'
 import { PHONE_H, PHONE_W, type PhoneDraw, phoneOverlay, renderPhone } from './render.ts'
 import { type PhoneScreen, phoneScreen, roundIntro } from './view.ts'
 
@@ -165,7 +166,7 @@ function syncInput(s: PhoneScreen): void {
   inputHost.hidden = want === null
   host.hidden = want !== null
   if (want === null || input || !r || !g) return
-  const intro = roundIntro(r, g)
+  const intro = snapshot?.format === 'points' ? partyIntro(r.number, snapshot.game?.points?.rounds) : roundIntro(r, g)
   const key = want
   input = {
     key,

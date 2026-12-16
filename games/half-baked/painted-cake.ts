@@ -87,7 +87,7 @@ function edgeLine(ctx: Ctx, cake: Cake, t: CakeTransform): void {
   }
 }
 
-/** Broad, faint strokes left by the spatula, the same on every cake (they say nothing about the cut). */
+/** Broad, barely visible strokes left by the spatula, the same on every cake (they say nothing about the cut). */
 function spatula(ctx: Ctx, cake: Cake, t: CakeTransform): void {
   const k = t.cell
   ctx.save()
@@ -98,8 +98,8 @@ function spatula(ctx: Ctx, cake: Cake, t: CakeTransform): void {
     const x1 = t.ox + (cake.width + 4) * k
     const bend = (i % 2 ? 5 : -5) * k
     for (const [dy, color, width] of [
-      [0, 'rgba(255,255,255,0.22)', 3.2],
-      [2.2, 'rgba(190,96,112,0.10)', 2.4],
+      [0, 'rgba(255,255,255,0.09)', 3.2],
+      [2.2, 'rgba(190,96,112,0.04)', 2.4],
     ] as const) {
       ctx.strokeStyle = color
       ctx.lineWidth = width * k

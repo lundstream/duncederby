@@ -770,7 +770,7 @@ landing page and the other games are unchanged.
   (`client/src/stage/reveal-clock.ts`), kept per session, round and phase. A snapshot of the same
   reveal can only move the age forwards. The pixel stage uses the same clock.
 - **After a lost connection the sequence is where it should be; a tab that comes back draws the
-  present moment at once.** A page that is loaded again in the middle of a reveal shows the complete
+  present moment at once.** (The rest of this point is replaced by round 1b, item 9.) A page that is loaded again in the middle of a reveal shows the complete
   pixel result (a look never changes while something is being told), and the painted standings once the
   reveal is 6 s old. This reads the two rules of the brief together: no switch during a reveal, and
   settled standings when the sequence is over.
@@ -779,6 +779,8 @@ landing page and the other games are unchanged.
   snapshot or a lock arrives; nothing else on it moves.
 
 ### B12: what the reveal shows
+
+*The keys, the exact pixel figures and the list are replaced by round 1b (items 5 to 8 and 10).*
 
 - **A cut is told by its column boundary.** Players at the same boundary share one line with "×2"
   from the first moment, and their names together. Two lines that share a place (the same deviation
@@ -797,6 +799,8 @@ landing page and the other games are unchanged.
 
 ### B13: the beats
 
+*The beats up to the verdict still hold. Nothing follows the verdict any more: round 1b, item 6.*
+
 - As the brief sets them: cuts 0 ms, best cut 800, names from 1600 in at most three batches 500 ms
   apart from the back, the two best places together, the verdict 600 ms later with the gavel, the
   points and "THE VERDICT", and the standings 1500 ms after that. With eight places: 3100, 3700 and
@@ -806,6 +810,8 @@ landing page and the other games are unchanged.
   They have no nervous face, no gavel and no "THE VERDICT". Nobody cutting uses today's words.
 
 ### B14: the figures
+
+*The eyebrow now comes with the verdict and the Judge no longer speaks: round 1b, item 6.*
 
 - **Nervous from 0 to 1600 ms of a race, by the clock alone.** The eyebrow needs the comparison on the
   board and a released cut strictly worse than 80/20, from the exact counts.
@@ -901,3 +907,135 @@ repository, as two Portainer stacks: `duncederby-dev` and `duncederby-prototype`
   and needs `--force` too.
 - **Play's check accepts a version that names no environment** (from before `APP_ENV`), as unset means
   play; otherwise a rollback to one could never report success.
+
+## Polish round 1b: the comparison on the Party TV
+
+Fixes to the Half Baked reveal after it had been watched. Rules, scores, ranks, timers, protocol
+and payloads are as before; the one change on the server is how a label gets its number (item 3).
+
+### 1 and 2: the data
+
+- **The stage already receives the cumulative standings with a released round** (`points.standings`), in the
+  server's order and with its places and displayed totals. They are now handed to the game's optional
+  `studio` hook next to the round's rows. Nothing new is sent.
+- **Rows and standings share no key but the public label.** They are joined by the exact label, and only
+  when that is one to one over both whole lists (`tableOf`). Position, order, rank, cut and the number in a label
+  are never used to guess who is who.
+
+### 3: labels
+
+- **A label is numbered until no label shown in the room looks the same,** so Anna, Anna and a typed
+  "Anna (2)" become "Anna", "Anna (2)" and "Anna (2) (2)". The typed text is kept as it is; taking
+  its number apart would give a player a name they did not type.
+- **"The same" means as it is displayed:** case, spaces, composed letters and signs without width make no
+  difference (`labelKey`).
+- **Only the one who gives a name gets a new label.** Before, every name given recomputed everybody's labels
+  in join order, so an organizer who chose to play as "Anna" renamed the Anna already there. Now the
+  last to come gets the number, and someone's "Anna (2)" stays when the first Anna changes name.
+- **Generated labels are unchanged in Stream.** In a room with names, where somebody can type "Lurker #4", a
+  generated label gives way in the same manner.
+
+### 4: if labels are ambiguous all the same
+
+- The cake, the marks and the round in words stay; the table is the official standings alone (Overall,
+  Player, Total) without the Round column and without winners' marks. The server does not send such
+  data any more; a fixture shows the picture.
+- **The smallest future key, not added now:** one number per participant and session, the place in the fixed
+  roster, as the same field on the round's rows and on the standings. It says nothing the join order on the
+  lobby screen does not say, is no credential, and means nothing in another session.
+
+### 5: the names
+
+- **One batch at a time in a fixed place, the right column from the top.** The batch before it is gone when the
+  next one comes, so no free rows hint at the places still to come.
+- **The order within a batch is that of the lines on the cake, from left to right,** never the order of the
+  result; for the two best places this matters most. The words for a screen reader use the same order.
+- **A shape ties a name to its line** (disc, square, cross and so on, light blue), above the line and before the
+  name, with a short leader where lines are close. No numbers, and none of the verdict's marks or colors.
+- Places keep the server's grouping: players who tied on opposite sides of the best cut come together.
+
+### 6: the verdict stands
+
+- **The table has the server's order and places.** The leader's place is a filled field; a winner of the
+  round has the closest cut's triangle and green points. They are different in shape, color and column because
+  they are often different people.
+- **No second screen:** `standingsAtMs` is null and the picture stands until the organizer presses Next.
+  "THE VERDICT" stays over it.
+- **A new field, `settledAtMs`, says when nothing moves any more.** The stage draws one last frame after it and then
+  none: no drawing at all while the verdict stands.
+- **More than eight players: seven rows and "+N more"** in the eighth, as on the final scores. All cuts are on
+  the cake, and the round in words names the closest and the furthest also when they are not in the rows.
+- **The Judge's line and the raised eyebrow.** His line stood over the old standings; the floor now belongs to
+  the round in words, so he is silent. The eyebrow reacts to a very bad cut, which is news about an extreme, so
+  it comes with the verdict and not with the last names.
+
+### 7: the marks on the cake
+
+- **Pattern and shape first, color second:** the best boundary is a solid gold line with a diamond, the closest cut
+  long green dashes with an upward triangle, the furthest red dots with a downward triangle, every other
+  cut thin cream dashes, dimmed. The same triangles stand in the words below and in the table.
+- **Cream dashes lie on one thin, soft, dark stroke** that runs the whole length, instead of a dark box around
+  each dash. Lines get thinner when a neighbour is close, and boundaries one column apart stay two lines.
+- **A winner on the best boundary is that one gold line,** marked with both the diamond and the triangle.
+- **Tied extremes are all marked.** Because every column of a cake has at least one cell, a place has at most one
+  line on each side.
+- **No player names on the cake at the verdict.** The words below and the table have them in full; initials would
+  be a third way of writing the same people.
+- "×2" stands at the foot of a shared line from the first beat to the last.
+
+### 8 and 10: the round in words, in percent
+
+- **One Party formatter** (`games/half-baked/party-split.ts`) for the TV, the players' phones and a playing
+  organizer. Stream, solo, Try and the pixel stage keep theirs.
+- **The smaller side is rounded and the larger one derived,** so mirrored cuts print mirrored numbers.
+- **How many decimals: as many as it takes to tell a printed split from every cut of the round that ranked
+  elsewhere,** up to three. On the TV that holds for the best cut, the closest and the furthest together; on a
+  phone for the player's own cut. A phone can show "49.6%" where the TV shows "49.62%", but two players
+  who compare phones never see equal figures with different places.
+- **"Nearly even" and "Closer before rounding"** are for what three decimals cannot show. On cakes of this
+  game's size two decimals are always enough, so both are reached only in tests.
+- **Missing entries** are named under the result ("No cut · Bo"), up to three by name. In the table they
+  have their official "+0", muted.
+
+### 9: a page that comes late
+
+- **This replaces round 1's decision that a reload in the middle of a reveal shows the pixel result first.** A page
+  whose first snapshot is an already released round shows a neutral "Loading the stage" in the same place, then
+  the settled painted result. It never plays the sequence, and it never shows pixels on the way.
+- **The bound is six seconds from the first snapshot.** There was no time limit on loading art before; the only
+  existing limit was the rule that let a late page switch to the painted picture when the reveal was six
+  seconds old. That rule is gone, and its six seconds are now how long the page waits. A failed file ends the
+  wait at once. Either way the pixel stage then has the reveal to its end.
+- **The same holds for a page that comes to the final scores,** which would otherwise have stayed on pixels.
+- **A page that has not yet heard from the game's code whether it opts in also waits,** since drawing pixels
+  first would be the flash this removes. For the other games this shows the loading words for the moment until
+  their code is there; before, it was their result without its picture.
+- A page that was there before the release plays the reveal as before, also when its art is not ready: then on the
+  pixel stage to the end.
+
+### 11: the Party's words
+
+- **"Round 1 of 3" over the input is the format's line, not Half Baked's,** so the other games' phones in a Party room
+  say it too. "0 advance" was wrong in all of them, and a rule for one game would not belong in the shared
+  phone page.
+- **What the controls count:** the live count is of connected phones and never holds the organizer; with an
+  organizer who plays it says "7 other players". "This game: 8 players, you included" is the released roster.
+
+### 12: the painting
+
+- The spatula's strokes on the frosting are less than half as strong. The mask, the layout and the seeds are untouched.
+- **The black strokes over the Judge's collar belong to the foreground painting** (cheering marks around two raised hands).
+  Six small rectangles are left out when the foreground is drawn, on the collar and on his sleeve; none of them touches a
+  figure. The file itself is unchanged.
+
+### 13 and 14: how it is checked
+
+- **Fixtures** (`scripts/lib/party-fixtures.ts`) make released rounds of rare shapes from real cakes and the shared
+  rules, and the real painted component draws them in a browser (`npm run verify:painted`): the text on the board, the
+  words for a screen reader, and the pixels long after the verdict. They are never called socket runs.
+- **Socket runs** (`npm run verify:party-tv`) have the beats in time, the minute-long hold, a reload in every beat as a
+  sequence of frames, held, late and blocked art, Next pressed several times, and a second match.
+
+### Left for later
+
+- **Phones still show the result before the TV does** (round 1, B15). Nothing here changes that.

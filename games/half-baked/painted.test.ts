@@ -19,7 +19,8 @@ import {
   placeOrnaments,
   plateRadii,
 } from './painted-geometry.ts'
-import { bestLabel, cutGroups, offBy, railRows, spreadLabels, verdictWords } from './painted-reveal.ts'
+import { calledOut, calloutNames, cutGroups, outcomeWords, spreadLabels, summaryOf, tableOf } from './painted-reveal.ts'
+import { offBy } from './party-split.ts'
 import { judgeCut } from './scoring.ts'
 import { cakeOn } from './studio.ts'
 
@@ -116,10 +117,13 @@ describe('the painted cake shows what is scored', () => {
           { label: 'B', entry: { position: a + 1, ...r }, place: offBy(l) < offBy(r) ? 2 : 1, points: '0' },
         ].sort((x, y) => x.place - y.place)
         expect(cutGroups(rows)).toHaveLength(2)
-        // The explanation uses the exact counts, so it never says the two are the same.
-        const { why } = verdictWords({ rows, counted: true, entries: 2, minEntries: 1 })
-        const figures = why.match(/\d+/g) ?? []
-        expect(new Set(figures).size).toBe(figures.length)
+        // The words never make the two look equally far from half.
+        const show = { optimum: { position: a, ...l }, spread: [] }
+        const [closest, furthest] = summaryOf({ rows, show, counted: true, entries: 2, minEntries: 1 }, 'No cut').lines.map((x) => {
+          const [left, right] = [...x.text.matchAll(/([\d.]+)%/g)].map((m) => Number(m[1])) as [number, number]
+          return Math.abs(left - right)
+        }) as [number, number]
+        expect(closest).toBeLessThan(furthest)
       }
     }
     expect(found).toBeGreaterThan(0)
@@ -181,56 +185,123 @@ describe('the plate and the decoration', () => {
 })
 
 describe('the released round in words and labels', () => {
-  const row = (label: string, position: number, left: number, right: number, place: number | null, points: string) => ({
+  type Row = { label: string; entry: { position: number; left: number; right: number } | null; place: number | null; points: string }
+  const row = (label: string, position: number, left: number, right: number, place: number | null, points: string): Row => ({
     label,
     entry: place === null ? null : { position, left, right },
     place,
     points,
   })
+  const summary = (rows: Row[], o: { best?: [number, number]; counted?: boolean; minEntries?: number } = {}) => {
+    const [left, right] = o.best ?? [4950, 5050]
+    const entries = rows.filter((r) => r.place !== null).length
+    return summaryOf(
+      { rows, show: { optimum: { position: 40, left, right }, spread: [] }, counted: o.counted ?? entries > 0, entries, minEntries: o.minEntries ?? 1 },
+      'No cut',
+    )
+  }
+  const texts = (rows: Row[], o?: Parameters<typeof summary>[1]) => summary(rows, o).lines.map((l) => l.text)
 
-  it('puts identical cuts on one line with their names together, and tells two lines of one place apart', () => {
+  it('puts identical cuts on one line with their names together, and keeps two lines of one place apart', () => {
     const rows = [row('Ann', 40, 500, 510, 1, '3'), row('Bo', 44, 520, 490, 2, '1.5'), row('Cy', 44, 520, 490, 2, '1.5'), row('Di', 36, 490, 520, 2, '1.5')]
-    expect(cutGroups(rows).map((g) => [g.position, g.key, g.names])).toEqual([
-      [36, '2a', ['Di']],
-      [40, '1', ['Ann']],
-      [44, '2b', ['Bo', 'Cy']],
+    expect(cutGroups(rows).map((g) => [g.position, g.place, g.names])).toEqual([
+      [36, 2, ['Di']],
+      [40, 1, ['Ann']],
+      [44, 2, ['Bo', 'Cy']],
     ])
-    expect(railRows(rows, 'No cut').map((r) => [r.key, r.text, r.points])).toEqual([
-      ['1', 'Ann', '+3'],
-      ['2b', 'Bo', '+1.5'],
-      ['2b', 'Cy', '+1.5'],
-      ['2a', 'Di', '+1.5'],
+    // One place, two sides of the cake: one batch, from left to right.
+    expect(calloutNames(calledOut(cutGroups(rows), { calling: new Set([2]) })).names).toEqual([
+      { line: 0, name: 'Di' },
+      { line: 1, name: 'Bo' },
+      { line: 1, name: 'Cy' },
     ])
   })
 
-  it('lists a missing entry apart, without a line, and shortens a long list as today', () => {
-    const rows = [row('Ann', 40, 500, 510, 1, '2'), row('Bo', 0, 0, 0, null, '0')]
-    expect(cutGroups(rows)).toHaveLength(1)
-    expect(railRows(rows, 'No cut').map((r) => [r.kind, r.text])).toEqual([
-      ['cut', 'Ann'],
-      ['heading', 'No cut'],
-      ['missing', 'Bo'],
-    ])
-    const crowd = Array.from({ length: 20 }, (_, i) => row(`P${i}`, 10 + i, 400 + i, 600 - i, i + 1, '1'))
-    const rail = railRows(crowd, 'No cut')
-    expect(rail).toHaveLength(9)
-    expect(rail.at(-1)?.text).toBe('+12 more')
+  it('calls out at most eight lines of names and counts the rest', () => {
+    const crowd = Array.from({ length: 12 }, (_, i) => row(`P${i}`, 10 + i, 400 + i, 600 - i, 1, '1'))
+    const { names, more } = calloutNames(cutGroups(crowd))
+    expect([names.length, more]).toEqual([7, 5])
   })
 
-  it('says "Best cut" with enough decimals, and "Exact half" only for equal counts', () => {
-    expect(bestLabel({ left: 2600, right: 2600 })).toBe('Exact half 50 / 50')
-    expect(bestLabel({ left: 2581, right: 2658 })).toBe('Best cut 49 / 51')
-    expect(bestLabel({ left: 2620, right: 2619 })).toBe('Best cut 50.01 / 49.99')
+  it('never makes a line of a missing entry', () => {
+    expect(cutGroups([row('Ann', 40, 500, 510, 1, '2'), row('Bo', 0, 0, 0, null, '0')])).toHaveLength(1)
   })
 
-  it('rules on every shape of round without breaking a tie', () => {
-    const words = (rows: ReturnType<typeof row>[], counted = true) =>
-      verdictWords({ rows, counted, entries: rows.filter((r) => r.place !== null).length, minEntries: 1 }).verdict
-    expect(words([row('Ann', 1, 5, 6, 1, '2'), row('Bo', 2, 9, 2, 2, '0')])).toBe('Closest: Ann')
-    expect(words([row('Ann', 1, 5, 6, 1, '1.5'), row('Bo', 1, 5, 6, 1, '1.5'), row('Cy', 3, 9, 2, 3, '0')])).toBe('Closest: Ann and Bo')
-    expect(words([row('Ann', 1, 5, 6, 1, '0.5'), row('Bo', 1, 5, 6, 1, '0.5')])).toBe('All 2 cuts tied')
-    expect(words([row('Ann', 1, 5, 6, 1, '1'), row('Bo', 0, 0, 0, null, '0')])).toBe('One cut: Ann')
-    expect(words([row('Ann', 0, 0, 0, null, '0')], false)).toBe('0 entries · no points')
+  it('says who was closest and who was furthest, with their splits', () => {
+    const mia = row('Mia', 41, 4960, 5040, 1, '2')
+    const bo = row('Bo', 44, 5300, 4700, 2, '1')
+    const sam = row('Sam', 20, 3120, 6880, 3, '0')
+    expect(texts([mia, bo, sam])).toEqual(['Closest this round · Mia 49.6% / 50.4%', 'Furthest · Sam 31.2% / 68.8%'])
+    expect(summary([mia, bo, sam])).toMatchObject({ reference: 'Best cut 49.5% / 50.5%', closest: 1, furthest: 3 })
+  })
+
+  it('counts shared extremes instead of picking one, on one side or on both', () => {
+    const rows = [
+      row('A', 38, 4900, 5100, 1, '4'),
+      row('B', 42, 5100, 4900, 1, '4'),
+      row('C', 42, 5100, 4900, 1, '4'),
+      row('D', 20, 3000, 7000, 4, '0.5'),
+      row('E', 60, 7000, 3000, 4, '0.5'),
+    ]
+    expect(texts(rows)).toEqual(['Joint closest · 3 players', 'Joint furthest · 2 players'])
+  })
+
+  it('has no furthest when all are tied, with one cut or with none', () => {
+    const tied = [row('Ann', 38, 4900, 5100, 1, '0.5'), row('Bo', 42, 5100, 4900, 1, '0.5')]
+    expect(texts(tied)).toEqual(['All cuts tied'])
+    expect(summary(tied).furthest).toBeNull()
+    expect(texts([row('Mia', 38, 4960, 5040, 1, '1')])).toEqual(['Only cut · Mia 49.6% / 50.4%'])
+    expect(summary([row('Mia', 38, 4960, 5040, 1, '1')]).furthest).toBeNull()
+    expect(texts([row('Ann', 0, 0, 0, null, '0'), row('Bo', 0, 0, 0, null, '0')])).toEqual(['No cuts this round'])
+    expect(summary([row('Ann', 0, 0, 0, null, '0')])).toMatchObject({ closest: null, furthest: null })
+  })
+
+  it('keeps missing entries out of the race and names them apart, never as a cut', () => {
+    const rows = [row('Ann', 41, 4960, 5040, 1, '3'), row('Bo', 44, 5300, 4700, 2, '2'), row('Cy', 0, 0, 0, null, '0'), row('Di', 0, 0, 0, null, '0')]
+    expect(texts(rows)).toEqual(['Closest this round · Ann 49.6% / 50.4%', 'Furthest · Bo 53.0% / 47.0%', 'No cut · Cy and Di'])
+    const many = [...rows, ...['E', 'F'].map((n) => row(n, 0, 0, 0, null, '0'))]
+    expect(texts(many).at(-1)).toBe('No cut · 4 players')
+    expect(texts(rows).join()).not.toMatch(/\b0\.0%/)
+  })
+
+  it('respects a round that did not count', () => {
+    expect(texts([row('Ann', 41, 4960, 5040, 1, '0')], { counted: false, minEntries: 2 })).toEqual(['1 entry · no points', 'The round needs 2.'])
+    expect(summary([row('Ann', 41, 4960, 5040, 1, '0')], { counted: false, minEntries: 2 }).closest).toBeNull()
+  })
+
+  it('writes all splits of the round with the same decimals, as many as tell the ranks apart', () => {
+    const rows = [row('Ann', 41, 4962, 5038, 1, '1'), row('Bo', 44, 5042, 4958, 2, '0')]
+    expect(texts(rows)).toEqual(['Closest this round · Ann 49.62% / 50.38%', 'Furthest · Bo 50.42% / 49.58%'])
+    expect(summary(rows, { best: [4990, 5010] }).reference).toBe('Best cut 49.90% / 50.10%')
+  })
+
+  it('reads the settled outcome out in one go: the summary, then the table as it stands', () => {
+    const rows = [row('Ann', 41, 4960, 5040, 1, '2'), row('Bo', 44, 5300, 4700, 2, '1'), row('Cy', 0, 0, 0, null, '0')]
+    const standings = [
+      { label: 'Bo', total: '4', place: 1 },
+      { label: 'Ann', total: '3.5', place: 2 },
+      { label: 'Cy', total: '0', place: 3 },
+    ]
+    const words = outcomeWords(summary(rows), tableOf({ rows, standings, counted: true }))
+    expect(words).toBe(
+      'Closest this round · Ann 49.6% / 50.4%. Furthest · Bo 53.0% / 47.0%. No cut · Cy. Overall: 1st Bo +1, total 4; 2nd Ann +2, total 3.5; 3rd Cy no entry, total 0.',
+    )
+    // Labels that cannot be told apart: the official standings alone, nobody's points guessed.
+    const twins = rows.map((r) => ({ ...r, label: r.label === 'Cy' ? 'Bo' : r.label }))
+    const alone = outcomeWords(
+      summary(twins),
+      tableOf({ rows: twins, standings: standings.map((s) => ({ ...s, label: s.label === 'Cy' ? 'Bo' : s.label })), counted: true }),
+    )
+    expect(alone).toContain('Overall: 1st Bo, total 4; 2nd Ann, total 3.5; 3rd Bo, total 0.')
+    expect(alone).not.toContain('+')
+  })
+
+  it('lists at most eight players and counts the others', () => {
+    const rows = Array.from({ length: 12 }, (_, i) => row(`P${i}`, 10 + i, 400 + i, 600 - i, i + 1, String(11 - i)))
+    const standings = rows.map((r, i) => ({ label: r.label, total: r.points, place: i + 1 }))
+    const table = tableOf({ rows, standings, counted: true })
+    expect([table.rows.length, table.more]).toEqual([7, 5])
+    expect(tableOf({ rows: rows.slice(0, 8), standings: standings.slice(0, 8), counted: true })).toMatchObject({ more: 0, joined: true })
   })
 
   it('moves labels apart without overlap, in order and inside the area, and never the marks', () => {

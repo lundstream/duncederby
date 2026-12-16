@@ -14,10 +14,17 @@ export function ordinal(n: number): string {
   return `${n}${suffix}`
 }
 
+/** "Round 1 of 3": the line over the input of an open round; "Round 1" when the number of rounds is not known. */
+export function partyIntro(round: number, rounds: number | null | undefined): string {
+  return rounds ? `Round ${round} of ${rounds}` : `Round ${round}`
+}
+
 export function pointsScreen(s: Snapshot, local: PhoneLocal, game: GameText | null): PhoneScreen {
   const offline = local.status === 'offline' ? ['Connection lost. Reconnecting.'] : []
   const g = s.game
-  const entry = (e: unknown): string => game?.entryText(e) ?? (e ? 'In' : 'No entry')
+  // Only a released round has rows, so nobody's entry is compared with anyone's before the reveal.
+  const released = g?.points?.reveal?.rows.map((r) => r.entry) ?? []
+  const entry = (e: unknown): string => game?.partyEntryText?.(e, released) ?? game?.entryText(e) ?? (e ? 'In' : 'No entry')
   const w = game?.words
   const name = s.you.label
   if (s.phase === 'lobby' || !g) {

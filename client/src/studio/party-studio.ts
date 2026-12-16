@@ -8,7 +8,7 @@
  */
 import type { PointsView } from '@duncederby/shared/protocol.ts'
 import type { StudioBoard, StudioCues, StudioHook } from '../kit/contract.ts'
-import { chalk, chalkWidth, chip, fitLabel, fitSize, STUDIO_INK } from '../kit/painted.ts'
+import { chalk, chalkWidth, chip, fitLabel, fitSize, ordinal, STUDIO_INK } from '../kit/painted.ts'
 import type { ScaleChoice } from '../profile/pixel-stage.ts'
 import { CAP_AFTER_MS, type PartyView } from '../stage/party.ts'
 import type { StudioArt } from './art.ts'
@@ -21,7 +21,6 @@ const ASIDE = { x: 1136, w: 408, top: 142, listTop: 214, bottom: 664 } as const
 const CAPTION = { x: 430, y: 828, w: 960, h: 140 } as const
 
 const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
-const ordinal = (n: number): string => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`
 
 export function boardOf(choice: Pick<ScaleChoice, 'backingWidth' | 'deviceScale'>): StudioBoard {
   const u = choice.backingWidth / DESIGN_W
@@ -37,6 +36,8 @@ export function boardOf(choice: Pick<ScaleChoice, 'backingWidth' | 'deviceScale'
 
 export class PartyStudio {
   private readonly shot: Shot
+  /** The age from which the picture drawn last stands still (a reveal, the end); 0 for a picture that does not move by itself. */
+  settledAtMs = 0
 
   constructor(art: StudioArt) {
     this.shot = new Shot(art)
@@ -54,6 +55,7 @@ export class PartyStudio {
     ctx.imageSmoothingQuality = 'high'
     const g = v.snap.game
     const pv = g?.points ?? null
+    this.settledAtMs = v.snap.phase === 'finished' ? CAP_AFTER_MS : 0
     const at = (light: Light): ShotState => ({ presenter: 'smug', judge: 'unimpressed', gavel: 0, light })
     const frame = (light: Light, paint: () => void): null => {
       this.shot.drawBack(ctx, w, h, at(light))
@@ -82,7 +84,8 @@ export class PartyStudio {
 
   /**
    * A released round: the game draws its picture for the reveal's age and says what the studio does
-   * meanwhile; from its own moment on the standings take the board until the organizer moves on.
+   * meanwhile. If the game names a moment for it, the standings take the board from then on; otherwise
+   * its picture stands until the organizer moves on.
    */
   private reveal(
     ctx: Ctx,
@@ -103,8 +106,9 @@ export class PartyStudio {
     }
     // The game draws into its own layer first: the light behind it depends on its cues.
     const layer = this.layer(w, h)
-    const round = { task: rv.task, show: rv.show, rows: rv.rows, counted: rv.counted, entries: rv.entries, minEntries: rv.minEntries }
+    const round = { task: rv.task, show: rv.show, rows: rv.rows, standings: pv.standings, counted: rv.counted, entries: rv.entries, minEntries: rv.minEntries }
     const cues = hook.reveal(layer, board, round, v.revealAge, reduced)
+    this.settledAtMs = Math.max(cues.settledAtMs, cues.standingsAtMs ?? 0)
     const standings = cues.standingsAtMs !== null && v.revealAge >= cues.standingsAtMs
     state.light = standings ? 'board' : cues.focus ? 'focus' : 'reveal'
     this.shot.drawBack(ctx, w, h, state)

@@ -14,7 +14,7 @@ import type { GameClient, Mark } from '../kit/contract.ts'
 import { pointsScreen } from './points-view.ts'
 
 /** What the view needs of the game: its words and how it writes an entry. */
-export type GameText = Pick<GameClient, 'words' | 'entryText'>
+export type GameText = Pick<GameClient, 'words' | 'entryText' | 'partyEntryText'>
 
 export type PhoneScene =
   /** Nothing but text (and the wordmark in the lobby). */

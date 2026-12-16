@@ -52,6 +52,17 @@ export interface StageView {
   revealAge: number
 }
 
+/**
+ * While a page that came to a released result waits for the painted art: the board's place, and no word of a
+ * result. The words wait for their font, so they never show in another one first.
+ */
+export function renderLoading(pen: Pen, words: boolean): void {
+  fill(pen, 0, 0, STAGE_W, STAGE_H, 'stage')
+  fill(pen, 0, FLOOR_Y, STAGE_W, STAGE_H - FLOOR_Y, 'bg')
+  fill(pen, 0, FLOOR_Y, STAGE_W, 1, 'outline')
+  if (words) text(pen, 'Loading the stage', STAGE_W / 2, 70, { align: 'center', scale: 2, color: 'primary' })
+}
+
 export function renderStage(pen: Pen, v: StageView): void {
   if (v.snap.format === 'points') {
     renderParty(pen, partyView(v))

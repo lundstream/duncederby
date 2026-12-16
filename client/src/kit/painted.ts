@@ -16,7 +16,12 @@ export const STUDIO_INK = {
   warm: '#ffb45a',
   danger: '#ff7a63',
   success: '#9be08a',
+  /** Names being called out: no award has this color. */
+  accent: '#a9dcff',
 } as const
+
+/** "1st", "2nd", "3rd", "4th" ... */
+export const ordinal = (n: number): string => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`
 
 export interface ChalkOptions {
   align?: CanvasTextAlign
@@ -84,10 +89,10 @@ export function fitSize(ctx: CanvasRenderingContext2D, text: string, size: numbe
   return s
 }
 
-/** Shortens `text` with a dot until it fits `maxW` at `size`, keeping a label's number ("Anna (2)"). */
+/** Shortens `text` with a dot until it fits `maxW` at `size`, keeping all of a label's numbers ("Anna (2)", "Anna (2) (2)"). */
 export function fitLabel(ctx: CanvasRenderingContext2D, text: string, size: number, maxW: number): string {
   if (chalkWidth(ctx, text, size) <= maxW) return text
-  const m = /^(.*?)( #\d+| \(\d+\))$/.exec(text)
+  const m = /^(.*?)((?: #\d+| \(\d+\))+)$/.exec(text)
   const head = m ? (m[1] as string) : text
   const tail = m ? (m[2] as string) : ''
   let t = head

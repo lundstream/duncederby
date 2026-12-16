@@ -1,8 +1,52 @@
 # Verification
 
-Four records, newest first: the two environments, the painted Party TV (polish round 1), the
-foundation for many mini-games (fifth prompt), then the internet-test version it builds on. Each
-says what was verified and, separately, what was not.
+Five records, newest first: the comparison on the Party TV (polish round 1b), the two environments, the
+painted Party TV (polish round 1), the foundation for many mini-games (fifth prompt), then the
+internet-test version it builds on. Each says what was verified and, separately, what was not.
+
+# The comparison on the Party TV (polish round 1b)
+
+Checked on 2026-12-16 on a Windows 11 workstation with Node 22.14 and headless Microsoft Edge 159, against
+production builds served by local in-process servers (real sockets, seeded randomness, synthetic names), and
+for the rare rounds against synthetic fixtures. What the deployment showed is not part of this record.
+
+## Before
+
+The reveal of the previous commit, eight places, as captured and as its own code says: unnamed cuts from
+0 ms, the best cut at 800, names at 1600, 2100 and 2600, the two best places at 3100, the verdict at
+3700, and at 5200 the standings instead of the cake. A round without a race showed its result at 0 and the
+standings at 3000. Loading the art had no time limit; a page that was loaded in a reveal showed pixels until
+the reveal was 6 s old. The beats up to the verdict are the same now.
+
+## Verified
+
+| Check | Command | Result |
+|-------|---------|--------|
+| All tests | `npm test` | 1004 tests in 54 files pass: labels with typed numbers, the join, the summary of every shape of round, the Party formatter on every cut of real cakes, the beats, the look of a late page, the words of phones and controls. |
+| Types, lint, build | `npm run typecheck`, `npm run lint`, `npm run build` | Clean. |
+| The painted component | `npm run verify:painted` | 143 of 143: the cake's pixels as before, and 19 synthetic rounds drawn by the real studio at every beat, at three sizes: nothing of the result before the verdict, the table in the official order, the same pixels 1.5, 10 and 60 s after the verdict, shared extremes, missing entries, ambiguous labels without any award, reduced motion. Breaking the code on purpose (names in the order of the result, the verdict one beat early) makes checks fail. |
+| Hidden information | `npm run verify:hidden` | 16 of 16: before the release the Party TV is the same whatever the organizer and the players cut; the results differ after it. |
+| The Party TV over sockets | `npm run verify:party-tv` | 71 of 71: the beats at 800, 1600, 3100 and 3700 ms, the outcome announced once, the verdict unchanged after a minute with no drawing call in between, a reload in every beat as a sequence of frames (never pixels, never the sequence), held, late and blocked art, Next pressed four times for one step, the last round held, a second match from zero, rooms with and without a playing organizer, the phone's and the controls' words, bytes. |
+| The earlier passes | `verify:browser`, `verify:games`, `verify:rehearse` | 93 of 93, 94 of 94, 17 of 17. Their expectations were not changed. |
+
+- **The pixel stage is unchanged:** with `?look=pixel`, the 96 pictures of closed rounds, reveals and the
+  end at three viewports have the same pixels as those of the previous commit's client.
+- **Bytes to the first settled result, cold cache:** the painted TV 838,085 (the target is 900,000), the pixel stage 159,023, a player phone 149,839, the controls 168,577.
+- **Both figures** were looked at enlarged in every pose (lobby, play, closed, nervous, gavel, raised eyebrow, end):
+  faces, collars and chests are clear of loose marks. At 1920 x 1080 and 1280 x 720 the captures show play, the
+  unnamed cuts, the verdict at 4.0 s and 60 s later, a shared closest, a shared furthest and the end; at 1366 x 768 eight
+  cuts on neighbouring columns.
+
+## Not verified
+
+- **A real TV.** Reading the table, the marks and the words from a sofa was judged in screenshots only. At
+  1920 x 1080 the table's rows are set at about 42 px and its headings at 28 px.
+- **The phones still tell the result first.** They show it at the release, the TV 3.7 s later. Known, and
+  for a later round.
+- **A TV's own browser or a stick:** neither its speed nor what it supports.
+- **A screen reader:** the live region was read by the checks, not heard.
+- **"Nearly even" and "Closer before rounding"** need cakes far larger than this game makes; only tests reach them.
+
 
 # Two environments: dev and play
 

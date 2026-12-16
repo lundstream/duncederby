@@ -6,14 +6,18 @@
  *
  * A race is a round with at least two valid entries in at least two places. Only a race has
  * suspense: the cuts unnamed, then the best boundary, then the names from the back, the two best
- * places together, and the verdict. Any other round shows its result at once.
+ * places together, and the verdict. Any other round shows its result at once. The verdict is the
+ * last beat: it stands until the organizer moves on.
+ *
+ * Two clocks, never mixed: an `at` is always milliseconds from the release; what happens after the
+ * verdict is a duration (AFTER_VERDICT) counted from `verdictAt`.
  */
 import type { StudioReveal } from '../../client/src/kit/contract.ts'
 import { hashSeed } from '@duncederby/shared/profile/rng.ts'
-import { placesOf, railRows } from './painted-reveal.ts'
+import { placesOf, placesWithBeat, worseThan80 } from './painted-reveal.ts'
 import type { CutView } from './view.ts'
 
-/** Milliseconds from the release, or between two beats. */
+/** Milliseconds from the release, or between two beats before the verdict. */
 export const BEATS = {
   /** The best boundary appears. */
   best: 800,
@@ -23,17 +27,18 @@ export const BEATS = {
   batch: 500,
   /** From the final comparison to the verdict. */
   verdict: 600,
-  /** The verdict stands this long before the standings. */
-  hold: 1500,
-  /** A round without a race shows its result this long before the standings. */
-  plain: 3000,
-  /** The gavel's one movement, out and back. */
+} as const
+
+/** Milliseconds after the verdict. */
+export const AFTER_VERDICT = {
+  /** The gavel's one movement, out and back. Nothing moves once it is over. */
   gavel: 420,
 } as const
 
 /** At most this many batches of names before the final comparison. */
 export const MAX_BATCHES = 3
 
+/** Every `at` is in milliseconds from the release. */
 export interface Timeline {
   race: boolean
   /** Places named together before the final comparison, the lowest-ranked first. */
@@ -42,14 +47,14 @@ export interface Timeline {
   finalAt: number
   finalists: number[]
   verdictAt: number
-  standingsAt: number
+  /** From here on the picture stands still. */
+  settledAt: number
 }
 
 export function timelineOf(r: Pick<StudioReveal, 'rows' | 'counted'>): Timeline {
   const places = placesOf(r.rows)
-  if (places.length < 2 || !r.counted) return { race: false, batches: [], finalAt: 0, finalists: places, verdictAt: 0, standingsAt: BEATS.plain }
-  // Only places that have a row in the rail get a beat (a large room's rail is shortened).
-  const listed = new Set(railRows(r.rows, '').map((row) => row.place))
+  if (places.length < 2 || !r.counted) return { race: false, batches: [], finalAt: 0, finalists: places, verdictAt: 0, settledAt: 0 }
+  const listed = placesWithBeat(r.rows)
   const lower = places
     .slice(2)
     .filter((p) => listed.has(p))
@@ -64,7 +69,7 @@ export function timelineOf(r: Pick<StudioReveal, 'rows' | 'counted'>): Timeline 
   }
   const finalAt = BEATS.names + count * BEATS.batch
   const verdictAt = finalAt + BEATS.verdict
-  return { race: true, batches, finalAt, finalists: places.slice(0, 2), verdictAt, standingsAt: verdictAt + BEATS.hold }
+  return { race: true, batches, finalAt, finalists: places.slice(0, 2), verdictAt, settledAt: verdictAt + AFTER_VERDICT.gavel }
 }
 
 /** What stands on the board at one moment. */
@@ -73,15 +78,10 @@ export interface Moment {
   best: boolean
   /** How far into its short gold emphasis it is (0 to 1), or null outside it. */
   glow: number | null
-  /** Places whose names are shown. */
-  named: ReadonlySet<number>
-  /** Those without an entry are listed. */
-  missing: boolean
-  /** The final comparison is on: the two best places stand out. */
-  comparing: boolean
-  /** The verdict and the official points are shown. */
+  /** The places whose names are called out now: one batch, or the two best; empty otherwise. */
+  calling: ReadonlySet<number>
+  /** The verdict, the table and the summary are shown. */
   verdict: boolean
-  standings: boolean
   /** The unnamed pause of a race. */
   suspense: boolean
   /** The gavel's turn, in radians. */
@@ -92,45 +92,33 @@ export interface Moment {
 const GAVEL_TURN = -0.2
 
 export function momentAt(t: Timeline, ageMs: number, reduced: boolean): Moment {
-  const named = new Set<number>()
-  for (const b of t.batches) if (ageMs >= b.at) for (const p of b.places) named.add(p)
-  if (ageMs >= t.finalAt) for (const p of t.finalists) named.add(p)
+  const verdict = ageMs >= t.verdictAt
+  const batch = t.batches.filter((b) => ageMs >= b.at).at(-1)
+  const calling = verdict ? [] : ageMs >= t.finalAt ? t.finalists : (batch?.places ?? [])
   const sinceBest = ageMs - BEATS.best
   const sinceVerdict = ageMs - t.verdictAt
-  const swing = t.race && !reduced && sinceVerdict >= 0 && sinceVerdict < BEATS.gavel ? Math.sin((sinceVerdict / BEATS.gavel) * Math.PI) : 0
+  const swing = t.race && !reduced && sinceVerdict >= 0 && sinceVerdict < AFTER_VERDICT.gavel ? Math.sin((sinceVerdict / AFTER_VERDICT.gavel) * Math.PI) : 0
   return {
     best: !t.race || ageMs >= BEATS.best,
     glow: t.race && !reduced && sinceBest >= 0 && sinceBest < 700 ? sinceBest / 700 : null,
-    named,
-    missing: !t.race || ageMs >= BEATS.names,
-    comparing: ageMs >= t.finalAt,
-    verdict: ageMs >= t.verdictAt,
-    standings: ageMs >= t.standingsAt,
+    calling: new Set(calling),
+    verdict,
     suspense: t.race && ageMs < BEATS.names,
     gavel: swing === 0 ? 0 : swing * GAVEL_TURN,
   }
 }
 
-/** Strictly worse than 80/20, from the exact counts: 10 |left - right| > 6 (left + right). */
-export function worseThan80(c: Pick<CutView, 'left' | 'right'>): boolean {
-  return 10 * Math.abs(c.left - c.right) > 6 * (c.left + c.right)
-}
-
-/** The Judge may raise an eyebrow: the comparison of a race is on the board and one of its cuts is worse than 80/20. */
+/** The Judge raises an eyebrow with the verdict of a race in which a cut was worse than 80/20: never before it. */
 export function judgeRaises(r: Pick<StudioReveal, 'rows'>, t: Timeline, ageMs: number): boolean {
-  return t.race && ageMs >= t.finalAt && r.rows.some((x) => x.place !== null && worseThan80(x.entry as CutView))
+  return t.race && ageMs >= t.verdictAt && r.rows.some((x) => x.place !== null && worseThan80(x.entry as CutView))
 }
 
 /**
- * Short lines; null is silence. The Presenter speaks in the unnamed pause and never hints at a
- * result he cannot know; the Judge speaks over the standings, when there is time to read him.
+ * The Presenter's short lines for the unnamed pause; null is silence. He never hints at a result he
+ * cannot know. With the verdict the stage floor belongs to the round's summary.
  */
-export const LINES = {
-  presenter: ['Deep breaths, everyone.', 'Hold your forks.', 'Nobody breathe on it.', 'This is the part I like.', null, null],
-  judge: ['Half means half.', 'The cake has been through enough.', 'I have seen worse. Once.', 'Crumbs do not lie.', null, null],
-} as const satisfies Record<string, readonly (string | null)[]>
+export const LINES = ['Deep breaths, everyone.', 'Hold your forks.', 'Nobody breathe on it.', 'This is the part I like.', null, null] as const
 
-export function lineFor(by: keyof typeof LINES, seed: number): string | null {
-  const pool = LINES[by]
-  return pool[hashSeed(`line|${by}|${seed}`) % pool.length] as string | null
+export function lineFor(seed: number): string | null {
+  return LINES[hashSeed(`line|presenter|${seed}`) % LINES.length] as string | null
 }

@@ -117,6 +117,24 @@ describe('the control page', () => {
     expect(controlCounts(snap('round-open'), 8, 7)).toBe('Connected: 8 viewers · 7 test bots. This game: 8 viewers · 7 test bots.')
   })
 
+  it('counts players in a Party room, and says whom the count leaves out', () => {
+    const party = (phase: ControlSnapshot['phase'], hostPlays: boolean, roster: number, o: Partial<ControlSnapshot> = {}): ControlSnapshot => {
+      const points = { rounds: 3, reveal: null, end: null, standings: Array.from({ length: roster }, (_, i) => ({ label: `P${i}`, total: '0', place: 1 })) }
+      const base = snap(phase, phase === 'lobby' ? null : { points, n: hostPlays ? roster - 1 : roster, bots: 0, format: 'points' })
+      return { ...base, preset: 'party', format: 'points', hostPlays, ...o }
+    }
+    // The organizer does not play: the phones are all the players there are.
+    expect(controlCounts(party('lobby', false, 0), 8, 0)).toBe('Connected: 8 players.')
+    expect(controlCounts(party('round-open', false, 8), 8, 0)).toBe('Connected: 8 players. This game: 8 players.')
+    expect(controlCounts(party('lobby', false, 0), 1, 0)).toBe('Connected: 1 player.')
+    // The organizer plays: the live count never holds them, the released roster does.
+    expect(controlCounts(party('lobby', true, 0), 7, 2)).toBe('Connected: 7 other players · 2 test bots.')
+    expect(controlCounts(party('round-open', true, 8), 7, 0)).toBe('Connected: 7 other players. This game: 8 players, you included.')
+    expect(controlCounts(party('revealed', true, 2, { lateViewers: 1 }), 2, 0)).toBe(
+      'Connected: 2 other players. This game: 2 players, you included. 1 joined late and plays next game.',
+    )
+  })
+
   // The pad's own steps (confirm, the visible zero) are the game's: games/half-baked/phone-view.test.ts.
   it("shows the Host's input only while a round is open", () => {
     expect(inputOpen(snap('round-open'))).toBe(true)

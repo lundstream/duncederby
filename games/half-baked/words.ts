@@ -1,5 +1,6 @@
 /** Half Baked's words for the formats' screens (DOM-free, so the views are unit tested with them). */
 import type { GameWords } from '../../client/src/kit/contract.ts'
+import { partyEntryText } from './party-split.ts'
 import { cutLine } from './split.ts'
 
 export const words: GameWords = {
@@ -18,4 +19,4 @@ export const words: GameWords = {
 }
 
 /** What the views need of the game as text. */
-export const text = { words, entryText: cutLine }
+export const text = { words, entryText: cutLine, partyEntryText }

@@ -1,7 +1,7 @@
 import type { GameView, PointsView, PointsYou, Snapshot } from '@duncederby/shared/protocol.ts'
 import { describe, expect, it } from 'vitest'
 import { text as HB } from '../../../games/half-baked/words.ts'
-import { ordinal, pointsScreen } from './points-view.ts'
+import { ordinal, partyIntro, pointsScreen } from './points-view.ts'
 
 const local = { status: 'online' as const, error: null }
 
@@ -61,6 +61,28 @@ describe('the phone in a Party room', () => {
     expect(head(screen)).toBe('+2.5 points')
     expect(screen.lines).toContain('2nd this round')
     expect(screen.lines).toContain('Total 4.5 · 1st')
+  })
+
+  it('writes the own cut in percent, with as many decimals as tell it from cuts that ranked elsewhere', () => {
+    const mine = { position: 1, left: 4962, right: 5038 }
+    const screen = (others: Array<{ position: number; left: number; right: number } | null>) =>
+      pointsScreen(
+        snap('revealed', {
+          reveal: reveal({ rows: [mine, ...others].map((entry, i) => ({ label: `P${i}`, entry, place: entry ? i + 1 : null, points: '1' })) }),
+          you: { round: { entry: mine, place: 1, points: '1' }, total: '1', place: 1 },
+        }),
+        local,
+        HB,
+      ).lines
+    expect(screen([null])[0]).toBe('You: 49.6% / 50.4%')
+    expect(screen([{ position: 2, left: 5042, right: 4958 }])[0]).toBe('You: 49.62% / 50.38%')
+    expect(screen([null]).join(' ')).not.toMatch(/px|off by/i)
+  })
+
+  it('says which round it is, never how many advance', () => {
+    expect(partyIntro(1, 3)).toBe('Round 1 of 3')
+    expect(partyIntro(1, undefined)).toBe('Round 1')
+    expect(partyIntro(1, 0)).toBe('Round 1')
   })
 
   it('says "No entry" for 0 points, and "No points this round" when the round did not count', () => {

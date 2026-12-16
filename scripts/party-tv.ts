@@ -4,11 +4,14 @@
  * or server-run bots), and one headless stage page per viewport is captured at every public phase.
  *
  *   npm run build
- *   node --experimental-strip-types --no-warnings scripts/party-tv.ts <label> [look=pixel] [fixture=eight|org7] [players=8] [cuts=0,2,-4/1,x,3] [record=yes] [phones=yes] [bots=7] [vp=1920x1080,1280x720] [dpr=1] [rounds=3] [motion=reduce] [client=<built client>]
+ *   node --experimental-strip-types --no-warnings scripts/party-tv.ts <label> [look=pixel] [fixture=eight|org7] [players=8] [cuts=0,2,-4/1,x,3] [record=yes] [phones=yes] [bots=7] [vp=1920x1080,1280x720] [dpr=1] [rounds=3] [motion=reduce] [at=1200,4000] [hold=60000] [client=<built client>]
  *
  * `cuts` replaces the fixture's cuts: offsets from the best boundary per player, rounds separated by
- * "/", "x" for no entry. `record=yes` also films round 1 from the closed state to the standings,
- * in real time, from the stage's own canvas (reveal.webm).
+ * "/", "x" for no entry. `record=yes` films round 1 from the closed state to a settled verdict instead of
+ * taking its pictures, in real time, from the stage's own canvas (reveal.webm).
+ *
+ * `at` lists the moments of every reveal in ms from the release; few moments are met to a few hundredths of
+ * a second, many drift. `hold` adds one picture of the first reveal that many ms after its last moment.
  *
  * `phones=yes` adds the first player's real phone (360 x 640) and the controls of an organizer who
  * plays, captured at the same moments as the TV.
@@ -43,6 +46,9 @@ const dpr = Number(args.dpr ?? 1)
 /** Server-run bots beside the playing organizer (fixture=org7). */
 const bots = Number(args.bots ?? 7)
 const rounds = Number(args.rounds ?? 3)
+/** One picture in the middle of every beat of a full reveal (games/half-baked/painted-timeline.ts), unless told otherwise. */
+const MOMENTS = (args.at ?? '350,1150,1800,2300,2800,3350,3830,4500,5800').split(',').map(Number)
+const hold = Number(args.hold ?? 0)
 const viewports = (args.vp ?? '1920x1080,1366x768,1280x720').split(',').map((s) => {
   const [w, h] = s.split('x').map(Number)
   return { w: w as number, h: h as number, name: s }
@@ -213,8 +219,8 @@ try {
       })()`)
       fs.writeFileSync(path.join(OUT, 'reveal.webm'), Buffer.from(webm, 'base64'))
     } else {
-      // One picture in the middle of every beat of a full reveal (games/half-baked/painted-timeline.ts).
-      for (const t of [350, 1150, 1800, 2300, 2800, 3350, 3830, 4500, 5800]) {
+      const last = MOMENTS.at(-1) ?? 0
+      for (const t of hold && n === 0 ? [...MOMENTS, last + hold] : MOMENTS) {
         const wait = revealAt + t - Date.now()
         if (wait > 0) await sleep(wait)
         await capture(`${n + 1}-d-reveal-${String(t).padStart(4, '0')}`, 'revealed')

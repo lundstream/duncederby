@@ -88,7 +88,8 @@ five tests. Change it into your game:
      first free row. `pic.show` is null while the round is played and the game's `show` at the
      reveal.
    - `words`, `entryText`, `entryShort`, `entryLines`, `compare`, `feedback`: the words the
-     formats' screens use about your entries. `mountResult` is an optional solo result screen.
+     formats' screens use about your entries. `mountResult` is an optional solo result screen, and
+     `partyEntryText` an optional line about a player's own entry for a Party room after the reveal.
    - HTML screens: `client/src/kit/dom.ts` builds them (text always as text). Scope your CSS with
      your own class prefix.
    - `studio` is optional, and a new game does not need it: a chunk with the game's pictures for

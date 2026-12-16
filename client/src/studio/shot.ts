@@ -31,6 +31,18 @@ const APERTURE = [
 ] as const
 /** The red lamp on top of the camera, in the same pixels. */
 const LAMP = { x: 190, y: 112, rx: 62, ry: 46 } as const
+/**
+ * Loose strokes the painting has around two raised hands in the audience (x, y, w, h in the same pixels). In
+ * this shot they land on the Judge's collar and sleeve, so they are left out; no figure reaches into them.
+ */
+const LOOSE_STROKES = [
+  [1969, 224, 39, 42],
+  [2007, 209, 20, 47],
+  [1965, 264, 33, 19],
+  [1743, 397, 19, 37],
+  [1712, 404, 24, 33],
+  [1755, 421, 16, 17],
+] as const
 /** The feed: the Presenter's square scaled so his face fills the screen, overscanned under the frame. */
 const FEED = { size: 400, faceX: 0.372, faceY: 0.254 } as const
 
@@ -96,9 +108,22 @@ export class Shot {
   readonly art: StudioArt
   private readonly back = new Layer()
   private readonly front = new Layer()
+  /** The camera and the audience, without the loose strokes. */
+  private readonly foreground: HTMLCanvasElement
 
   constructor(art: StudioArt) {
     this.art = art
+    const { image, scale } = art.foreground
+    this.foreground = document.createElement('canvas')
+    this.foreground.width = image.naturalWidth
+    this.foreground.height = image.naturalHeight
+    const c = this.foreground.getContext('2d')
+    if (!c) throw new Error('Canvas 2D is not available')
+    c.drawImage(image, 0, 0)
+    for (const [x, y, w, h] of LOOSE_STROKES) {
+      const [x0, y0, x1, y1] = [x, y, x + w, y + h].map((v) => Math.round(v * scale)) as [number, number, number, number]
+      c.clearRect(x0, y0, x1 - x0, y1 - y0)
+    }
   }
 
   /** The studio behind the board's writing. */
@@ -193,6 +218,6 @@ export class Shot {
     c.fillRect(x - 200 * u, y - 200 * u, 400 * u, 400 * u)
     c.drawImage(presenter, x - FEED.size * FEED.faceX * u, y - FEED.size * FEED.faceY * u, FEED.size * u, FEED.size * u)
     c.restore()
-    c.drawImage(fg.image, FOREGROUND.x * u, FOREGROUND.y * u, fg.master.width * fk, fg.master.height * fk)
+    c.drawImage(this.foreground, FOREGROUND.x * u, FOREGROUND.y * u, fg.master.width * fk, fg.master.height * fk)
   }
 }

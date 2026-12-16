@@ -91,3 +91,30 @@ moves only when told to.
 | 6 | No host port or volume name in docs/verification.md; the working tree searched | done |
 | 7 | README and CLAUDE.md: both deploys from the text alone | done |
 | 8 | Verified: tests, `deploy:dev` for real, `deploy:play` without `--yes`, both `/health` routes | done |
+
+## Polish round 1b: the comparison on the Party TV
+
+Fixes to the Half Baked reveal after it was watched. One session; pushed to main and deployed to dev only when
+everything below passes. Play and `release` are not touched.
+
+| # | Item | Status |
+|---|------|--------|
+| 1 | Today's eight-player reveal reproduced, with its times and fallbacks | done |
+| 2 | The released standings handed to the studio hook; rows and standings joined by exact label only | done |
+| 3 | Labels unique in a room, nobody renamed, Stream labels unchanged | done |
+| 4 | Ambiguous labels: the official standings without the Round column; the future key described | done |
+| 5 | Names one batch at a time, marked by shape; nothing of the result early | done |
+| 6 | One verdict: the table Overall, Player, Round, Total; it stands until Next; no drawing once settled | done |
+| 7 | The marks on the cake: best, closest and furthest by pattern, shape and color | done |
+| 8 | The round in words: closest, furthest, ties, missing entries | done |
+| 9 | A page that comes late: a neutral wait of at most 6 s, then the settled result | done |
+| 10 | One Party formatter in percent, on the TV and the phones | done |
+| 11 | "Round 1 of 3" on the phone; players in the controls | done |
+| 12 | Calmer frosting; the loose strokes over the Judge's collar left out | done |
+| 13 | Tests first; every command of the list | done |
+| 14 | The rare cases, as synthetic fixtures and as socket runs | done |
+| 15 | Captures and a recording in `.captures/polish-1b/` (git-ignored) | done |
+| 16 | Commit, push to main, deploy to dev | see the deployment's own report |
+
+Open after this round: phones still show a result before the TV does (decisions.md, B15); nobody has
+looked at this on a real TV.

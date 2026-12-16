@@ -4,8 +4,9 @@
  * has one, otherwise from this page's own address.
  *
  * A reveal plays its sequence from the moment the server showed it (the snapshot says how long
- * ago), so a stage that reloads or reconnects during a reveal continues it instead of playing it
- * again, and one that loads later shows it settled.
+ * ago), so a stage that reconnects during a reveal continues it instead of playing it again, and one
+ * that loads later shows it settled. The painted Party stage shows a page that is loaded in the middle of a
+ * reveal the settled result at once (studio/look.ts).
  */
 import '../profile/style.ts'
 import './stage.css'
@@ -19,11 +20,11 @@ import { currentFont, currentPalette, fontReady, initTheme } from '../profile/th
 import { privilegeSequence, privilegeStep, privilegeWords } from './privilege.ts'
 import { describeParty } from './party.ts'
 import { RevealClock } from './reveal-clock.ts'
-import { STAGE_H, STAGE_W, type StageView, partyView, reasonText, renderStage, stageOverlay } from './render.ts'
+import { STAGE_H, STAGE_W, type StageView, partyView, reasonText, renderLoading, renderStage, stageOverlay } from './render.ts'
 import type { GameClient, StudioHook } from '../kit/contract.ts'
-import { gameNow, loadGame } from '../kit/games.ts'
+import { builtGames, gameNow, loadGame } from '../kit/games.ts'
 import { prefersReducedMotion } from '../profile/motion.ts'
-import { LookLatch, pixelForced, SETTLED_MS, sceneEligible, sceneGames, sceneKey } from '../studio/look.ts'
+import { type Look, LookLatch, pixelForced, SETTLED_MS, sceneEligible, sceneGames, sceneKey } from '../studio/look.ts'
 import type { PartyStudio } from '../studio/party-studio.ts'
 
 initTheme()
@@ -81,10 +82,18 @@ const latch = new LookLatch()
 /** The painted renderer once its code, its whole set of art and the font are ready; null: the pixel stage. */
 let studio: PartyStudio | null = null
 let studioAsked = false
+/** The art, the code or the painting failed: there will be no painted stage on this page. */
+let studioFailed = false
 const hooks = new Map<string, StudioHook>()
 const hooksAsked = new Set<string>()
+const hooksFailed = new Set<string>()
+const built = new Set(builtGames())
 
-const optsIn = (id: string): boolean => gameNow(id)?.studio !== undefined
+/** Whether a game opts in; null until its browser part is here to say so. */
+const optsIn = (id: string): boolean | null => {
+  const g = gameNow(id)
+  return g ? g.studio !== undefined : built.has(id) ? null : false
+}
 
 /**
  * Asks for the painted studio on a Party TV whose playlist holds a game that opts in, and nowhere
@@ -102,37 +111,64 @@ function askForStudio(s: StageSnapshot): void {
         hooks.set(id, hook)
         draw()
       },
-      () => undefined,
+      () => {
+        hooksFailed.add(id)
+        draw()
+      },
     )
     if (studioAsked) continue
     studioAsked = true
     Promise.all([import('../studio/party-studio.ts'), import('../studio/art.ts').then((m) => m.loadStudioArt()), fontReady()]).then(
       ([m, art]) => {
-        if (!art) return
-        studio = new m.PartyStudio(art)
+        if (art) studio = new m.PartyStudio(art)
+        else studioFailed = true
         draw()
       },
-      () => undefined,
+      () => {
+        studioFailed = true
+        draw()
+      },
     )
   }
 }
 
-/** Draws the painted picture if this scene is painted; false when the pixel stage must draw. */
+/** The look of this moment's scene. */
+function lookOf(s: StageSnapshot): Look {
+  const games = sceneGames(s)
+  return latch.next(
+    {
+      key: sceneKey(s),
+      phase: s.phase,
+      eligible: forcedPixel ? false : sceneEligible(s, optsIn),
+      ready: studio !== null && games.every((id) => hooks.has(id)),
+      failed: studioFailed || games.some((id) => hooksFailed.has(id)),
+    },
+    performance.now(),
+  )
+}
+
+/** The reveal's age in the painted frame drawn last. */
+let paintedAge = 0
+/** The page's font is here (or never will be): the loading words can be written. */
+let fontHere = false
+void fontReady().then(() => {
+  fontHere = true
+  if (host.dataset.look === 'loading') draw()
+})
+
+/** Draws the painted picture; false when it could not be drawn and the pixel stage must. */
 function drawPainted(v: StageView): boolean {
   const s = v.snap
-  const games = sceneGames(s)
-  const own = s.phase === 'lobby' || s.phase === 'finished' ? null : (hooks.get(games[0] ?? '') ?? null)
-  const ready = studio !== null && games.every((id) => hooks.has(id))
-  const settled = (s.phase === 'revealed' || s.phase === 'finished') && v.revealAge >= SETTLED_MS
-  const look = latch.next({ key: sceneKey(s), phase: s.phase, eligible: !forcedPixel && sceneEligible(s, optsIn), ready, settled })
-  host.dataset.look = look
+  const own = s.phase === 'lobby' || s.phase === 'finished' ? null : (hooks.get(sceneGames(s)[0] ?? '') ?? null)
   const painter = studio
-  if (look !== 'painted' || !painter) return false
+  if (!painter) return false
+  // A page that came to a released round never plays it: it starts where the sequence ends.
+  const age = s.phase === 'revealed' && latch.cameLate ? Math.max(v.revealAge, SETTLED_MS) : v.revealAge
   let words: string | null = null
   let failed = false
   stage.overlay = (ctx, choice) => {
     try {
-      words = painter.draw(ctx, choice, partyView(v), own, prefersReducedMotion())
+      words = painter.draw(ctx, choice, { ...partyView(v), revealAge: age }, own, prefersReducedMotion())
     } catch {
       failed = true
     }
@@ -141,9 +177,10 @@ function drawPainted(v: StageView): boolean {
   if (failed) {
     // Never a blank or half-drawn stage: the pixel renderer takes over for good.
     studio = null
-    host.dataset.look = 'pixel'
+    studioFailed = true
     return false
   }
+  paintedAge = age
   say(words ?? describe(v))
   return true
 }
@@ -221,8 +258,20 @@ function draw(): void {
   if (!v) return
   askForStudio(v.snap)
   stage.ctx.clearRect(0, 0, STAGE_W, STAGE_H)
-  if (drawPainted(v)) return
+  const look = lookOf(v.snap)
+  host.dataset.look = look
+  if (look === 'painted') {
+    if (drawPainted(v)) return
+    host.dataset.look = 'pixel'
+  }
   const pen: Pen = { ctx: stage.ctx, palette: currentPalette(), font: currentFont() }
+  if (look === 'loading') {
+    renderLoading(pen, fontHere)
+    stage.overlay = null
+    stage.present()
+    say('Loading the stage.')
+    return
+  }
   renderStage(pen, v)
   stage.overlay = (ctx, choice) => stageOverlay(ctx, choice, v, pen.palette)
   stage.present()
@@ -238,17 +287,24 @@ function say(words: string): void {
 /** The second the painted clock showed last. */
 let drawnSecond = -1
 // Redraw while a clock runs or a reveal sequence plays. The painted play moves nothing but the
-// clock's digits, so it is drawn once a second (a snapshot or a lock draws it too).
+// clock's digits, so it is drawn once a second (a snapshot or a lock draws it too). A painted reveal is
+// drawn until the first frame after its last movement, and then left alone.
 function tick(): void {
   const s = snapshot
   const r = s?.game?.round
-  if (r?.open && host.dataset.look === 'painted') {
+  const look = host.dataset.look
+  const out = s?.phase === 'revealed' || s?.phase === 'finished'
+  if (look === 'loading') {
+    if (latch.expired(performance.now())) draw()
+  } else if (out && look === 'painted') {
+    if (paintedAge < (studio?.settledAtMs ?? 0)) draw()
+  } else if (r?.open && look === 'painted') {
     const second = Math.ceil(conn.timeLeft(r) / 1000)
     if (second !== drawnSecond) {
       drawnSecond = second
       draw()
     }
-  } else if (r?.open || ((s?.phase === 'revealed' || s?.phase === 'finished') && reveal.age(performance.now()) < 8000)) draw()
+  } else if (r?.open || (out && reveal.age(performance.now()) < 8000)) draw()
   requestAnimationFrame(tick)
 }
 requestAnimationFrame(tick)

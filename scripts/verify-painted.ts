@@ -11,28 +11,21 @@
  *   area, must be exactly what `splitAt` counts;
  * - the reveal is drawn with known cuts, and the gold line and the players' dashes must be centred on
  *   their boundaries to the pixel.
- * The browser and the server are this script's own and are closed by their handles.
+ *
+ * Then the whole painted reveal, drawn by the real studio from synthetic released rounds
+ * (lib/party-fixtures.ts: rare shapes, never a socket run), at every beat and long after it: what is
+ * written on the board, what a screen reader is given, and that a settled picture stays. The pictures
+ * go to .verify/fixtures/. The browser and the server are this script's own and are closed by their handles.
  */
 import { fileURLToPath } from 'node:url'
-import { createServer } from 'vite'
-// @ts-expect-error: the CDP driver is plain JavaScript without types
-import { launch } from './lib/cdp.mjs'
+import { checkFixtures } from './lib/painted-fixtures.ts'
+import { openPaintedPage } from './lib/painted-page.ts'
 
-const root = fileURLToPath(new URL('../client/', import.meta.url))
 const games = fileURLToPath(new URL('../games/half-baked/', import.meta.url)).replace(/\\/g, '/')
-const server = await createServer({
-  root,
-  configFile: fileURLToPath(new URL('../client/vite.config.ts', import.meta.url)),
-  configLoader: 'native',
-  logLevel: 'error',
-  server: { host: '127.0.0.1', port: 5199, strictPort: false },
-})
-await server.listen()
-const url = server.resolvedUrls?.local[0] ?? ''
-const page = await launch({ width: 800, height: 600 })
+const painted = await openPaintedPage()
+const page = painted.page
 let failed = 0
 try {
-  await page.goto(`${url}specimen`)
   const results = JSON.parse(
     await page.evaluate(`(async () => {
       const at = (f) => import('/@fs/${games.replace(/^\//, '')}' + f)
@@ -76,7 +69,7 @@ try {
           note(partial === 0 && bad.length === 0, name + ', ' + cell + ' px cells: rendered coverage equals splitAt at 10 boundaries, no half-covered pixel', partial + ' partial pixels; ' + (bad.join('; ') || 'all equal'))
         }
       }
-      // The lines of a reveal at its verdict (three places: 2700 to 4200 ms), measured on the canvas.
+      // The lines of a reveal while nobody is named and the best one is there (800 to 1600 ms), measured on the canvas.
       for (const [w, h, cell] of [[1280, 720, 4], [1920, 1080, 6], [2560, 1440, 8], [3840, 2160, 12]]) {
         const cake = cakes.generateCake(2846959161)
         const c = document.createElement('canvas')
@@ -89,7 +82,7 @@ try {
         const best = cakes.bestCut(cake).cut
         const entry = (p) => ({ position: p, ...cakes.splitAt(cake, p) })
         const rows = [best - 12, best + 9, best + 20].map((p, i) => ({ label: 'P' + i, entry: entry(p), place: i + 1, points: '1' }))
-        studio.default.reveal(ctx, board, { task: { cakeSeed: cake.seed }, show: { optimum: entry(best), spread: [] }, rows, counted: true, entries: 3, minEntries: 1 }, 2900, true)
+        studio.default.reveal(ctx, board, { task: { cakeSeed: cake.seed }, show: { optimum: entry(best), spread: [] }, rows, standings: rows.map((x, i) => ({ label: x.label, total: '1', place: i + 1 })), counted: true, entries: 3, minEntries: 1 }, 1200, true)
         const t = studio.cakeOn(board, cake)
         // A row of pixels in the middle of the first dash, above the cake.
         const y = Math.round(t.oy - 14 * u) + Math.max(2, Math.round(6 * u))
@@ -114,9 +107,14 @@ try {
     if (!r.ok) failed++
     console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.ok ? '' : ` (${r.detail})`}`)
   }
-  console.log(`${results.length - failed} of ${results.length} passed`)
+  const told = await checkFixtures(painted)
+  for (const r of told) {
+    if (!r.ok) failed++
+    console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.ok ? '' : ` (${r.detail})`}`)
+  }
+  const all = results.length + told.length
+  console.log(`${all - failed} of ${all} passed`)
 } finally {
-  await page.close()
-  await server.close()
+  await painted.close()
 }
 process.exit(failed ? 1 : 0)

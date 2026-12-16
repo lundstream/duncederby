@@ -15,7 +15,7 @@
  */
 import type { GameFacts } from '@duncederby/shared/game/contract.ts'
 import type { ColorName, Palette } from '@duncederby/shared/profile/palettes.ts'
-import type { RoundProgress } from '@duncederby/shared/protocol.ts'
+import type { RoundProgress, StandingRow } from '@duncederby/shared/protocol.ts'
 import type { Pen } from '../common/stage-draw.ts'
 import type { ScaleChoice } from '../profile/pixel-stage.ts'
 
@@ -164,6 +164,11 @@ export interface StudioReveal {
   show: unknown
   /** The released rows: label (with duplicate numbers), the entry view, place and points. */
   rows: ReadonlyArray<{ label: string; entry: unknown | null; place: number | null; points: string }>
+  /**
+   * The released standings after this round, in the official order. They share no key with `rows` but
+   * the public label, which the server keeps unique; check that before joining the two.
+   */
+  standings: readonly StandingRow[]
   counted: boolean
   entries: number
   minEntries: number
@@ -179,6 +184,8 @@ export interface StudioCues {
   indicator: string | null
   /** From this many ms after the release the standings replace the game's picture; null: never. */
   standingsAtMs: number | null
+  /** From this many ms after the release nothing in the picture moves any more, and the stage stops drawing frames. */
+  settledAtMs: number
   /** The board has the most contrast now: the room and the figures step back. */
   focus: boolean
   /** At most one short line, or null for silence. */
@@ -212,6 +219,11 @@ export interface GameClient {
   mountResult?(host: HTMLElement, ctx: ResultContext): InputHandle
   /** One line about an entry, comparable across players ("47 / 53, off by 12 px"), or the no-entry word. */
   entryText(entry: unknown | null): string
+  /**
+   * Optional: the same line in a Party room after the reveal, for a game that words it differently there.
+   * `round` holds every released entry of the round, to write this one so that it can be told from them.
+   */
+  partyEntryText?(entry: unknown | null, round: readonly unknown[]): string
   /** The shortest form for tight spaces ("47/53"), or the no-entry word. */
   entryShort(entry: unknown | null): string
   /** Lines about an entry, the same form for every side of a comparison (the final's columns). */
