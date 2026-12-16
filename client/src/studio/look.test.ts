@@ -65,6 +65,15 @@ describe('the look through a match', () => {
     expect(at(closed, snap('round-closed', 'painted-game'), true)).toBe('painted')
   })
 
+  it('lets a TV that was loaded again in a reveal show the painted standings once the sequence is over', () => {
+    const latch = new LookLatch()
+    const s = snap('revealed', 'painted-game')
+    const scene = { key: sceneKey(s), phase: s.phase, eligible: true }
+    expect(latch.next({ ...scene, ready: false, settled: false })).toBe('pixel')
+    expect(latch.next({ ...scene, ready: true, settled: false })).toBe('pixel')
+    expect(latch.next({ ...scene, ready: true, settled: true })).toBe('painted')
+  })
+
   it('goes back to the pixel stage for another game, in both directions', () => {
     const latch = new LookLatch()
     expect(at(latch, snap('round-open', 'painted-game', { played: 0 }), true)).toBe('painted')

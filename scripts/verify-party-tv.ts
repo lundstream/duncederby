@@ -1,7 +1,7 @@
 /**
  * The painted Party TV in real browsers, against the production build:
  *
- *   npm run build && npm run verify:party-tv [only=weight,fallback]
+ *   npm run build && npm run verify:party-tv [only=surfaces,fallback,reveal,rooms,weight]
  *
  * In-process servers with seeded randomness serve client/dist; rooms are played over real sockets with
  * synthetic names. Parts:
@@ -9,6 +9,9 @@
  *   never do (phone, controls with their stage copy, solo, Stream, Try, another game, ?look=pixel);
  * - fallback: blocked art, slow art, a reload, a mixed playlist in both directions, a late load
  *   after the game changed;
+ * - reveal: the sequence by its beats, through repeated snapshots, a lost connection, a reload, a
+ *   tab in the background, an early Next and reduced motion; rounds without a race; the end;
+ * - rooms: eight server-run bots, and a playing organizer with seven;
  * - weight: bytes from a cold cache to the first settled result, and on to the end of the match.
  * Every browser and server is this script's own and is closed by its handle.
  */
@@ -384,6 +387,293 @@ async function fallback(): Promise<void> {
   }
 }
 
+/** A log of every change of the live region with the time since the reveal began on that page. */
+const WATCH = `(() => {
+  const el = document.getElementById('live')
+  window.__said = []
+  window.__watch?.disconnect()
+  window.__watch = new MutationObserver(() => window.__said.push([performance.now(), el.textContent]))
+  window.__watch.observe(el, { childList: true, characterData: true, subtree: true })
+  return ''
+})()`
+const said = async (p: Page): Promise<Array<[number, string]>> => JSON.parse(await p.evaluate('JSON.stringify(window.__said)'))
+
+/** Which beat a sentence of the live region belongs to, in order. */
+const BEATS: Array<[string, RegExp]> = [
+  ['cuts', /cuts on the cake/],
+  ['best', /the best cut is on the cake/],
+  ['names', /^Round \d+: \d+\. /],
+  ['comparison', /the final comparison/],
+  ['verdict', /\+[\d.]+/],
+  ['standings', /^Standings:/],
+]
+const beatOf = (words: string): string => BEATS.find(([, re]) => re.test(words))?.[0] ?? words.slice(0, 30)
+
+async function reveal(): Promise<void> {
+  const server = await serve()
+  const pages: Page[] = []
+  const reopen = async (p: Party): Promise<void> => {
+    await sleep(900)
+    await p.host.advance()
+    await p.host.until((s) => s.phase === 'round-open', 5000)
+    await sleep(500)
+  }
+  try {
+    const names = ['Anna', 'Bo', 'Cid', 'Dee', 'Eve']
+    const cuts = [1, -5, 12, -20, 24]
+    const p = await party(server, Array(7).fill('half-baked'), names)
+    const page = await tv(server, p.room)
+    pages.push(page)
+    const calm = (await launch({ width: 1280, height: 720, reducedMotion: true })) as Page
+    pages.push(calm)
+    await calm.goto(`${server.url}/stage/${p.room}`)
+    await waitLook(page, 'painted')
+    await waitLook(calm, 'painted')
+    await p.host.start()
+    await sleep(500)
+
+    // The beats, with a snapshot sent again and again in the middle (a player who comes and goes).
+    await p.enter(cuts)
+    await sleep(1000)
+    for (const x of [page, calm]) await x.evaluate(WATCH)
+    await p.host.advance()
+    for (let i = 0; i < 5; i++) {
+      const again = await joinViewer(server.url, p.room, 'a1'.repeat(16), ws)
+      await sleep(300)
+      again.socket.disconnect()
+      await sleep(250)
+    }
+    await sleep(3200)
+    const list = await said(page)
+    const start = list[0]?.[0] ?? 0
+    const beats = list.map(([t, w]) => [beatOf(w), Math.round(t - start)] as const)
+    const order = [...new Set(beats.map(([b]) => b))]
+    check(order.join() === 'cuts,best,names,comparison,verdict,standings', 'the beats come in order', order.join())
+    check(
+      beats.every(([b], i) => i === 0 || order.indexOf(b) >= order.indexOf((beats[i - 1] as readonly [string, number])[0])),
+      'repeated snapshots neither restart nor reverse them',
+      JSON.stringify(beats),
+    )
+    const when = Object.fromEntries([...beats].reverse()) as Record<string, number>
+    const near = (b: string, ms: number): boolean => Math.abs((when[b] ?? -9999) - ms) <= 140
+    // Five places: three batches at 1600, 2100 and 2600, the comparison at 3100.
+    check(
+      near('best', 800) && near('names', 1600) && near('comparison', 3100) && near('verdict', 3700) && near('standings', 5200),
+      'at 800, 1600, 3100, 3700 and 5200 ms',
+      JSON.stringify(when),
+    )
+    const early = list.filter(([, w]) => ['cuts', 'best'].includes(beatOf(w)))
+    check(
+      early.every(([, w]) => names.every((n) => !w.includes(n)) && !w.includes('+')),
+      'no name, score or verdict reaches a screen reader before its beat',
+      JSON.stringify(early),
+    )
+    const calmOrder = [...new Set((await said(calm)).map(([, w]) => beatOf(w)))]
+    check(calmOrder.join() === order.join(), 'reduced motion tells the same beats', calmOrder.join())
+
+    // Reduced motion is still while the gavel would move; the other page is not.
+    await reopen(p)
+    await p.enter(cuts)
+    await sleep(900)
+    const pixels = (x: Page): Promise<string> =>
+      x.evaluate(
+        "(async () => { const c = document.querySelector('canvas'); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; const h = await crypto.subtle.digest('SHA-256', d); return [...new Uint8Array(h)].map((b) => b.toString(16)).join('') })()",
+      )
+    const inPage = (ms: number): string =>
+      `new Promise((res) => { const el = document.getElementById('live'); const go = () => setTimeout(() => res('ok'), ${ms}); if (/\\+[\\d.]+/.test(el.textContent)) go(); else new MutationObserver((_, o) => { if (/\\+[\\d.]+/.test(el.textContent)) { o.disconnect(); go() } }).observe(el, { childList: true, characterData: true, subtree: true }) })`
+    await p.host.advance()
+    const [moving, still] = await Promise.all(
+      [page, calm].map(async (x) => {
+        await x.evaluate(inPage(180))
+        const a = await pixels(x)
+        await sleep(700)
+        return a === (await pixels(x))
+      }),
+    )
+    check(moving === false && still === true, 'the gavel moves once; with reduced motion nothing does', `${moving}, ${still}`)
+
+    // The TV loses its connection in the middle of a reveal.
+    await reopen(p)
+    const mine = new Set(server.io.sockets.sockets.keys())
+    await page.goto(`${server.url}/stage/${p.room}`)
+    await sleep(800)
+    await p.enter(cuts)
+    await waitLook(page, 'painted')
+    await page.evaluate(WATCH)
+    await sleep(900)
+    await p.host.advance()
+    await sleep(1000)
+    for (const [id, x] of server.io.sockets.sockets) if (!mine.has(id)) x.conn.close()
+    await sleep(5500)
+    const after = [...new Set((await said(page)).map(([, w]) => beatOf(w)))]
+    check(after.join() === order.join(), 'a lost connection in the middle of a reveal: the sequence goes on where it should be', after.join())
+
+    // Loaded again in the middle of a reveal: the complete pixel result, then the settled standings.
+    await reopen(p)
+    await p.enter(cuts)
+    await sleep(900)
+    await p.host.advance()
+    await sleep(1200)
+    await page.goto(`${server.url}/stage/${p.room}`)
+    await sleep(1200)
+    const mid = `${await lookOf(page)} ${(await live(page)).slice(0, 12)}`
+    await sleep(4500)
+    check(mid === 'pixel Round 4: Ann', 'a reload in the middle of a reveal shows the complete pixel result', mid)
+    check(
+      (await lookOf(page)) === 'painted' && (await live(page)).startsWith('Standings:'),
+      'and the settled standings once the sequence is over',
+      await live(page),
+    )
+
+    // A tab in the background: caught up in the first frame it draws again.
+    await reopen(p)
+    await p.enter(cuts)
+    await sleep(900)
+    await page.evaluate(WATCH)
+    await p.host.advance()
+    await sleep(500)
+    // Another tab in front of it: the stage is hidden and gets no frames.
+    const { targetId } = await page.send<{ targetId: string }>('Target.createTarget', { url: 'about:blank' })
+    await page.send('Target.activateTarget', { targetId })
+    await sleep(6000)
+    const hidden = await page.evaluate('document.visibilityState')
+    const away = (await said(page)).map(([, w]) => beatOf(w))
+    await page.send('Page.bringToFront')
+    await sleep(250)
+    await page.send('Target.closeTarget', { targetId })
+    const resumed = (await said(page)).map(([, w]) => beatOf(w))
+    check(
+      hidden === 'hidden' && !away.includes('standings') && resumed.slice(away.length).join() === 'standings',
+      'a tab that comes back is at the standings at once, without playing the rest',
+      `${hidden}: ${away.join()} then ${resumed.slice(away.length).join()}`,
+    )
+
+    // An early Next: the new round takes the screen and nothing of the reveal comes back.
+    await reopen(p)
+    await p.enter(cuts)
+    await sleep(900)
+    await page.evaluate(WATCH)
+    const t0 = Date.now()
+    await p.host.advance()
+    await p.host.advance()
+    await p.host.until((s) => s.phase === 'round-open', 5000)
+    const took = Date.now() - t0
+    await sleep(5500)
+    const later = (await said(page)).map(([, w]) => w)
+    const opened = later.findIndex((w) => w.startsWith('Round 7 of 7'))
+    check(
+      opened > 0 && later.slice(opened).every((w) => w.startsWith('Round 7 of 7')),
+      `Next after ${took} ms ends the sequence for good`,
+      later.slice(Math.max(0, opened - 1), opened + 3).join(' | '),
+    )
+    check((await lookOf(page)) === 'painted', 'and the next round is painted')
+    await p.enter(cuts)
+    await sleep(900)
+    await p.host.advance()
+    await sleep(5600)
+    check(
+      !(await live(page)).includes('cap') && (await live(page)).startsWith('Standings:'),
+      'after the last round the standings wait: no cap before the end',
+      await live(page),
+    )
+    await p.host.advance()
+    await sleep(700)
+    const first = await live(page)
+    await sleep(2000)
+    check(
+      / wins\.$/.test(first) && /wears the cap\.$/.test(await live(page)),
+      'at the end the winner comes first, then the cap on a clear last place',
+      `${first} | ${await live(page)}`,
+    )
+    // Navigating away cuts the old page's socket, and the browser logs that.
+    const errors = [...page.errors, ...calm.errors].filter((e) => !/Back-Forward Cache|WebSocket is closed/.test(e))
+    check(errors.length === 0, 'no errors on either page', errors.join(' | '))
+    p.close()
+
+    // Rounds without a race, and an end with a shared last place.
+    const q = await party(server, ['half-baked', 'half-baked', 'half-baked'])
+    const small = await tv(server, q.room)
+    pages.push(small)
+    await waitLook(small, 'painted')
+    await q.host.start()
+    await sleep(500)
+    const plain = async (offsets: number[]): Promise<string[]> => {
+      const r = q.host.last?.game?.round
+      if (!r) throw new Error('no round')
+      const cake = generateCake(r.seed)
+      const best = bestCut(cake).cut
+      for (const [i, o] of offsets.entries()) await sendCut(q.viewers[i] as ViewerClient, r.played, best + o)
+      await q.host.until((s) => s.phase === 'round-closed', 20_000)
+      await sleep(900)
+      await small.evaluate(WATCH)
+      await q.host.advance()
+      await sleep(2500)
+      return (await said(small)).map(([, w]) => w)
+    }
+    const tied = await plain([3, 3, 3])
+    check(tied.length === 1 && /Anna \+1, Bo \+1, Cid \+1/.test(tied[0] ?? ''), 'all tied: the shared result at once', tied.join(' | '))
+    await reopen(q)
+    const one = await plain([3])
+    check(one.length === 1 && /Anna \+2, Bo no entry, Cid no entry/.test(one[0] ?? ''), 'one valid cut: its result at once', one.join(' | '))
+    await reopen(q)
+    const none = await plain([])
+    check(none.length === 1 && /0 entries, no points/.test(none[0] ?? ''), "nobody cut: today's outcome at once", none.join(' | '))
+    await sleep(900)
+    await q.host.advance()
+    await sleep(2800)
+    check(/Anna wins\. Shared last place\. Nobody wears the cap\./.test(await live(small)), 'a shared last place: nobody wears the cap', await live(small))
+    await small.screenshot('.verify/party-tv-shared-last.png')
+    q.close()
+  } finally {
+    for (const page of pages) await page.close()
+    await server.close()
+  }
+}
+
+async function rooms(): Promise<void> {
+  const server = await serve()
+  const pages: Page[] = []
+  try {
+    for (const organizer of [false, true]) {
+      const created = await createRoom(server.url, ORGANIZER, 'rehearsal', { preset: 'party', playlist: ['half-baked'], names: true })
+      const host = await openHost(server.url, created.room, { secret: created.secret, token: 'c'.repeat(32) }, ws)
+      if (organizer) await host.send(C2S.playToo, { name: 'Organizer' })
+      await host.send(C2S.addBots, { count: organizer ? 7 : 8 })
+      const page = await tv(server, created.room)
+      pages.push(page)
+      await waitLook(page, 'painted')
+      await host.start()
+      const open = await host.until((s) => s.phase === 'round-open', 5000)
+      if (organizer) await host.cut(bestCut(generateCake(open.game?.round?.seed as number)).cut)
+      await host.until((s) => s.phase === 'round-closed', 20_000)
+      await sleep(900)
+      await host.advance()
+      const shown = await host.until((s) => s.phase === 'revealed', 5000)
+      const rows = shown.game?.points?.reveal?.rows ?? []
+      await sleep(4300)
+      const words = await live(page)
+      check(
+        rows.length === 8 && rows.every((r) => words.includes(`${r.label} ${r.place === null ? 'no entry' : `+${r.points}`}`)),
+        organizer
+          ? 'a playing organizer with seven server-run bots: all eight with their official points'
+          : 'eight server-run bots: all eight with their official points',
+        words,
+      )
+      if (organizer)
+        check(
+          rows.some((r) => r.label === 'Organizer' && r.place === 1),
+          'and the organizer is ranked like any other player',
+          words,
+        )
+      await page.screenshot(`.verify/party-tv-${organizer ? 'organizer' : 'bots'}.png`)
+      host.socket.disconnect()
+    }
+  } finally {
+    for (const page of pages) await page.close()
+    await server.close()
+  }
+}
+
 async function weight(): Promise<void> {
   const server = await serve()
   const pages: Page[] = []
@@ -456,7 +746,7 @@ async function weight(): Promise<void> {
   }
 }
 
-const parts: Record<string, () => Promise<void>> = { surfaces, fallback, weight }
+const parts: Record<string, () => Promise<void>> = { surfaces, fallback, reveal, rooms, weight }
 for (const [name, part] of Object.entries(parts)) {
   if (only && !only.includes(name)) continue
   console.log(`--- ${name}`)

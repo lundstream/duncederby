@@ -76,7 +76,7 @@ try {
           note(partial === 0 && bad.length === 0, name + ', ' + cell + ' px cells: rendered coverage equals splitAt at 10 boundaries, no half-covered pixel', partial + ' partial pixels; ' + (bad.join('; ') || 'all equal'))
         }
       }
-      // The lines of a reveal, measured on the canvas.
+      // The lines of a reveal at its verdict (three places: 2700 to 4200 ms), measured on the canvas.
       for (const [w, h, cell] of [[1280, 720, 4], [1920, 1080, 6], [2560, 1440, 8], [3840, 2160, 12]]) {
         const cake = cakes.generateCake(2846959161)
         const c = document.createElement('canvas')
@@ -89,7 +89,7 @@ try {
         const best = cakes.bestCut(cake).cut
         const entry = (p) => ({ position: p, ...cakes.splitAt(cake, p) })
         const rows = [best - 12, best + 9, best + 20].map((p, i) => ({ label: 'P' + i, entry: entry(p), place: i + 1, points: '1' }))
-        studio.default.reveal(ctx, board, { task: { cakeSeed: cake.seed }, show: { optimum: entry(best), spread: [] }, rows, counted: true, entries: 3, minEntries: 1, standings: [], key: 'k' }, 6500, true)
+        studio.default.reveal(ctx, board, { task: { cakeSeed: cake.seed }, show: { optimum: entry(best), spread: [] }, rows, counted: true, entries: 3, minEntries: 1 }, 2900, true)
         const t = studio.cakeOn(board, cake)
         // A row of pixels in the middle of the first dash, above the cake.
         const y = Math.round(t.oy - 14 * u) + Math.max(2, Math.round(6 * u))

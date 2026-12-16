@@ -1,7 +1,59 @@
 # Verification
 
-Two records, newest first: the foundation for many mini-games (fifth prompt), then the
-internet-test version it builds on. Each says what was verified and, separately, what was not.
+Three records, newest first: the painted Party TV (polish round 1), the foundation for many
+mini-games (fifth prompt), then the internet-test version it builds on. Each says what was verified
+and, separately, what was not.
+
+# The painted Party TV for Half Baked (polish round 1)
+
+Checked on 2026-12-16 on a Windows 11 workstation with Node 22.14 and headless Microsoft Edge 159,
+against production builds served by local in-process servers (real sockets, seeded randomness,
+synthetic names). Nothing was pushed or deployed.
+
+## Verified
+
+| Check | Command | Result |
+|-------|---------|--------|
+| All tests | `npm test` | 950 tests in 50 files pass, the new-game scaffold included (a new game needs no art and no studio). |
+| Types, lint, build | `npm run typecheck`, `npm run lint`, `npm run build` | Clean. A checkout of increment A alone, with no art folder, builds the same files. |
+| Rendered coverage | `npm run verify:painted` | 32 of 32: for seven cakes at 4, 6, 8 and 12 pixel cells the opaque pixels on both sides of ten boundaries equal `splitAt`, with no half-covered pixel; the best line and the cuts are centred on their boundaries at four resolutions. |
+| Hidden information | `npm run verify:hidden` | 16 of 16: the Stream checks as before; on the painted Party TV the whole screenshot, text, markup, accessibility tree and requests are the same whatever anyone cut, in the open round after locks, closed, after a lost stage connection, after a stage reload and after a player reconnect. The results differ after the release. |
+| The Party TV | `npm run verify:party-tv` | 47 of 47: which pages load the art, fallbacks, the beats, rooms with server-run bots, bytes. |
+| The earlier passes | `verify:browser`, `verify:games`, `verify:rehearse` | 93 of 93, 94 of 94, 17 of 17. One step of `verify:games` now waits for the verdict before it reads the TV's words; what it expects is unchanged. |
+
+**The pixel stage is unchanged.** With `?look=pixel`, 21 frames at three viewports (closed, revealed
+and the end) are byte for byte those of the previous commit's own client.
+
+**The cake's size in CSS pixels,** without plate and shadow, is the same as before at every viewport:
+
+| Cake (cells) | 1280 x 720 and 1366 x 768 | 1920 x 1080 |
+|---|---|---|
+| 88 x 82 | 352 x 328 | 528 x 492 |
+| 107 x 76 | 428 x 304 | 642 x 456 |
+| 89 x 77 | 356 x 308 | 534 x 462 |
+
+**Bytes, cold cache, Edge 159, WebP, from navigation to the first settled result:**
+
+| Surface | Bytes | Requests | Of it painted art | More to the end of the match |
+|---|---:|---:|---:|---:|
+| Party TV, painted | 830,706 | 29 | 641,048 | 0 |
+| Party TV, `?look=pixel` | 156,551 | 16 | 0 | 0 |
+| Player phone | 148,222 | 16 | 0 | 0 |
+| Controls with the stage copy | 166,494 | 17 | 0 | 0 |
+
+The target for the TV was 900,000 bytes and the ceiling 1,500,000. Socket messages are not counted.
+
+## Not verified
+
+- **Nobody has looked at it on a real TV.** Sizes, contrast and overscan were judged in screenshots.
+- **Speed on a TV's own browser or a stick.** A reveal redraws the picture at every frame for about
+  five seconds; only a workstation has run it. Play is drawn once a second.
+- **Smart TV browsers:** the page needs WebP, `roundRect` on a canvas and CSS `:has()` (the last one
+  only for the dark margin). Where something is missing, an error while painting falls back to
+  pixels; that path was reached by blocking files, not on such a browser.
+- **AVIF:** not produced (no encoder here).
+- **Assistive technology:** the live region was read by the checks, not by a screen reader.
+- **The Docker image** was not built with these changes.
 
 # One foundation for many mini-games (fifth prompt)
 

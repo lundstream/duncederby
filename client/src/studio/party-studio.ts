@@ -54,12 +54,12 @@ export class PartyStudio {
     ctx.imageSmoothingQuality = 'high'
     const g = v.snap.game
     const pv = g?.points ?? null
-    const frame = (light: Light, paint: () => Partial<StudioCues> | undefined): string | null => {
-      const state: ShotState = { presenter: 'smug', judge: 'unimpressed', gavel: 0, light }
-      this.shot.drawBack(ctx, w, h, state)
-      const cues = paint()
-      this.shot.drawFront(ctx, w, h, { ...state, presenter: cues?.presenter ?? 'smug', judge: cues?.judge ?? 'unimpressed', gavel: cues?.gavel ?? 0 })
-      return cues?.said ?? null
+    const at = (light: Light): ShotState => ({ presenter: 'smug', judge: 'unimpressed', gavel: 0, light })
+    const frame = (light: Light, paint: () => void): null => {
+      this.shot.drawBack(ctx, w, h, at(light))
+      paint()
+      this.shot.drawFront(ctx, w, h, at(light))
+      return null
     }
     switch (v.snap.phase) {
       case 'lobby':
@@ -68,47 +68,82 @@ export class PartyStudio {
       case 'round-closed':
         return frame(v.snap.phase === 'round-open' ? 'play' : 'closed', () => {
           if (g?.round && pv) this.round(ctx, board, v, pv, hook)
-          return undefined
         })
-      case 'revealed': {
-        const rv = pv?.reveal
-        if (!rv || !pv || !hook) return frame('reveal', () => undefined)
-        return frame('reveal', () => {
-          const cues = hook.reveal(
-            ctx,
-            board,
-            {
-              task: rv.task,
-              show: rv.show,
-              rows: rv.rows,
-              counted: rv.counted,
-              entries: rv.entries,
-              minEntries: rv.minEntries,
-              standings: pv.standings,
-              key: `${g?.id}|${g?.round?.played ?? rv.number}`,
-            },
-            v.revealAge,
-            reduced,
-          )
-          const standings = cues.standingsAtMs !== null && v.revealAge >= cues.standingsAtMs
-          if (standings) this.standings(ctx, board, pv)
-          this.indicator(
-            ctx,
-            board,
-            standings ? 'STANDINGS' : (cues.indicator ?? `ROUND ${rv.number} OF ${pv.rounds}`),
-            standings ? board.x + 60 * board.unit : board.aside.x,
-          )
-          return cues
-        })
-      }
+      case 'revealed':
+        return this.reveal(ctx, board, w, h, v, pv, hook, reduced)
       case 'finished':
         return frame('end', () => {
           if (pv) this.end(ctx, board, v, pv)
-          return undefined
         })
       default:
         return null
     }
+  }
+
+  /**
+   * A released round: the game draws its picture for the reveal's age and says what the studio does
+   * meanwhile; from its own moment on the standings take the board until the organizer moves on.
+   */
+  private reveal(
+    ctx: Ctx,
+    board: StudioBoard,
+    w: number,
+    h: number,
+    v: PartyView,
+    pv: PointsView | null,
+    hook: StudioHook | null,
+    reduced: boolean,
+  ): string | null {
+    const rv = pv?.reveal
+    const state: ShotState = { presenter: 'smug', judge: 'unimpressed', gavel: 0, light: 'reveal' }
+    if (!rv || !hook) {
+      this.shot.drawBack(ctx, w, h, state)
+      this.shot.drawFront(ctx, w, h, state)
+      return null
+    }
+    // The game draws into its own layer first: the light behind it depends on its cues.
+    const layer = this.layer(w, h)
+    const round = { task: rv.task, show: rv.show, rows: rv.rows, counted: rv.counted, entries: rv.entries, minEntries: rv.minEntries }
+    const cues = hook.reveal(layer, board, round, v.revealAge, reduced)
+    const standings = cues.standingsAtMs !== null && v.revealAge >= cues.standingsAtMs
+    state.light = standings ? 'board' : cues.focus ? 'focus' : 'reveal'
+    this.shot.drawBack(ctx, w, h, state)
+    if (standings) this.standings(ctx, board, pv)
+    else ctx.drawImage(layer.canvas, 0, 0)
+    this.indicator(
+      ctx,
+      board,
+      standings ? 'STANDINGS' : (cues.indicator ?? `ROUND ${rv.number} OF ${pv.rounds}`),
+      standings ? board.x + 60 * board.unit : board.aside.x,
+    )
+    if (cues.line) this.line(ctx, board, cues.line)
+    this.shot.drawFront(ctx, w, h, { ...state, presenter: cues.presenter, judge: cues.judge, gavel: cues.gavel })
+    if (standings) return `Standings: ${pv.standings.map((s) => `${ordinal(s.place)} ${s.label} ${s.total}`).join(', ')}.`
+    return cues.said === null ? null : `Round ${rv.number}: ${cues.said}`
+  }
+
+  private scratch: Ctx | null = null
+  /** A clear layer of the canvas's size, kept between frames. */
+  private layer(w: number, h: number): Ctx {
+    let c = this.scratch
+    if (!c || c.canvas.width !== w || c.canvas.height !== h) {
+      const canvas = document.createElement('canvas')
+      canvas.width = w
+      canvas.height = h
+      c = canvas.getContext('2d')
+      if (!c) throw new Error('Canvas 2D is not available')
+      this.scratch = c
+    }
+    c.clearRect(0, 0, w, h)
+    return c
+  }
+
+  /** One short line on the stage floor, on the side of the one who says it. */
+  private line(ctx: Ctx, board: StudioBoard, line: NonNullable<StudioCues['line']>): void {
+    const c = board.caption
+    const size = fitSize(ctx, `"${line.text}"`, 66 * board.unit, c.w * 0.8)
+    const left = line.by === 'presenter'
+    chalk(ctx, `"${line.text}"`, left ? c.x : c.x + c.w, c.y + 20 * board.unit, size, { align: left ? 'left' : 'right', color: STUDIO_INK.warm })
   }
 
   /** "ROUND 3 OF 7", in chalk at the top of the board. */
@@ -143,10 +178,15 @@ export class PartyStudio {
       x: board.x + 60 * u,
       y: 222 * u,
       w: 900 * u,
-      step: 70 * u,
-      size: 70 * u,
+      ...this.rowsIn(pv, 560 * u, 70 * u, 100 * u),
       winners: pv.standings.filter((s) => s.place === 1).map((s) => s.label),
     })
+  }
+
+  /** Rows that fill `h` with the names there are, between two sizes. */
+  private rowsIn(pv: PointsView, h: number, least: number, most: number): { step: number; size: number } {
+    const step = Math.max(least, Math.min(most, h / Math.max(1, pv.standings.length)))
+    return { step, size: step }
   }
 
   private table(ctx: Ctx, pv: PointsView, o: { x: number; y: number; w: number; step: number; size: number; winners: readonly string[] }): void {
@@ -168,7 +208,7 @@ export class PartyStudio {
   }
 
   /** The lobby: today's information (how to join, the code, who is in) under the logo. */
-  private lobby(ctx: Ctx, board: StudioBoard, v: PartyView): undefined {
+  private lobby(ctx: Ctx, board: StudioBoard, v: PartyView): void {
     const u = board.unit
     const logo = this.shot.art.logo
     const lw = 470 * u
@@ -191,7 +231,6 @@ export class PartyStudio {
     const place = (i: number): [number, number] => [(404 + (i % 3) * 340) * u, (538 + Math.floor(i / 3) * 66) * u]
     names.slice(0, shown).forEach((n, i) => chalk(ctx, fitLabel(ctx, n, size, 322 * u), ...place(i), size))
     if (names.length > shown) chalk(ctx, `+${names.length - shown} more`, ...place(shown), size, { color: STUDIO_INK.chalkMuted })
-    return undefined
   }
 
   /** The end: the winner first, then (as on the pixel stage) the cap, only where the format's own end label puts it. */
@@ -201,7 +240,7 @@ export class PartyStudio {
     const u = board.unit
     const head = e.winners.length > 1 ? `Joint winners: ${e.winners.join(', ')}` : `${e.winners[0] ?? ''} wins`
     chalk(ctx, head, 960 * u, 136 * u, fitSize(ctx, head, 112 * u, 1120 * u, 56 * u), { align: 'center', color: STUDIO_INK.success })
-    this.table(ctx, pv, { x: 392 * u, y: 262 * u, w: 700 * u, step: 65 * u, size: 66 * u, winners: e.winners })
+    this.table(ctx, pv, { x: 392 * u, y: 262 * u, w: 700 * u, ...this.rowsIn(pv, 524 * u, 65 * u, 88 * u), winners: e.winners })
     if (v.revealAge < CAP_AFTER_MS) return
     const cx = 1310 * u
     if (e.cap) {

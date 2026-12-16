@@ -5,6 +5,7 @@
  * result is explained with the exact pixel counts, never with rounded percentages.
  */
 import type { StudioReveal } from '../../client/src/kit/contract.ts'
+import type { Moment, Timeline } from './painted-timeline.ts'
 import type { CutView, HalfBakedShow } from './view.ts'
 
 /** One line on the cake: everyone who cut at the same column boundary. */
@@ -109,6 +110,22 @@ export function verdictWords(r: Pick<StudioReveal, 'rows' | 'counted' | 'entries
     verdict: first.length > 3 ? `${first.length} tied for closest` : `Closest: ${list(first.map((x) => x.label))}`,
     why: `${off(first)} · next best ${next.charAt(0).toLowerCase()}${next.slice(1)}`,
   }
+}
+
+/**
+ * What a screen reader hears at a beat before the verdict: only what that beat puts on the board.
+ * The names come with their beat, the result never before it.
+ */
+export function saidAt(r: Pick<StudioReveal, 'rows' | 'entries'>, t: Timeline, m: Moment): string {
+  const at = (place: number): string =>
+    `${place}. ${r.rows
+      .filter((x) => x.place === place)
+      .map((x) => x.label)
+      .join(', ')}`
+  if (m.comparing) return `the final comparison. ${t.finalists.map(at).join('; ')}.`
+  const batch = t.batches.filter((b) => b.places.every((p) => m.named.has(p))).at(-1)
+  if (batch) return `${batch.places.map(at).join('; ')}.`
+  return m.best ? 'the best cut is on the cake.' : `${r.entries} cuts on the cake.`
 }
 
 /**

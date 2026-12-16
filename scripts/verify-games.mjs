@@ -244,7 +244,8 @@ try {
       'A. round 1: Bo has "No entry", below every entry, with 0 points',
       row('Bo')?.place === null && row('Bo')?.points === '0' && rv1.rows.at(-1)?.label === 'Bo',
     )
-    await waitLive(stage, 'Round 1:', 10_000).catch(() => undefined)
+    // The painted Party TV tells a round in beats; the full result comes with the verdict.
+    await waitLive(stage, 'Bo no entry', 10_000).catch(() => undefined)
     const said = await stageLive(stage)
     check(
       'A. the stage says it: "Anna +2.5, Anna (2) +2.5 ... Bo no entry"',

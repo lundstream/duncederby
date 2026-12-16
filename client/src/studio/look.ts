@@ -6,8 +6,9 @@
  *   the round or the reveal belongs to, never the playlist. Only the lobby and the final standings,
  *   which belong to no round, look at the playlist: painted when every entry opts in.
  * - The look is settled when a scene begins and kept through it. If the art becomes ready in the
- *   middle of a scene, only the lobby and a closed round may switch at once; a running round
- *   and a reveal keep the pixel stage to their end.
+ *   middle of a scene, only the lobby and a closed round may switch at once. A running round keeps
+ *   the pixel stage to its end, and a reveal until its sequence is long over: what a TV that was
+ *   loaded again then shows is the settled standings.
  */
 import type { Phase, StageSnapshot } from '@duncederby/shared/protocol.ts'
 
@@ -40,17 +41,20 @@ export function sceneEligible(s: StageSnapshot, optsIn: (id: string) => boolean)
 /** Phases in which nobody aims and nothing is being revealed: a late upgrade may happen at once. */
 const SAFE: ReadonlySet<Phase> = new Set<Phase>(['lobby', 'round-closed'])
 
+/** A reveal or an end this old (ms) has nothing left to show in steps: it counts as settled. */
+export const SETTLED_MS = 6000
+
 export class LookLatch {
   private key: string | null = null
   private look: Look = 'pixel'
 
   /** The look for this moment; `ready` means every painted file this scene needs has decoded. */
-  next(scene: { key: string; phase: Phase; eligible: boolean; ready: boolean }): Look {
+  next(scene: { key: string; phase: Phase; eligible: boolean; ready: boolean; settled?: boolean }): Look {
     const can = scene.eligible && scene.ready
     if (scene.key !== this.key) {
       this.key = scene.key
       this.look = can ? 'painted' : 'pixel'
-    } else if (this.look === 'pixel' && can && SAFE.has(scene.phase)) this.look = 'painted'
+    } else if (this.look === 'pixel' && can && (SAFE.has(scene.phase) || scene.settled)) this.look = 'painted'
     return this.look
   }
 }

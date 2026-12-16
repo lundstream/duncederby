@@ -167,10 +167,6 @@ export interface StudioReveal {
   counted: boolean
   entries: number
   minEntries: number
-  /** The released standings after this round. */
-  standings: ReadonlyArray<{ label: string; total: string; place: number }>
-  /** The round's identity: the sequence is keyed by it and never mixes two rounds. */
-  key: string
 }
 
 /** What the shared studio does at a moment of a reveal, as the game decides from released data. */
@@ -183,9 +179,11 @@ export interface StudioCues {
   indicator: string | null
   /** From this many ms after the release the standings replace the game's picture; null: never. */
   standingsAtMs: number | null
+  /** The board has the most contrast now: the room and the figures step back. */
+  focus: boolean
   /** At most one short line, or null for silence. */
   line: { by: 'presenter' | 'judge'; text: string } | null
-  /** What the screen reader may say so far (never ahead of the picture); null: the stage's usual words. */
+  /** What the screen reader may say at this beat (never ahead of the picture); null: the round's result in the stage's usual words. */
   said: string | null
 }
 

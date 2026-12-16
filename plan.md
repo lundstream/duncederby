@@ -70,8 +70,8 @@ and no deploy until Fredrik has seen the captures.
 | A8 | Play: the cake at least today's size, timer, instruction, lock count, a quiet closed state; result and end complete | done |
 | A9 | The painted cake on the binary mask: one transform, frosting, rosettes, strawberries, plate and shadow | done |
 | A10 | Checks: projection tests, rendered coverage, hidden information on the Party TV, captures side by side, bytes, fallback | done |
-| B11 | The reveal sequence from `revealAgeMs`: no restarts, seek on reconnect, cancel on change, reduced motion | todo |
-| B12 | The reveal's data: released rows, best boundary, grouping, callouts or a keyed rail, labels | todo |
-| B13 | The reveal's timing (0 to 800, 800 to 1600, batches, the final comparison, the gavel, standings) and its special cases | todo |
-| B14 | Presenter and Judge states and lines | todo |
-| B15 | Phones unchanged; the spoiler captured; the TV-first follow-up described | todo |
+| B11 | The reveal sequence from `revealAgeMs`: no restarts, seek on reconnect, cancel on change, reduced motion | done |
+| B12 | The reveal's data: released rows, best boundary, grouping, callouts or a keyed rail, labels | done |
+| B13 | The reveal's timing (0 to 800, 800 to 1600, batches, the final comparison, the gavel, standings) and its special cases | done |
+| B14 | Presenter and Judge states and lines | done |
+| B15 | Phones unchanged; the spoiler captured; the TV-first follow-up described | done |

@@ -4,7 +4,14 @@
  * or server-run bots), and one headless stage page per viewport is captured at every public phase.
  *
  *   npm run build
- *   node --experimental-strip-types --no-warnings scripts/party-tv.ts <label> [look=pixel] [fixture=eight|org7|small] [vp=1920x1080,1280x720] [dpr=1] [rounds=3] [motion=reduce] [client=<built client>]
+ *   node --experimental-strip-types --no-warnings scripts/party-tv.ts <label> [look=pixel] [fixture=eight|org7] [players=8] [cuts=0,2,-4/1,x,3] [record=yes] [phones=yes] [bots=7] [vp=1920x1080,1280x720] [dpr=1] [rounds=3] [motion=reduce] [client=<built client>]
+ *
+ * `cuts` replaces the fixture's cuts: offsets from the best boundary per player, rounds separated by
+ * "/", "x" for no entry. `record=yes` also films round 1 from the closed state to the standings,
+ * in real time, from the stage's own canvas (reveal.webm).
+ *
+ * `phones=yes` adds the first player's real phone (360 x 640) and the controls of an organizer who
+ * plays, captured at the same moments as the TV.
  *
  * Words, not flags (PowerShell drops `--` before npm). Pictures and a report.json go to
  * .captures/party-tv/<label>/ (git-ignored). Every browser is this script's own and is closed by
@@ -17,6 +24,8 @@ import { bestCut, generateCake } from '../games/half-baked/cake.ts'
 import { createGameServer } from '../server/src/app.ts'
 import { DEFAULTS } from '../server/src/config.ts'
 import { C2S, type ControlSnapshot } from '../shared/src/protocol.ts'
+// @ts-expect-error: page helpers are plain JavaScript without types
+import { phoneCut } from './lib/pages.mjs'
 import { createRoom, joinViewer, openHost, sendCut, sleep, type ViewerClient } from './lib/clients.ts'
 // @ts-expect-error: the CDP driver is plain JavaScript without types
 import { launch } from './lib/cdp.mjs'
@@ -31,6 +40,8 @@ const label = args.label ?? 'run'
 const look = args.look ?? null
 const fixture = args.fixture ?? 'eight'
 const dpr = Number(args.dpr ?? 1)
+/** Server-run bots beside the playing organizer (fixture=org7). */
+const bots = Number(args.bots ?? 7)
 const rounds = Number(args.rounds ?? 3)
 const viewports = (args.vp ?? '1920x1080,1366x768,1280x720').split(',').map((s) => {
   const [w, h] = s.split('x').map(Number)
@@ -47,11 +58,13 @@ const ws = { transports: ['websocket' as const] }
 /** Synthetic names: eight long ones, one duplicate (shown as "Anastasia (2)"). */
 const NAMES = ['Bartholomew', 'Wilhelmina', 'Maximiliano', 'Anastasia', 'Christopher', 'Anastasia', 'Gwendolyn', 'Fitzgerald']
 /** Cuts per round as offsets from the best boundary; null makes no entry. */
-const OFFSETS: Array<Array<number | null>> = [
-  [0, 2, 2, -4, 6, -9, 13, -20],
-  [0, 0, 3, -3, 7, -11, 16, null],
-  [1, -1, 4, 4, -8, 10, -15, 25],
-]
+const OFFSETS: Array<Array<number | null>> = args.cuts
+  ? args.cuts.split('/').map((r) => r.split(',').map((c) => (c === 'x' ? null : Number(c))))
+  : [
+      [0, 2, 2, -4, 6, -9, 13, -20],
+      [0, 0, 3, -3, 7, -11, 16, null],
+      [1, -1, 4, 4, -8, 10, -15, 25],
+    ]
 
 let seq = 4242
 const server = await createGameServer(
@@ -69,6 +82,7 @@ const server = await createGameServer(
 
 /** What this script uses of a page of scripts/lib/cdp.mjs. */
 interface StagePage {
+  evaluate(expr: string): Promise<string>
   goto(url: string): Promise<void>
   screenshot(file: string): Promise<void>
   close(): Promise<void>
@@ -90,12 +104,15 @@ const sockets: Array<{ socket: { disconnect(): unknown } }> = []
 let revealAt = 0
 
 async function capture(step: string, phase: string): Promise<void> {
-  for (const { vp, page } of pages) {
-    const file = path.join(OUT, `${vp.name}-${step}.png`)
-    const ageMs = phase === 'revealed' || phase === 'finished' ? Date.now() - revealAt : null
-    await page.screenshot(file)
-    shots.push({ file, vp: vp.name, phase, step, ageMs })
-  }
+  // All viewports at once, so one moment is one moment.
+  await Promise.all(
+    pages.map(async ({ vp, page }) => {
+      const file = path.join(OUT, `${vp.name}-${step}.png`)
+      const ageMs = phase === 'revealed' || phase === 'finished' ? Date.now() - revealAt : null
+      await page.screenshot(file)
+      shots.push({ file, vp: vp.name, phase, step, ageMs })
+    }),
+  )
 }
 
 try {
@@ -111,12 +128,25 @@ try {
   }
 
   const viewers: ViewerClient[] = []
+  /** The first player's phone (it takes over that player's seat) and the playing organizer's controls. */
+  async function openPhones(): Promise<StagePage> {
+    await host.send(C2S.playToo, { name: 'Organizer' })
+    const page = await launch({ width: 360, height: 640, dpr: 2, mobile: true })
+    const token = viewers[0]?.token ?? ''
+    await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('duncederby-device', '${token}') } catch {}` })
+    pages.push({ vp: { w: 360, h: 640, name: 'phone' }, page })
+    await page.goto(`${server.url}/${created.room}`)
+    const controls = await launch({ width: 1280, height: 900, dpr: 1 })
+    pages.push({ vp: { w: 1280, h: 900, name: 'controls' }, page: controls })
+    await controls.goto(`${server.url}/control/${created.room}#k=${created.secret}`)
+    return page
+  }
   if (fixture === 'org7') {
     await host.send(C2S.playToo, { name: 'Organizer' })
-    await host.send(C2S.addBots, { count: 7 })
-    await host.until((s) => (s.names ?? []).length === 8, 5000)
+    await host.send(C2S.addBots, { count: bots })
+    await host.until((s) => (s.names ?? []).length === bots + 1, 5000)
   } else {
-    const names = fixture === 'small' ? NAMES.slice(0, 3) : NAMES
+    const names = NAMES.slice(0, Number(args.players ?? 8))
     for (const [i, name] of names.entries()) {
       const v = await joinViewer(server.url, created.room, `${(i + 1).toString(16)}`.padStart(32, 'a'), ws)
       await v.send(C2S.name, { name })
@@ -125,6 +155,7 @@ try {
     sockets.push(...viewers)
     await host.until((s) => (s.names ?? []).length === names.length, 5000)
   }
+  const phone = args.phones ? await openPhones() : null
   await sleep(1200)
   await capture('0-lobby', 'lobby')
 
@@ -143,7 +174,11 @@ try {
     if (fixture === 'org7') {
       await host.cut(at(offs[0] ?? 0))
     } else {
-      for (const [i, v] of viewers.slice(0, 3).entries()) if (offs[i] !== null) await sendCut(v, round.played, at(offs[i] as number))
+      if (phone) {
+        await phoneCut(phone, cake, at(offs[0] ?? 0))
+        await host.cut(at(5))
+      }
+      for (const [i, v] of viewers.slice(0, 3).entries()) if (offs[i] !== null && !(phone && i === 0)) await sendCut(v, round.played, at(offs[i] as number))
       await sleep(700)
       await capture(`${n + 1}-b-open-locked`, 'round-open')
       for (const [i, v] of viewers.entries()) if (i >= 3 && offs[i] !== null && offs[i] !== undefined) await sendCut(v, round.played, at(offs[i] as number))
@@ -151,14 +186,39 @@ try {
     await host.until((s) => s.phase === 'round-closed', 20_000)
     await sleep(900)
     await capture(`${n + 1}-c-closed`, 'round-closed')
+    const film = args.record && n === 0 ? pages[0] : undefined
+    if (film) {
+      await film.page.evaluate(`(() => {
+        const r = new MediaRecorder(document.querySelector('canvas').captureStream(30), { mimeType: 'video/webm', videoBitsPerSecond: 12000000 })
+        const parts = []
+        r.ondataavailable = (e) => parts.push(e.data)
+        window.__film = { r, parts, done: new Promise((res) => (r.onstop = res)) }
+        r.start()
+        return ''
+      })()`)
+      await sleep(1000)
+    }
     await host.advance()
     await host.until((s) => s.phase === 'revealed', 5000)
     revealAt = Date.now()
-    const times = n === 0 ? [300, 1200, 2100, 2700, 3300, 4600, 6800] : [6800]
-    for (const t of times) {
-      const wait = revealAt + t - Date.now()
-      if (wait > 0) await sleep(wait)
-      await capture(`${n + 1}-d-reveal-${String(t).padStart(4, '0')}`, 'revealed')
+    if (film) {
+      await sleep(7500)
+      const webm = await film.page.evaluate(`(async () => {
+        window.__film.r.stop()
+        await window.__film.done
+        const buf = new Uint8Array(await new Blob(window.__film.parts).arrayBuffer())
+        let s = ''
+        for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000))
+        return btoa(s)
+      })()`)
+      fs.writeFileSync(path.join(OUT, 'reveal.webm'), Buffer.from(webm, 'base64'))
+    } else {
+      // One picture in the middle of every beat of a full reveal (games/half-baked/painted-timeline.ts).
+      for (const t of [350, 1150, 1800, 2300, 2800, 3350, 3830, 4500, 5800]) {
+        const wait = revealAt + t - Date.now()
+        if (wait > 0) await sleep(wait)
+        await capture(`${n + 1}-d-reveal-${String(t).padStart(4, '0')}`, 'revealed')
+      }
     }
     await host.advance()
   }

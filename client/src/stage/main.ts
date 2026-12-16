@@ -18,11 +18,12 @@ import { redrawWhenFontsLoad } from '../profile/pixel-text.ts'
 import { currentFont, currentPalette, fontReady, initTheme } from '../profile/theme.ts'
 import { privilegeSequence, privilegeStep, privilegeWords } from './privilege.ts'
 import { describeParty } from './party.ts'
+import { RevealClock } from './reveal-clock.ts'
 import { STAGE_H, STAGE_W, type StageView, partyView, reasonText, renderStage, stageOverlay } from './render.ts'
 import type { GameClient, StudioHook } from '../kit/contract.ts'
 import { gameNow, loadGame } from '../kit/games.ts'
 import { prefersReducedMotion } from '../profile/motion.ts'
-import { LookLatch, pixelForced, sceneEligible, sceneGames, sceneKey } from '../studio/look.ts'
+import { LookLatch, pixelForced, SETTLED_MS, sceneEligible, sceneGames, sceneKey } from '../studio/look.ts'
 import type { PartyStudio } from '../studio/party-studio.ts'
 
 initTheme()
@@ -44,13 +45,13 @@ const room = normalizeRoomCode(location.pathname.split('/')[2]) ?? ''
 let snapshot: StageSnapshot | null = null
 let progress: Progress | null = null
 let publicUrl: string | null = null
-/** performance.now() at which the current reveal was shown. */
-let revealStart = 0
+/** How long the current reveal has been showing. */
+const reveal = new RevealClock()
 
 const conn = new Connection<StageSnapshot>(() => ({ role: 'stage', room }), {
   state(s) {
     snapshot = s
-    if (s.game?.revealAgeMs !== null && s.game?.revealAgeMs !== undefined) revealStart = performance.now() - s.game.revealAgeMs
+    reveal.read(s, performance.now())
     if (progress && s.game?.round && progress.played !== s.game.round.played) progress = null
     const id = s.game?.round?.game ?? s.next
     for (const p of s.playlist) if (!gameNow(p)) void loadGame(p).then(() => draw())
@@ -122,7 +123,8 @@ function drawPainted(v: StageView): boolean {
   const games = sceneGames(s)
   const own = s.phase === 'lobby' || s.phase === 'finished' ? null : (hooks.get(games[0] ?? '') ?? null)
   const ready = studio !== null && games.every((id) => hooks.has(id))
-  const look = latch.next({ key: sceneKey(s), phase: s.phase, eligible: !forcedPixel && sceneEligible(s, optsIn), ready })
+  const settled = (s.phase === 'revealed' || s.phase === 'finished') && v.revealAge >= SETTLED_MS
+  const look = latch.next({ key: sceneKey(s), phase: s.phase, eligible: !forcedPixel && sceneEligible(s, optsIn), ready, settled })
   host.dataset.look = look
   const painter = studio
   if (look !== 'painted' || !painter) return false
@@ -171,7 +173,7 @@ function view(): StageView | null {
     viewersJoined: p?.viewersJoined ?? s.viewersJoined,
     botsJoined: p?.botsJoined ?? s.botsJoined,
     joinAddress: `${base.replace(/^https?:\/\//, '')}/${s.room}`,
-    revealAge: performance.now() - revealStart,
+    revealAge: reveal.age(performance.now()),
     titles: s.playlist.map((p) => gameNow(p)?.facts.title ?? p),
   }
 }
@@ -233,11 +235,25 @@ function say(words: string): void {
   live.textContent = words
 }
 
-// Redraw while a clock runs or a reveal sequence plays.
+/** The second the painted clock showed last. */
+let drawnSecond = -1
+// Redraw while a clock runs or a reveal sequence plays. The painted play moves nothing but the
+// clock's digits, so it is drawn once a second (a snapshot or a lock draws it too).
 function tick(): void {
   const s = snapshot
-  if (s?.game?.round?.open || ((s?.phase === 'revealed' || s?.phase === 'finished') && performance.now() - revealStart < 8000)) draw()
+  const r = s?.game?.round
+  if (r?.open && host.dataset.look === 'painted') {
+    const second = Math.ceil(conn.timeLeft(r) / 1000)
+    if (second !== drawnSecond) {
+      drawnSecond = second
+      draw()
+    }
+  } else if (r?.open || ((s?.phase === 'revealed' || s?.phase === 'finished') && reveal.age(performance.now()) < 8000)) draw()
   requestAnimationFrame(tick)
 }
 requestAnimationFrame(tick)
+// A tab that comes back shows the present moment at once, before its next animation frame.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') draw()
+})
 redrawWhenFontsLoad(() => draw())

@@ -707,8 +707,8 @@ landing page and the other games are unchanged.
   it turns dark.
 - **A look is settled per scene (one phase of one round, `client/src/studio/look.ts`) and kept
   through it.** Art that arrives late changes the look at once only in the lobby and in a closed
-  round; a running round and a reveal keep the pixel stage to their end. A page loaded again in the
-  middle of a reveal therefore shows the pixel result until the next round.
+  round; a running round keeps the pixel stage to its end, and a reveal until its sequence is over
+  (B11).
 - **Any failure leaves the pixel stage:** a picture that does not load or decode, a chunk that does
   not arrive, or an error while painting (caught; pixels take over in the same frame, for good).
 
@@ -758,3 +758,75 @@ landing page and the other games are unchanged.
   browser. `npm run verify:hidden` has a Party TV case that compares whole screenshots, text,
   markup, accessibility tree and requests. `npm run verify:party-tv` checks which pages ask for
   painted files, the fallbacks, and the bytes.
+
+### B11: the reveal in time
+
+- **Every frame is drawn from the reveal's age and nothing else** (`games/half-baked/painted-timeline.ts`,
+  pure). There are no timers and no started animation, so a repeated snapshot cannot restart it and
+  Next, the end, another room or another game leave nothing to cancel: the next scene is simply
+  another picture.
+- **The age is the server's `revealAgeMs` plus this page's monotonic time**
+  (`client/src/stage/reveal-clock.ts`), kept per session, round and phase. A snapshot of the same
+  reveal can only move the age forwards. The pixel stage uses the same clock.
+- **After a lost connection the sequence is where it should be; a tab that comes back draws the
+  present moment at once.** A page that is loaded again in the middle of a reveal shows the complete
+  pixel result (a look never changes while something is being told), and the painted standings once the
+  reveal is 6 s old. This reads the two rules of the brief together: no switch during a reveal, and
+  settled standings when the sequence is over.
+- **Reduced motion has the same beats as plain cuts:** no glow on the best line, no turn of the gavel.
+- **During play the painted stage is drawn once a second,** when the clock's digit changes, and when a
+  snapshot or a lock arrives; nothing else on it moves.
+
+### B12: what the reveal shows
+
+- **A cut is told by its column boundary.** Players at the same boundary share one line with "×2"
+  from the first moment, and their names together. Two lines that share a place (the same deviation
+  on either side of the best cut) have the keys "2a" and "2b".
+- **The key to a line is the server's place.** With more than four players, or when the names would be
+  smaller than a TV allows, lines carry keys and the names stand in the rail; with up to four, the
+  lines carry the names and the rail comes with the verdict. Labels move apart when lines are close
+  and a leader joins each to its line; the lines never move.
+- **"Best cut" has as many decimals as it takes to show that it is not even** ("49.9 / 50.1");
+  "Exact half" only for equal pixel counts. The verdict is explained with the exact figures ("Off by
+  77 px · next best off by 247 px"), never with rounded percentages.
+- **A room of more than nine rows shows the first ones and "+n more",** as the pixel stage does; every
+  cut is still on the cake, and only places with a row get a beat.
+- **The screen reader hears each beat when it is on the board,** the full result at the verdict, then
+  the standings.
+
+### B13: the beats
+
+- As the brief sets them: cuts 0 ms, best cut 800, names from 1600 in at most three batches 500 ms
+  apart from the back, the two best places together, the verdict 600 ms later with the gavel, the
+  points and "THE VERDICT", and the standings 1500 ms after that. With eight places: 3100, 3700 and
+  5200 ms.
+- **Rounds without a race (all tied, one valid cut, nobody) show their result at once and the
+  standings after 3 s.** The brief sets no time here; three seconds is enough to read one result.
+  They have no nervous face, no gavel and no "THE VERDICT". Nobody cutting uses today's words.
+
+### B14: the figures
+
+- **Nervous from 0 to 1600 ms of a race, by the clock alone.** The eyebrow needs the comparison on the
+  board and a released cut strictly worse than 80/20, from the exact counts.
+- **At most one line at a time, chosen by the cake's seed, with silence in the pool.** The Presenter
+  speaks in the unnamed pause and claims nothing about the cuts; the Judge speaks under the
+  standings, where there is time to read him. Both use the stage floor, never the board.
+
+### B15: phones, and a TV that tells it first
+
+- **Nothing about phones or controls changed.** The server releases a result to every surface at
+  once, so a phone shows "+4 points, 1st" and a playing organizer's controls list every place while
+  the TV still has unnamed cuts (captured at 350 ms). Anyone who looks down knows before the TV says.
+- **The smallest follow-up that gives a true TV-first reveal is on the server, not a delay in the
+  phones' code:** in a Points room, Reveal releases to stages at once and to phones and controls after
+  the sequence (`revealMs` from the game's server part, 5200 ms at most for Half Baked). Until then
+  their snapshots are those of the closed round plus one public word ("Look at the TV"), with no
+  result in them, so there is nothing to read in the network panel either.
+  - Late joins and refreshes: the same rule by the server's clock, whoever asks and whenever.
+  - No TV connected when Reveal is pressed: everyone gets the result at once, as today. A TV that
+    disappears during the sequence changes nothing; the time is already running.
+  - Two TVs: both count from the same `revealAgeMs`; the release to phones does not wait for either.
+  - An early Next: releases the result to phones first, then opens the next round; Next is never
+    blocked, on the controls either.
+  - It needs one timer per room (cancelled by Next and when the room closes), one field in the
+    snapshot, and a Party case in `hidden-info.test.ts` that reads every message before the release.

@@ -38,7 +38,7 @@ const FEED = { size: 400, faceX: 0.372, faceY: 0.254 } as const
 const GAVEL_AT = { x: 90, y: 430 } as const
 const GAVEL_GRIP = { x: 244, y: 287 } as const
 
-export type Light = 'lobby' | 'play' | 'closed' | 'reveal' | 'board' | 'end'
+export type Light = 'lobby' | 'play' | 'closed' | 'focus' | 'reveal' | 'board' | 'end'
 
 export interface ShotState {
   presenter: 'smug' | 'nervous'
@@ -53,6 +53,7 @@ const LIGHTS: Record<Light, { room: number; figures: number; warm: number }> = {
   lobby: { room: 0, figures: 0, warm: 0.16 },
   play: { room: 0.34, figures: 0.28, warm: 0.04 },
   closed: { room: 0.46, figures: 0.42, warm: 0 },
+  focus: { room: 0.6, figures: 0.4, warm: 0 },
   reveal: { room: 0.3, figures: 0.06, warm: 0.04 },
   board: { room: 0.46, figures: 0.28, warm: 0 },
   end: { room: 0.06, figures: 0, warm: 0.14 },
