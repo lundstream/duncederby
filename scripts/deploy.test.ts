@@ -180,6 +180,8 @@ describe('npm run deploy:play', () => {
     expect(why).toContain('uncommitted')
     expect(why).toContain('not on main')
     expect(why).toContain('3 rooms')
+    // And still what it is about.
+    expect(s.text()).toContain('Would move release to fffffff and redeploy duncederby-prototype, if nothing stood in the way.')
   })
 
   it('goes ahead over open rooms only with --force, and says so', async () => {

@@ -214,9 +214,11 @@ export async function deployPlay(w: World, o: Options): Promise<void> {
     if (list.length > 20) w.say(`  and ${list.length - 20} more`)
   }
   for (const n of plan.notes) w.say(`Note: ${n}`)
+  const act = `${plan.move ? `move release ${plan.move === 'rollback' ? 'back ' : ''}to ${short(target)} and ` : ''}redeploy ${STACKS.play.name}`
+  if (plan.refusals.length && target) w.say(`Would ${act}, if nothing stood in the way.`)
   if (plan.refusals.length) w.stop(`play stays as it is:\n${plan.refusals.map((r) => `  - ${r}`).join('\n')}`)
   if (!o.yes || o.dryRun) {
-    w.say(`Would ${plan.move ? `move release to ${short(target)} and ` : ''}redeploy ${STACKS.play.name}. Nothing was changed. Add --yes to go ahead.`)
+    w.say(`Would ${act}. Nothing was changed. Add --yes to go ahead.`)
     return
   }
 

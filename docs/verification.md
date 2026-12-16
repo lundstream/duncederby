@@ -1,8 +1,38 @@
 # Verification
 
-Three records, newest first: the painted Party TV (polish round 1), the foundation for many
-mini-games (fifth prompt), then the internet-test version it builds on. Each says what was verified
-and, separately, what was not.
+Four records, newest first: the two environments, the painted Party TV (polish round 1), the
+foundation for many mini-games (fifth prompt), then the internet-test version it builds on. Each
+says what was verified and, separately, what was not.
+
+# Two environments: dev and play
+
+Checked on 2026-12-16 against both stacks on the Portainer server, on the server's own ports and
+through the public names, and with the test suite (971 tests in 52 files; types, lint and build
+clean).
+
+## Verified
+
+- **Dev:** `duncederby-dev` was created from `main` and later redeployed with `npm run deploy:dev`.
+  `/health` reports the pushed commit and `dev`, on its own port and on https://dev.duncederby.com. It has
+  its own image tag, log volume and tokens.
+- **Play:** `duncederby-prototype` now builds `release`, which was created at the commit play ran.
+  Saving the branch, `APP_ENV` and `PUBLIC_URL` restarted nothing: the same container, the same commit,
+  its open room still there, every other variable and every other stack unchanged.
+- **`npm run deploy:play` without `--yes`** showed the move and refused it, because a room was open on
+  play. Nothing was changed.
+- **The commands' rules** (`scripts/deploy.test.ts`): every refusal, `--force`, `--rollback`, an unfinished
+  deploy, and that nothing but the right stack is ever asked to change, against a stand-in for git
+  and Portainer.
+- **The marker and the header:** on every page of dev and on none of play, in the tests and in a
+  browser; on a phone the marker is clear of Confirm and lets presses through.
+- **Through the proxy:** pages, WebSocket and long polling answer on both public names.
+
+## Not verified
+
+- **A real deploy of play,** forward or back. It has only been run as a preview and in the tests.
+- **Play with its new settings.** The version play runs is from before `APP_ENV`, so its `/health` names
+  no environment yet, and `PUBLIC_URL` is saved but not in use. Both start with play's first deploy.
+- **Signing in on the public names,** and a whole game through them.
 
 # The painted Party TV for Half Baked (polish round 1)
 

@@ -90,4 +90,4 @@ moves only when told to.
 | 5 | `npm run deploy:dev` and `npm run deploy:play`; `npm run deploy` as an alias | done |
 | 6 | No host port or volume name in docs/verification.md; the working tree searched | done |
 | 7 | README and CLAUDE.md: both deploys from the text alone | done |
-| 8 | Verified: tests, `deploy:dev` for real, `deploy:play` without `--yes`, both `/health` routes | todo |
+| 8 | Verified: tests, `deploy:dev` for real, `deploy:play` without `--yes`, both `/health` routes | done |
