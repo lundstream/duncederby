@@ -85,9 +85,9 @@ moves only when told to.
 |---|------|--------|
 | 1 | How the existing stack is defined and found; two stacks told apart by name | done |
 | 2 | `APP_ENV`: `/health`, the DEV marker on every page, the noindex header; no feature switched | done |
-| 3 | The dev stack `duncederby-dev`, healthy with the expected commit | todo |
-| 4 | The play stack: `release` at the running commit, `APP_ENV`, `PUBLIC_URL`; nothing deployed | todo |
-| 5 | `npm run deploy:dev` and `npm run deploy:play`; `npm run deploy` as an alias | todo |
-| 6 | No host port or volume name in docs/verification.md; the working tree searched | todo |
-| 7 | README and CLAUDE.md: both deploys from the text alone | todo |
+| 3 | The dev stack `duncederby-dev`, healthy with the expected commit | done |
+| 4 | The play stack: `release` at the running commit, `APP_ENV`, `PUBLIC_URL`; nothing deployed | done |
+| 5 | `npm run deploy:dev` and `npm run deploy:play`; `npm run deploy` as an alias | done |
+| 6 | No host port or volume name in docs/verification.md; the working tree searched | done |
+| 7 | README and CLAUDE.md: both deploys from the text alone | done |
 | 8 | Verified: tests, `deploy:dev` for real, `deploy:play` without `--yes`, both `/health` routes | todo |

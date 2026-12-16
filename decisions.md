@@ -604,7 +604,8 @@ The contract did not change in this item. The foundation gained:
   image locally before deploying.
 - **`npm run deploy` finds the stack by this repository's git URL, not by a name or an id,** so
   nothing about the server needs to be in the repository, and a stack of another repository (the
-  lab's, the landing page's) can never match. Exactly one match or it stops.
+  lab's, the landing page's) can never match. Exactly one match or it stops. *Superseded: see "Two
+  environments: dev and play" below.*
 - **It never changes the stack's settings: every environment variable goes back exactly as it was
   (compared again afterwards), automatic updates must be off before and after, and the reference
   must be main.** A non-empty `ROUND_MS` on the stack stops it, because that variable now overrides
@@ -859,3 +860,44 @@ repository, as two Portainer stacks: `duncederby-dev` and `duncederby-prototype`
 - **Each environment has its own image tag (`duncederby:dev`, `duncederby:play`).** Both stacks build on
   the same Docker host, and with one shared tag the later build would have replaced the image the
   other stack's name points to.
+
+### The two stacks
+
+- **Play keeps the old stack and its name, `duncederby-prototype`.** Portainer uses a stack's name as the
+  compose project, which names the container and the log volume; a rename means a new project with
+  an empty volume. The name is seen by nobody who plays.
+- **Play builds the branch `release`, created at the commit play already ran,** so the change of branch
+  deployed nothing. The new branch, `APP_ENV` and `PUBLIC_URL` were saved on the stack without a
+  redeploy (the container, its open room and its other variables were compared before and after). They
+  take effect with play's first deploy.
+- **Dev has its own tokens, volume and image.** Nothing tried on dev can reach play's log or sign in to
+  play.
+
+### The commands
+
+- **A stack is found by the repository's git URL and its exact name together, and must then be what it
+  should be:** its own branch, automatic updates off, its own `APP_ENV`. Portainer keeps stack names
+  unique, the git URL keeps out a stack of another repository with a copied name, and `APP_ENV`
+  catches two stacks that were mixed up. The names are in the repository now; host ports, addresses
+  and ids are not.
+- **The commit for play is the one dev reports at that moment,** not the newest on main: what was tried
+  is what is shipped. A commit can be named, but then dev must report the same one.
+- **Without `--yes` the command is the preview,** with every reason against it at once. There is no
+  question to answer, so it behaves the same in a script and for an agent.
+- **npm in PowerShell keeps dashed flags for itself,** so every option also works as a plain word
+  (`npm run deploy:play yes`). A `--yes` or `--force` that npm swallowed is never taken as given, only
+  pointed out, because npm's own configuration could hold it for good; a swallowed `--dry-run`
+  counts, because doing less is always safe.
+- **`release` moves before the redeploy, with an ordinary push** that git itself refuses unless it goes
+  forward. If the redeploy then fails, play still runs the old commit and the same command finishes
+  the job.
+- **A rollback does not ask dev.** The brief's "refuses when dev does not report the commit" cannot hold
+  there, since dev has moved on; a rollback is also what one needs when dev is broken. It needs the
+  commit by name, only goes to a commit `release` has passed, and rewrites the branch only from
+  exactly where it was seen (`--force-with-lease`).
+- **Open rooms come from `/health`, which already counted them** (`rooms`: a number, nothing about who is
+  in them). Rooms are counted until they expire, 6 hours after the last activity, so an abandoned
+  room blocks a deploy until then or until `--force`. A play that does not answer counts as unknown,
+  and needs `--force` too.
+- **Play's check accepts a version that names no environment** (from before `APP_ENV`), as unset means
+  play; otherwise a rollback to one could never report success.

@@ -377,10 +377,9 @@ names, API keys and private keys, and for committed screenshots, traces, logs, e
 at 3e1cc60.
 
 The Git stack `duncederby-prototype` on the Portainer server builds from `main` (the build ran the
-whole test suite on the server, 81 s), publishes host port 8097, keeps the event log in the named
-volume `duncederby-prototype_duncederby-data`, has `ORGANIZER_TOKEN` and `ADMIN_TOKEN` generated
-and set only in the stack's environment, `PUBLIC_URL` empty, and automatic updates off. The
-container became healthy.
+whole test suite on the server, 81 s), keeps the event log in a named volume of its own, has
+`ORGANIZER_TOKEN` and `ADMIN_TOKEN` generated and set only in the stack's environment,
+`PUBLIC_URL` empty, and automatic updates off. The container became healthy.
 
 Through the server port (the tokens read from the stack's environment in memory, never printed):
 

@@ -34,6 +34,7 @@ visibility setting are written to disk.
 | `docs/graphic-profile.md` | The graphic profile (copied from the landing repository, game notes at the end). |
 | `docs/adding-a-game.md` | Adding, trying, showing, hiding and deleting a game. |
 | `docs/verification.md` | What was verified and what could not be. |
+| `scripts/deploy.ts` | The two deploys; their rules in `scripts/lib/deploy-rules.ts`, their steps in `scripts/lib/deploy-run.ts`. |
 | `docs/reference/` | Source art (git- and docker-ignored). Never ship it, never commit it. |
 | `decisions.md` | Every decision the prompts did not settle, with the reason. |
 | `plan.md` | Work items and their status. |
@@ -53,10 +54,32 @@ See README.md for the full list. The everyday ones:
 | `npm run sim -- 50` | A full game with 50 simulated viewers over real sockets. |
 | `npm run rehearse -- --room <CODE> --viewers 8` | Test bots in a Rehearsal room (see the README). |
 | `npm run new-game -- <id>` | Scaffold a working game in `games/<id>/` (docs/adding-a-game.md). |
-| `npm run deploy` | Redeploy the Portainer stack from the pushed main and wait for `/health` to report that commit (README, "Deploy"). Credentials only from the Windows user environment. |
+| `npm run deploy:dev` | Redeploy dev (`duncederby-dev`) from the pushed main and wait for its `/health`. `npm run deploy` is the same. `npm run deploy:dev dry-run` only checks. |
+| `npm run deploy:play` | Show what would move play (`duncederby-prototype`) to the commit dev runs. Changes nothing without `yes`. |
 
 On this Windows machine run Vitest from PowerShell after `Set-Location 'C:\Dev\duncederby'`
 (a lowercase `c:\` working directory breaks Vitest 5).
+
+## Deploying
+
+Two environments from this repository: dev (dev.duncederby.com, builds `main`) and play
+(play.duncederby.com, builds `release`). README, "Deploy", has the whole procedure.
+
+```powershell
+git push origin main            # then dev:
+npm run deploy:dev
+npm run deploy:play             # what play would get; changes nothing
+npm run deploy:play yes         # go ahead
+npm run deploy:play rollback <commit> yes
+```
+
+- **Play moves only when the person asks for it in that session.** `deploy:dev` needs a go-ahead too
+  unless the task includes it. Never use `force` or `rollback` on your own judgement.
+- Touch only these two stacks, and only through these commands. Credentials come from
+  `PORTAINER_URL` and `PORTAINER_TOKEN` in the Windows user environment; never print them, the server's
+  address or a host port.
+- `APP_ENV` (`dev` or `play`, unset means play) says which environment a server is. Switch
+  developer features by it, never by the host name.
 
 ## Hard rules
 

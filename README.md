@@ -284,31 +284,108 @@ The compose file passes `ORGANIZER_TOKEN`, `ADMIN_TOKEN` and `PUBLIC_URL` from t
 (an `.env` file next to it, never committed, or the stack's environment). The image runs the
 tests, builds the client and starts the server. The event log, the solo store and the visibility
 setting are kept in the `duncederby-data` volume (`/data` in the container). Health check:
-`GET /health`, which also reports the commit the image was built from (`commit`): the build reads
+`GET /health`, which also reports the environment (`environment`) and the commit the image was built from (`commit`): the build reads
 it from the repository's `.git/HEAD` and refs (the only part of `.git` the build context lets
 through), or from the `BUILD_COMMIT` build argument when there is no `.git`.
 
 ## Deploy
 
-The game runs as a Portainer stack built from this repository's git URL (main), with automatic
-updates off on purpose: rooms live in memory, so a redeploy ends running sessions.
+There are two environments, both built from this repository by Portainer, each as its own stack:
 
-```sh
-git push origin main
-npm run deploy                  # or: npm run deploy -- --dry-run (every check, no redeploy)
+| | dev | play |
+|---|---|---|
+| Address | https://dev.duncederby.com | https://play.duncederby.com |
+| What it is for | Testing, with server-run bots. Every page carries a "DEV" marker. | The product. |
+| Stack | `duncederby-dev` | `duncederby-prototype` |
+| Builds the branch | `main` | `release` |
+| Moves | With every `npm run deploy:dev` | Only with `npm run deploy:play` and `--yes` |
+| `APP_ENV` | `dev` | `play` |
+
+Each stack has its own tokens, its own log volume and its own image. Automatic updates are off on
+both, on purpose: rooms live in memory, so a redeploy ends the rooms that are open.
+
+### Once, on the computer that deploys
+
+The commands talk to Portainer with two variables from the Windows user environment (on other
+systems: the process environment). They are never read from a file and never printed. In PowerShell,
+with your own values:
+
+```powershell
+[Environment]::SetEnvironmentVariable('PORTAINER_URL', 'https://portainer.example.com', 'User')
+[Environment]::SetEnvironmentVariable('PORTAINER_TOKEN', '<an access token from Portainer, My account>', 'User')
 ```
 
-`npm run deploy` reads `PORTAINER_URL` and `PORTAINER_TOKEN` from the Windows user environment
-(elsewhere: the process environment), never from a file, and never prints them or anything that
-names the server. It checks that HEAD is on main, committed and pushed; finds the one stack built
-from this repository's git URL (no other stack is touched); checks that it builds main and has
-automatic updates off; stops if the stack sets `ROUND_MS` (it would override every game's round
-length); redeploys it from git with its environment variables exactly as they are (it prints their
-names only) plus one it manages, `BUILD_COMMIT`, set to the commit it deploys (Portainer's checkout
-has no `.git`, so this build argument is how the image learns its commit); checks again that the
-environment and the update setting did not change; and waits
-until `/health` on the server's port (or `PUBLIC_URL`) reports the pushed commit. The image build
-runs every test first, so it takes a few minutes.
+### Dev
+
+Commit, push, deploy:
+
+```powershell
+git push origin main
+npm run deploy:dev
+```
+
+The command checks that HEAD is `main`, committed and pushed, redeploys `duncederby-dev`, and waits until
+`/health` there reports the pushed commit and the environment `dev`. The image build runs every test
+first, so it takes a minute or two. To see every check without a deploy:
+
+```powershell
+npm run deploy:dev dry-run
+```
+
+`npm run deploy` does the same as `npm run deploy:dev` and says so.
+
+### Play
+
+Play gets the commit that dev runs, once you have tried it there. First look:
+
+```powershell
+npm run deploy:play
+```
+
+This changes nothing. It prints `play: <old commit> to <new commit>`, the commits that are new to
+play, and everything that stands in the way. Then, to go ahead:
+
+```powershell
+npm run deploy:play yes
+```
+
+It moves the branch `release` forward to that commit, redeploys `duncederby-prototype` and waits
+until `/health` there reports the commit and the environment `play`. It refuses when
+
+- the working tree has uncommitted changes,
+- the commit is not on `main`,
+- dev does not report that commit as healthy right now,
+- `release` would move backwards,
+- rooms are open on play. Wait for them, or end them on purpose with `npm run deploy:play yes force`.
+  A room that everyone has left still counts until it expires, after 6 hours without activity.
+
+A commit can be named, `npm run deploy:play <commit>`; it must still be the one dev reports. If a
+deploy stops after `release` has moved, run the same command again: it finishes the redeploy.
+
+**Going back.** Name the commit to return to. It must be one `release` has already passed; dev is not
+asked, so this works even when dev is down:
+
+```powershell
+git log --oneline origin/release
+npm run deploy:play rollback <commit>
+npm run deploy:play rollback <commit> yes
+```
+
+The options are written as words here because npm in PowerShell keeps dashed flags for itself. In
+other shells the usual form works too: `npm run deploy:play -- --yes`, `--force`,
+`--rollback <commit>`, and `npm run deploy:dev -- --dry-run`.
+
+### What the commands do and do not touch
+
+They find a stack by this repository's git URL **and** its exact name, and stop unless it builds the
+branch above, has automatic updates off and has the right `APP_ENV`. No other stack is ever changed.
+Every variable goes back exactly as it was, except `BUILD_COMMIT`, which they set to the commit they
+deploy (Portainer's checkout has no `.git`, so this is how the image learns its commit). They stop
+if a stack sets `ROUND_MS`, which would override every game's round length. Messages never name the
+server, a host port or a token.
+
+Variables are changed in Portainer, on the stack. A saved variable takes effect with that stack's
+next deploy, not before.
 
 ## Verification
 

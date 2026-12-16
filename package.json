@@ -32,7 +32,9 @@
     "verify:rehearse": "node --experimental-strip-types --no-warnings scripts/verify-rehearse.mjs",
     "verify:games": "node --experimental-strip-types --no-warnings scripts/verify-games.mjs",
     "new-game": "node --experimental-strip-types --no-warnings scripts/new-game.ts",
-    "deploy": "node --experimental-strip-types --no-warnings scripts/deploy.ts"
+    "deploy": "node --experimental-strip-types --no-warnings scripts/deploy.ts alias",
+    "deploy:dev": "node --experimental-strip-types --no-warnings scripts/deploy.ts dev",
+    "deploy:play": "node --experimental-strip-types --no-warnings scripts/deploy.ts play"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",
