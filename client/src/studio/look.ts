@@ -52,8 +52,11 @@ const OUT: ReadonlySet<Phase> = new Set<Phase>(['revealed', 'finished'])
 /** A page that comes to a result waits this long for the art (ms, from its first snapshot). */
 export const LOAD_WAIT_MS = 6000
 
-/** An age (ms) past every beat of any reveal: what a page that missed the reveal is given instead of its real age. */
-export const SETTLED_MS = 6000
+/**
+ * An age (ms) past every beat of any reveal: what a page that missed the reveal is given instead of its real age.
+ * A game's reveal may play a task in real time first (a roll of up to 8 s), so this is well past the longest.
+ */
+export const SETTLED_MS = 20_000
 
 export interface Scene {
   key: string

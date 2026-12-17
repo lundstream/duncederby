@@ -12,13 +12,13 @@
  * repeat or cancel.
  */
 import type { StudioBoard, StudioCues, StudioHook, StudioReveal } from '../../client/src/kit/contract.ts'
-import { backing, chalk, chalkWidth, chip, fitLabel, fitSize, ordinal, STUDIO_INK } from '../../client/src/kit/painted.ts'
+import { chalk, chalkWidth, chip, STUDIO_INK } from '../../client/src/kit/painted.ts'
+import { CALL_MARKS, drawCallouts, drawMark, drawSummary, drawTable, type Mark, VERDICT_INK as INK } from '../../client/src/kit/painted-verdict.ts'
 import { type Cake, generateCake } from './cake.ts'
 import { drawPaintedCake } from './painted-cake.ts'
 import { boundaryX, type CakeTransform, cakeTransform } from './painted-geometry.ts'
 import {
   calledOut,
-  calloutNames,
   type CutGroup,
   cutGroups,
   outcomeWords,
@@ -50,78 +50,6 @@ function cakeOf(task: unknown): Cake {
 /** The cake's place: the middle of the board left of the right column, at the pixel stage's own cell size. */
 export function cakeOn(board: StudioBoard, cake: Pick<Cake, 'width' | 'height'>): CakeTransform {
   return cakeTransform(cake, (board.x + board.aside.x) / 2, board.y + board.h / 2, board.cell)
-}
-
-/* ---------- Marks: the same shape on the cake, in the table and in the words below ---------- */
-
-type Mark = 'closest' | 'furthest' | 'best' | 'disc' | 'square' | 'cross' | 'ring' | 'frame' | 'bar'
-
-/** Tells the lines of one batch of names apart. None of them is a number or one of the verdict's marks. */
-const CALL_MARKS: readonly Mark[] = ['disc', 'square', 'cross', 'ring', 'frame', 'bar']
-
-const INK = { closest: STUDIO_INK.success, furthest: STUDIO_INK.danger, calling: STUDIO_INK.accent } as const
-
-/** One mark, `r` from its middle to its edge, with a dark outline so it reads on the plate and on the board. */
-function drawMark(ctx: Ctx, mark: Mark, x: number, y: number, r: number, color: string): void {
-  const path = (grow: number): void => {
-    const s = r + grow
-    ctx.beginPath()
-    const poly = (points: ReadonlyArray<readonly [number, number]>): void => {
-      points.forEach(([px, py], i) => (i ? ctx.lineTo(x + px * s, y + py * s) : ctx.moveTo(x + px * s, y + py * s)))
-      ctx.closePath()
-    }
-    if (mark === 'closest')
-      poly([
-        [0, -1],
-        [1, 0.85],
-        [-1, 0.85],
-      ])
-    else if (mark === 'furthest')
-      poly([
-        [0, 1],
-        [1, -0.85],
-        [-1, -0.85],
-      ])
-    else if (mark === 'best')
-      poly([
-        [0, -1.1],
-        [0.95, 0],
-        [0, 1.1],
-        [-0.95, 0],
-      ])
-    else if (mark === 'cross')
-      poly([
-        [-0.36, -1],
-        [0.36, -1],
-        [0.36, -0.36],
-        [1, -0.36],
-        [1, 0.36],
-        [0.36, 0.36],
-        [0.36, 1],
-        [-0.36, 1],
-        [-0.36, 0.36],
-        [-1, 0.36],
-        [-1, -0.36],
-        [-0.36, -0.36],
-      ])
-    else if (mark === 'bar') ctx.rect(x - s, y - s * 0.42, s * 2, s * 0.84)
-    else if (mark === 'square' || mark === 'frame') ctx.rect(x - s * 0.88, y - s * 0.88, s * 1.76, s * 1.76)
-    else ctx.arc(x, y, s, 0, Math.PI * 2)
-  }
-  ctx.save()
-  ctx.lineJoin = 'round'
-  path(0)
-  ctx.lineWidth = Math.max(2, r * 0.5)
-  ctx.strokeStyle = STUDIO_INK.outline
-  ctx.stroke()
-  ctx.fillStyle = color
-  ctx.fill()
-  if (mark === 'ring' || mark === 'frame') {
-    path(-r * 0.5)
-    ctx.fillStyle = STUDIO_INK.outline
-    ctx.fill()
-  }
-  ctx.restore()
 }
 
 /* ---------- The lines on the cake ---------- */
@@ -369,157 +297,6 @@ function drawTags(ctx: Ctx, t: CakeTransform, board: StudioBoard, tags: readonly
     }
     if (worded && g.text) chalk(ctx, g.text, x - r + 3 * u, y, size, { baseline: 'middle', color: g.color, outline: 0 })
   })
-}
-
-/* ---------- The right column: the names being called out, then the table ---------- */
-
-/** The names of this beat alone, always from the top of the column, in the order of their lines on the cake. */
-function drawCallouts(ctx: Ctx, board: StudioBoard, lines: readonly CutGroup[]): void {
-  const u = board.unit
-  const { x, y, w, h } = board.aside
-  const { names, more } = calloutNames(lines)
-  const count = names.length + (more ? 1 : 0)
-  const step = Math.min(66 * u, h / Math.max(1, count))
-  const size = Math.min(64 * u, step)
-  const r = 15 * u
-  const left = x + r * 2 + 16 * u
-  names.forEach((n, i) => {
-    const cy = y + 18 * u + step * (i + 0.5)
-    drawMark(ctx, CALL_MARKS[n.line % CALL_MARKS.length] as Mark, x + r + 2 * u, cy, r, INK.calling)
-    const s = fitSize(ctx, n.name, size, x + w - left, size * 0.7)
-    chalk(ctx, fitLabel(ctx, n.name, s, x + w - left), left, cy, s, { baseline: 'middle', color: INK.calling })
-  })
-  if (more) chalk(ctx, `+${more} more`, left, y + 18 * u + step * (names.length + 0.5), size * 0.8, { baseline: 'middle', color: STUDIO_INK.chalkMuted })
-}
-
-/**
- * The overall table after this round, in the server's order: Overall, Player, Round, Total. A winner of the
- * round has the closest cut's mark in the Round column; the overall leader has a filled place.
- * Without a certain join there is no Round column at all.
- */
-function drawTable(ctx: Ctx, board: StudioBoard, table: Table): void {
-  const u = board.unit
-  const x0 = board.aside.x - 2 * u
-  const x1 = board.x + board.w - 9 * u
-  const y = board.aside.y
-  const headSize = 28 * u
-  const headH = 36 * u
-  const lines = Math.max(8, table.rows.length + (table.more ? 1 : 0))
-  const step = (board.aside.h - headH) / lines
-  const gap = 12 * u
-  const head = { place: 'Overall', round: 'Round', total: 'Total' }
-  const markW = (size: number): number => size * 0.52
-  const widest = (texts: readonly string[], size: number): number => Math.max(0, ...texts.map((s) => chalkWidth(ctx, s, size)))
-  const columns = (size: number) => {
-    const place = Math.max(
-      widest([head.place], headSize),
-      widest(
-        table.rows.map((r) => ordinal(r.place)),
-        size * 0.9,
-      ) +
-        14 * u,
-    )
-    const total = Math.max(
-      widest([head.total], headSize),
-      widest(
-        table.rows.map((r) => r.total),
-        size,
-      ),
-    )
-    const round = table.joined
-      ? Math.max(
-          widest([head.round], headSize),
-          widest(
-            table.rows.map((r) => r.round?.points ?? ''),
-            size,
-          ) + markW(size),
-        )
-      : 0
-    const name = x1 - x0 - place - total - round - gap * (table.joined ? 3 : 2)
-    return { place, name, round, total }
-  }
-  // The largest size at which every ordinary name fits; a single very wide name is fitted on its own.
-  let size = Math.min(step * 0.98, 52 * u)
-  const wanted = (s: number): number =>
-    Math.min(
-      5.1 * s,
-      widest(
-        table.rows.map((r) => r.label),
-        s,
-      ),
-    )
-  while (size > 36 * u && wanted(size) > columns(size).name) size -= 1
-  const c = columns(size)
-  const xName = x0 + c.place + gap
-  const xRound = x1 - c.total - gap
-  const headY = y + headH * 0.42
-  const heading = (text: string, at: number, align: CanvasTextAlign): void => {
-    chalk(ctx, text, at, headY, headSize, { align, baseline: 'middle', color: STUDIO_INK.chalkMuted })
-  }
-  heading(head.place, x0, 'left')
-  heading('Player', xName, 'left')
-  if (table.joined) heading(head.round, xRound, 'right')
-  heading(head.total, x1, 'right')
-  table.rows.forEach((row, i) => {
-    const cy = y + headH + step * (i + 0.5)
-    const place = ordinal(row.place)
-    const placeSize = size * 0.9
-    const pw = chalkWidth(ctx, place, placeSize)
-    if (row.leader) {
-      ctx.save()
-      ctx.fillStyle = STUDIO_INK.chalk
-      ctx.strokeStyle = STUDIO_INK.outline
-      ctx.lineWidth = 3 * u
-      ctx.beginPath()
-      ctx.roundRect(x0, cy - size * 0.43, pw + 14 * u, size * 0.86, 6 * u)
-      ctx.stroke()
-      ctx.fill()
-      ctx.restore()
-      chalk(ctx, place, x0 + 7 * u, cy, placeSize, { baseline: 'middle', color: STUDIO_INK.outline, outline: 0 })
-    } else chalk(ctx, place, x0 + 7 * u, cy, placeSize, { baseline: 'middle', color: STUDIO_INK.chalkMuted })
-    const s = fitSize(ctx, row.label, size, c.name, size * 0.62)
-    chalk(ctx, fitLabel(ctx, row.label, s, c.name), xName, cy, s, { baseline: 'middle' })
-    if (row.round) {
-      const color = row.round.winner ? INK.closest : row.round.missing ? STUDIO_INK.chalkMuted : STUDIO_INK.chalk
-      const w = chalk(ctx, row.round.points, xRound, cy, size, { align: 'right', baseline: 'middle', color })
-      if (row.round.winner) drawMark(ctx, 'closest', xRound - w - markW(size) * 0.62, cy, size * 0.24, INK.closest)
-    }
-    chalk(ctx, row.total, x1, cy, size, { align: 'right', baseline: 'middle' })
-  })
-  if (table.more)
-    chalk(ctx, `+${table.more} more`, xName, y + headH + step * (table.rows.length + 0.5), size * 0.9, { baseline: 'middle', color: STUDIO_INK.chalkMuted })
-}
-
-/* ---------- The stage floor: the round in words ---------- */
-
-/**
- * The reserved place for the outcome of the round: who was closest, who was furthest, who made no cut. One
- * quiet dark plate lies under all of it, so the red line reads on the orange floor as well as the green one.
- */
-function drawSummary(ctx: Ctx, board: StudioBoard, summary: Summary): void {
-  const u = board.unit
-  const c = board.caption
-  const cx = c.x + c.w / 2
-  let y = c.y + 4 * u
-  const placed = summary.lines.map((line) => {
-    const small = line.kind === 'missing'
-    const mark: Mark | null = line.kind === 'closest' || line.kind === 'furthest' ? line.kind : null
-    const most = (small ? 42 : summary.lines.length === 1 ? 66 : 56) * u
-    const room = c.w - (mark ? 44 * u : 0)
-    const size = fitSize(ctx, line.text, most, room, 34 * u)
-    const w = chalkWidth(ctx, line.text, size)
-    const cy = y + size * 0.5
-    const color = mark ? INK[mark] : small ? STUDIO_INK.chalkMuted : STUDIO_INK.chalk
-    y += size * 0.94 + 4 * u
-    return { text: line.text, mark, size, w, cy, left: cx - w / 2 + (mark ? 18 * u : 0), color }
-  })
-  if (placed.length === 0) return
-  const plateW = Math.max(...placed.map((p) => p.w + (p.mark ? 44 * u : 0))) + 44 * u
-  backing(ctx, cx - plateW / 2, c.y - 8 * u, plateW, y - c.y + 12 * u, 12 * u)
-  for (const p of placed) {
-    if (p.mark) drawMark(ctx, p.mark, p.left - 26 * u, p.cy, 14 * u, p.color)
-    chalk(ctx, p.text, p.left, p.cy, p.size, { baseline: 'middle', color: p.color })
-  }
 }
 
 /* ---------- One frame ---------- */
