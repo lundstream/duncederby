@@ -878,6 +878,43 @@ try {
       'blocked art: the pixel stage shows the code',
     )
   })
+
+  await part('testgame', async () => {
+    // Dev: "Test a game" offers one game for 1, 3 or 10 rounds in place of the pack.
+    const tv = await tvPage()
+    const phone = await phonePage()
+    const code = await startOnTv(dev, tv)
+    await phone.goto(`${dev.base}/pair/${code}`)
+    await unlock(phone)
+    check((await visible(phone, '#test-row')) && !(await visible(phone, '#test-pick')), 'dev: the set-up has "Test a game", off until it is switched on')
+    await press(phone, '#test')
+    check((await visible(phone, '#test-pick')) && !(await visible(phone, '#pack')), 'dev: switched on, a game and its rounds take the place of the pack')
+    const offered = await phone.evaluate<string>('[...document.querySelectorAll("#test-game option")].map((o) => o.value + "=" + o.textContent).join("|")')
+    check(offered.includes('hold-my-chalk=Hold My Chalk') && offered.includes('half-baked=Half Baked'), 'dev: every game a party can play is offered', offered)
+    await phone.evaluate(`(() => {
+      const s = document.getElementById('test-game')
+      s.value = 'hold-my-chalk'
+      document.querySelector('input[name="test-rounds"][value="1"]').click()
+      return ''
+    })()`)
+    await note('test a game', phone)
+    const room = await openTheLobby(phone, 'Mia')
+    await waitLive(tv, 'Join the party')
+    const lobby = await live(tv)
+    check(
+      lobby.includes('Hold My Chalk · 1 round.') && dev.server.registry.get(room)?.playlist.join() === 'hold-my-chalk',
+      'dev: the TV lobby names the game and one round',
+      lobby,
+    )
+    // Play: no switch, and nothing about it in the page.
+    const tv2 = await tvPage()
+    const phone2 = await phonePage()
+    const code2 = await startOnTv(play, tv2)
+    await phone2.goto(`${play.base}/pair/${code2}`)
+    await unlock(phone2)
+    const page = await phone2.evaluate<string>('document.documentElement.outerHTML')
+    check(!/test-row|Test a game|test-game/.test(page), 'play: the set-up has no "Test a game", not even hidden in the page')
+  })
 } finally {
   await closeBrowsers()
   await play.stop()

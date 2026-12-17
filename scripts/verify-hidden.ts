@@ -12,7 +12,8 @@
  * the same in both runs; the reveal must differ. The primary check (every message the server sends)
  * is server/src/hidden-info.test.ts.
  *
- * Then the same question for the painted Party TV (lib/hidden-party.ts), compared as whole
+ * Then the same question for the Party TV (lib/hidden-party.ts): Half Baked painted, Hold My Chalk painted and on
+ * the pixel stage, compared as whole
  * screenshots with text, markup, accessibility tree and requests.
  */
 import { mkdirSync } from 'node:fs'
@@ -131,7 +132,15 @@ for (const key of ['open', 'closed', 'reloaded', 'reconnected']) {
 const differs = a.revealed !== b.revealed
 if (!differs) failed++
 console.log(`${differs ? 'PASS' : 'FAIL'}  the reveal differs (the comparison can see a difference): ${a.revealed} / ${b.revealed}`)
-for (const r of await partyHiddenCheck(clientDir)) {
+// Half Baked on the painted TV, then Hold My Chalk on the painted TV and on the pixel stage (its fallback).
+const runs = [
+  { game: 'half-baked', look: 'painted' },
+  { game: 'hold-my-chalk', look: 'painted' },
+  { game: 'hold-my-chalk', look: 'pixel' },
+] as const
+const results = []
+for (const o of runs) results.push(...(await partyHiddenCheck(clientDir, o)))
+for (const r of results) {
   if (!r.ok) failed++
   console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}`)
 }

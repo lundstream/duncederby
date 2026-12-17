@@ -14,14 +14,14 @@ function wobble(rng: Rng): number {
 
 const clamp01 = (n: number): number => Math.max(0, Math.min(1, n))
 
-/** How far short of the edge a bot of this skill aims, in mm, before its own variety: 8 at skill 1, 160 at skill 0. */
+/** How far short of the edge a bot of this skill aims, in mm, before its own variety: 6 at skill 1, 96 at skill 0. */
 export function aimShort(skill: number): number {
-  return 8 + (1 - clamp01(skill)) * 152
+  return 6 + (1 - clamp01(skill)) * 90
 }
 
-/** The spread of a bot's timing in ms: 35 at skill 1, 255 at skill 0. */
+/** The spread of a bot's timing in ms: 35 at skill 1, 275 at skill 0. */
 export function timingSpread(skill: number): number {
-  return 35 + (1 - clamp01(skill)) * 220
+  return 35 + (1 - clamp01(skill)) * 240
 }
 
 /** The press a bot makes, from the desk's seed, its own seed and its skill. */

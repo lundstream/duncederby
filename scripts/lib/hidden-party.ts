@@ -23,6 +23,9 @@ const W = 1920
 const H = 1080
 /** The clock's digits on the board at 1920 x 1080. */
 const CLOCK = { x: 1120, y: 196, w: 290, h: 208 }
+/** The pixel stage's seconds, top right, at six device pixels per virtual pixel. */
+const PIXEL_CLOCK = { x: 1700, y: 0, w: 220, h: 196 }
+const clockOf = (look: 'painted' | 'pixel'): typeof CLOCK => (look === 'pixel' ? PIXEL_CLOCK : CLOCK)
 
 interface Seen {
   png: PNG
@@ -59,7 +62,17 @@ function colors(p: PNG): number {
   return set.size
 }
 
-async function run(which: 'a' | 'b', clientDir: string): Promise<{ seen: Record<string, Seen>; results: Result[] }> {
+/** The game a run plays and the look the TV is asked for. */
+export interface HiddenRun {
+  game: 'half-baked' | 'hold-my-chalk'
+  look: 'painted' | 'pixel'
+}
+
+async function run(
+  which: 'a' | 'b',
+  clientDir: string,
+  o: HiddenRun = { game: 'half-baked', look: 'painted' },
+): Promise<{ seen: Record<string, Seen>; results: Result[] }> {
   const ws = { transports: ['websocket' as const] }
   let seq = 991
   const server = await createGameServer(
@@ -89,7 +102,7 @@ async function run(which: 'a' | 'b', clientDir: string): Promise<{ seen: Record<
   const seen: Record<string, Seen> = {}
   const results: Result[] = []
   const look = async (step: string): Promise<Seen> => {
-    const file = `.verify/hidden-party-${which}-${step}.png`
+    const file = `.verify/hidden-party-${o.game}-${o.look}-${which}-${step}.png`
     await page.screenshot(file)
     const tree = (await page.send('Accessibility.getFullAXTree')) as { nodes: Array<{ ignored: boolean; role?: { value: string }; name?: { value: string } }> }
     const clockless = (s: string): string => s.replaceAll(server.url, '').replace(/\d+ s left/g, 'N s left')
@@ -110,10 +123,11 @@ async function run(which: 'a' | 'b', clientDir: string): Promise<{ seen: Record<
     return s
   }
   const live = (words: string): Promise<void> => page.waitFor(`document.getElementById("live").textContent.includes(${JSON.stringify(words)})`, 8000)
-  const painted = (): Promise<void> => page.waitFor('document.getElementById("stage").dataset.look === "painted"', 8000)
+  const painted = (): Promise<void> => page.waitFor(`document.getElementById("stage").dataset.look === ${JSON.stringify(o.look)}`, 8000)
   try {
     await page.send('Accessibility.enable')
-    const created = await createRoom(server.url, ORGANIZER, 'measured', { preset: 'party', playlist: ['half-baked', 'half-baked'], names: true })
+    const created = await createRoom(server.url, ORGANIZER, 'measured', { preset: 'party', playlist: [o.game, o.game], names: true })
+    const stageUrl = `${server.url}/stage/${created.room}${o.look === 'pixel' ? '?look=pixel' : ''}`
     const host = await openHost(server.url, created.room, { secret: created.secret, token: 'c'.repeat(32) }, ws)
     sockets.push(host)
     await host.send(C2S.playToo, { name: 'Organizer' })
@@ -125,36 +139,42 @@ async function run(which: 'a' | 'b', clientDir: string): Promise<{ seen: Record<
     }
     sockets.push(...viewers)
     const before = new Set(server.io.sockets.sockets.keys())
-    await page.goto(`${server.url}/stage/${created.room}`)
+    await page.goto(stageUrl)
     await painted()
     await host.start()
     const open = await host.until((s) => s.phase === 'round-open', 5000)
     const round = open.game?.round
     if (!round) throw new Error('no round')
-    const cake = generateCake(round.seed)
-    const best = bestCut(cake).cut
-    const at = (off: number): number => Math.max(0, Math.min(cake.width, best + off))
-    // The same people lock in the same order at the same moments; only where they cut differs.
-    const [org, anna, bo, cid] = (which === 'a' ? [0, 4, -6, 11] : [30, -25, 0, -40]) as [number, number, number, number]
+    // The same people lock in the same order at the same moments; only where they cut, or when they pressed, differs.
+    const chalk = o.game === 'hold-my-chalk'
+    const cake = chalk ? null : generateCake(round.seed)
+    const best = cake ? bestCut(cake).cut : 0
+    const at = (off: number): number => (cake ? Math.max(0, Math.min(cake.width, best + off)) : off)
+    const [org, anna, bo, cid] = (
+      chalk ? (which === 'a' ? [3000, 6100, 4500, 9200] : [7400, 1800, 8800, 5200]) : which === 'a' ? [0, 4, -6, 11] : [30, -25, 0, -40]
+    ) as [number, number, number, number]
+    const lock = (v: ViewerClient, n: number) =>
+      chalk ? v.send(C2S.submit, { played: round.played, submission: { elapsedMs: n } }) : sendCut(v, round.played, at(n))
 
-    await sendCut(viewers[0] as ViewerClient, round.played, at(anna))
-    await host.cut(at(org))
-    await live('2 of 4 cut')
+    await lock(viewers[0] as ViewerClient, anna)
+    if (chalk) await host.submit({ elapsedMs: org })
+    else await host.cut(at(org))
+    await live(chalk ? '2 of 4 stopped' : '2 of 4 cut')
     await sleep(300)
     const first = await look('1-open-after-locks')
     await sleep(1600)
     const later = await look('1-open-later')
     results.push({
-      ok: differing(first.png, later.png, CLOCK) === 0 && differing(first.png, later.png, null) > 0,
+      ok: differing(first.png, later.png, clockOf(o.look)) === 0 && differing(first.png, later.png, null) > 0,
       name: `run ${which}: between two moments of the open round only the clock's digits change`,
     })
     results.push({
-      ok: first.look === 'painted' && colors(first.png) > 10_000,
-      name: `run ${which}: the painted picture is what is compared (${colors(first.png)} colors)`,
+      ok: first.look === o.look && (o.look === 'painted' ? colors(first.png) > 10_000 : colors(first.png) < 200),
+      name: `run ${which}: the ${o.look} picture is what is compared (${colors(first.png)} colors)`,
     })
 
-    await sendCut(viewers[1] as ViewerClient, round.played, at(bo))
-    await sendCut(viewers[2] as ViewerClient, round.played, at(cid))
+    await lock(viewers[1] as ViewerClient, bo)
+    await lock(viewers[2] as ViewerClient, cid)
     await host.until((s) => s.phase === 'round-closed', 5000)
     await live('Closed')
     await sleep(300)
@@ -167,7 +187,7 @@ async function run(which: 'a' | 'b', clientDir: string): Promise<{ seen: Record<
     await look('3-closed-after-stage-reconnect')
 
     // The TV is loaded again: pixels first, then the painting, because the round is closed.
-    await page.goto(`${server.url}/stage/${created.room}`)
+    await page.goto(stageUrl)
     await live('Closed')
     await painted()
     await sleep(300)
@@ -182,7 +202,8 @@ async function run(which: 'a' | 'b', clientDir: string): Promise<{ seen: Record<
     await sleep(500)
     await host.advance()
     await host.until((s) => s.phase === 'revealed', 5000)
-    await sleep(5500)
+    // Past every beat: a roll on the desk plays first.
+    await sleep(chalk ? 14_500 : 5500)
     await look('6-revealed')
     return { seen, results }
   } finally {
@@ -192,14 +213,16 @@ async function run(which: 'a' | 'b', clientDir: string): Promise<{ seen: Record<
   }
 }
 
-export async function partyHiddenCheck(clientDir: string): Promise<Result[]> {
-  const a = await run('a', clientDir)
-  const b = await run('b', clientDir)
+export async function partyHiddenCheck(clientDir: string, o: HiddenRun = { game: 'half-baked', look: 'painted' }): Promise<Result[]> {
+  const a = await run('a', clientDir, o)
+  const b = await run('b', clientDir, o)
+  const what = o.game === 'half-baked' && o.look === 'painted' ? '' : ` (${o.game}, ${o.look})`
+  const whatever = o.game === 'hold-my-chalk' ? 'whatever anyone pressed' : 'whatever anyone cut'
   const out = [...a.results, ...b.results]
   for (const step of ['1-open-after-locks', '2-closed', '3-closed-after-stage-reconnect', '4-closed-after-stage-reload', '5-closed-after-player-reconnect']) {
     const x = a.seen[step] as Seen
     const y = b.seen[step] as Seen
-    const pixels = differing(x.png, y.png, step.startsWith('1') ? CLOCK : null)
+    const pixels = differing(x.png, y.png, step.startsWith('1') ? clockOf(o.look) : null)
     const same = {
       screenshot: pixels === 0,
       text: x.text === y.text,
@@ -213,16 +236,16 @@ export async function partyHiddenCheck(clientDir: string): Promise<Result[]> {
     }
     const wrong = Object.entries(same).flatMap(([k, ok]) => (ok ? [] : [k]))
     out.push({
-      ok: wrong.length === 0 && x.look === 'painted' && y.look === 'painted',
-      name: `Party TV, ${step.slice(2).replaceAll('-', ' ')}: screenshot, text, markup, accessibility tree and requests are the same whatever anyone cut${wrong.length ? ` (differs: ${wrong.join(', ')}; ${pixels} pixels)` : ''}`,
+      ok: wrong.length === 0 && x.look === o.look && y.look === o.look,
+      name: `Party TV${what}, ${step.slice(2).replaceAll('-', ' ')}: screenshot, text, markup, accessibility tree and requests are the same ${whatever}${wrong.length ? ` (differs: ${wrong.join(', ')}; ${pixels} pixels)` : ''}`,
     })
   }
   const x = a.seen['6-revealed'] as Seen
   const y = b.seen['6-revealed'] as Seen
   out.push({
-    ok: differing(x.png, y.png, null) > 5000 && x.text !== y.text,
-    name: `Party TV, revealed: the results differ (${differing(x.png, y.png, null)} pixels), so the comparison can see a difference`,
+    ok: differing(x.png, y.png, null) > (o.look === 'pixel' ? 300 : 5000) && x.text !== y.text,
+    name: `Party TV${what}, revealed: the results differ (${differing(x.png, y.png, null)} pixels), so the comparison can see a difference`,
   })
-  out.push({ ok: x.requests === y.requests, name: 'Party TV, revealed: still the same requests, so no file depends on a result' })
+  out.push({ ok: x.requests === y.requests, name: `Party TV${what}, revealed: still the same requests, so no file depends on a result` })
   return out
 }
