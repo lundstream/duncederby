@@ -24,6 +24,28 @@ const CAPTION = { x: 430, y: 828, w: 960, h: 140 } as const
 
 const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
 
+/** Words broken into at most `maxLines` lines of at most `maxW`, at the largest size from `most` down to `least` that allows it. */
+export function wrapToFit(ctx: Ctx, text: string, maxW: number, maxLines: number, most: number, least: number): { lines: string[]; size: number } {
+  const wrapAt = (size: number): string[] => {
+    const out: string[] = []
+    let current = ''
+    for (const word of text.split(' ')) {
+      const next = current ? `${current} ${word}` : word
+      if (current && chalkWidth(ctx, next, size) > maxW) {
+        out.push(current)
+        current = word
+      } else current = next
+    }
+    if (current) out.push(current)
+    return out
+  }
+  for (let size = most; size > least; size -= 1) {
+    const lines = wrapAt(size)
+    if (lines.length <= maxLines && lines.every((l) => chalkWidth(ctx, l, size) <= maxW)) return { lines, size }
+  }
+  return { lines: wrapAt(least), size: least }
+}
+
 export function boardOf(choice: Pick<ScaleChoice, 'backingWidth' | 'deviceScale'>): StudioBoard {
   const u = choice.backingWidth / DESIGN_W
   const rect = (x: number, y: number, w: number, h: number) => ({ x: Math.round(x * u), y: Math.round(y * u), w: Math.round(w * u), h: Math.round(h * u) })
@@ -183,16 +205,24 @@ export class PartyStudio {
     this.indicator(ctx, board, `ROUND ${r.number} OF ${pv.rounds}`, board.aside.x)
     const x = board.aside.x
     const words = v.game?.words
+    let countAt = 520 * u
     if (r.open) {
       const secs = Math.ceil(v.timeLeft / 1000)
       chalk(ctx, String(secs), x - 6 * u, 196 * u, 224 * u, { color: secs <= 5 ? STUDIO_INK.danger : STUDIO_INK.chalk })
       const line = v.game?.facts.instruction ?? ''
-      chalk(ctx, line, x, 428 * u, fitSize(ctx, line, 84 * u, board.aside.w), { color: STUDIO_INK.chalk })
+      const one = fitSize(ctx, line, 84 * u, board.aside.w)
+      if (chalkWidth(ctx, line, one) <= board.aside.w) chalk(ctx, line, x, 428 * u, one, { color: STUDIO_INK.chalk })
+      else {
+        // A longer instruction goes on up to three lines, the count below it.
+        const { lines, size } = wrapToFit(ctx, line, board.aside.w, 3, 60 * u, 34 * u)
+        lines.forEach((l, i) => chalk(ctx, l, x, 404 * u + i * size * 1.02, size, { color: STUDIO_INK.chalk }))
+        countAt = Math.max(countAt, 404 * u + lines.length * size * 1.02 + 22 * u)
+      }
     } else {
       const line = `${capital(words?.entries ?? 'entries')} are in`
       chalk(ctx, line, x, 428 * u, fitSize(ctx, line, 84 * u, board.aside.w), { color: STUDIO_INK.chalk })
     }
-    chalk(ctx, `${v.lockedCount} of ${r.playerCount} ${words?.entered ?? 'in'}`, x, 520 * u, 62 * u, { color: STUDIO_INK.chalkMuted })
+    chalk(ctx, `${v.lockedCount} of ${r.playerCount} ${words?.entered ?? 'in'}`, x, countAt, 62 * u, { color: STUDIO_INK.chalkMuted })
   }
 
   /** The totals after this round, best first. */

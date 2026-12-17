@@ -11,7 +11,7 @@
 import { type PublicReveal, type StageSnapshot, roundTitle, tieLine } from '@duncederby/shared/protocol.ts'
 import { drawCastFigure } from '../common/cast-draw.ts'
 import type { QrMatrix } from '../common/qr.ts'
-import { type Pen, fill, fitScale, label, stamp, text } from '../common/stage-draw.ts'
+import { type Pen, fill, fitScale, label, stamp, text, textWidth } from '../common/stage-draw.ts'
 import type { GameClient, Mark, Rect, RoundPicture } from '../kit/contract.ts'
 import type { ScaleChoice } from '../profile/pixel-stage.ts'
 import { drawSprite } from '../profile/sprites/bank.ts'
@@ -95,6 +95,21 @@ export function renderStage(pen: Pen, v: StageView): void {
   }
 }
 
+/** `str` broken between words into lines no wider than `maxW` (a word wider than that keeps a line of its own). */
+function wordsIn(pen: Pen, str: string, maxW: number): string[] {
+  const out: string[] = []
+  let line = ''
+  for (const word of str.split(' ')) {
+    const next = line ? `${line} ${word}` : word
+    if (line && textWidth(pen, next) > maxW) {
+      out.push(line)
+      line = word
+    } else line = next
+  }
+  if (line) out.push(line)
+  return out
+}
+
 /** "7 test bots", or null without bots. */
 function botsText(bots: number): string | null {
   return bots > 0 ? `${bots} test ${bots === 1 ? 'bot' : 'bots'}` : null
@@ -115,7 +130,9 @@ function lobby(pen: Pen, v: StageView): void {
   const facts = v.game?.facts
   if (facts) {
     text(pen, facts.title, LEFT_X, 104, { align: 'center', scale: fitScale(pen, facts.title, COLUMN_W, [1]), color: 'primary' })
-    text(pen, facts.instruction, LEFT_X, 122, { align: 'center', color: 'text-muted' })
+    // A longer instruction is broken between words to fit the column (a short one stays one line, as before).
+    let y = 122
+    for (const line of wordsIn(pen, facts.instruction, COLUMN_W).slice(0, 4)) y = text(pen, line, LEFT_X, y, { align: 'center', color: 'text-muted' })
   }
 
   const cx = 212
