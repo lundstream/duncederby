@@ -74,6 +74,7 @@ function snap(phase: Snapshot['phase'], status: Snapshot['you']['status'], game:
     preset: 'stream',
     format: 'elimination',
     playlist: ['half-baked'],
+    party: null,
     game:
       game === null
         ? null

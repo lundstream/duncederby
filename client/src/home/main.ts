@@ -1,15 +1,27 @@
 /**
- * The home page: the wordmark, the solo games with their steps (each player goes at their own pace;
- * a finished step opens the next one the next day), and the way to host a room.
+ * The home page: "Start a party" on a big screen, "Join a party" on a phone, the solo games with their
+ * steps (each player goes at their own pace; a finished step opens the next one the next day), and
+ * the entry to the Stream setup. Which of the two party blocks shows is layout (home.css) and no
+ * more: both lead to pages that check for themselves.
  */
 import '../profile/style.ts'
 import './home.css'
+import { shownOrigin } from '../common/site.ts'
 import { opensText, type SoloGameView, type SoloStepView, soloGames } from '../common/solo-api.ts'
 import { mountSprite } from '../profile/sprite-view.ts'
 import { initTheme } from '../profile/theme.ts'
 
 initTheme()
 mountSprite(document.getElementById('logo') as HTMLElement, 'logo-wordmark', { mode: { kind: 'fixed', cssScale: 3 }, label: 'Dunce Derby' })
+
+// On a TV a remote's OK or Enter presses what has the focus: "Start a party" is one press away.
+const startLink = document.getElementById('start') as HTMLElement
+if (startLink.offsetParent !== null) startLink.focus({ preventScroll: true })
+
+void shownOrigin().then((o) => {
+  const el = document.getElementById('origin')
+  if (el) el.textContent = o
+})
 
 const list = document.getElementById('solo') as HTMLElement
 

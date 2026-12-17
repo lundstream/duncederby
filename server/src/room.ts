@@ -28,6 +28,8 @@ import {
   type FinalView,
   type GameView,
   type LastResult,
+  type PartyLobby,
+  type PartyPhone,
   type Phase,
   type PlayerStatus,
   type Progress,
@@ -77,6 +79,11 @@ export interface RoomDeps {
   games: GameRegistry
   /** Whether a new session may start this game (the visibility setting); every game when absent. */
   visible?(id: string): boolean
+  /**
+   * The developer tools exist on this server (APP_ENV dev, app-env.ts). Without them there is no Rehearsal
+   * or Try room, no test bot by any way in, and no Party room but one opened from a TV.
+   */
+  devTools?: boolean
 }
 
 export interface RoomListener {
@@ -125,6 +132,11 @@ export interface RoomOptions {
    * first round plays this task seed; hidden games may be played; "Play this round again" restarts.
    */
   trial?: { seed: number }
+  /**
+   * A party opened from a TV (Party preset only): the pack's title, the hosting grant of the one phone that
+   * controls it, and its seats. Everyone who plays has a seat, the playing host and test bots included.
+   */
+  party?: { pack: string; grant: string; min: number; max: number }
 }
 
 /** The Points format's session (Party): the fixed roster, the totals and the rounds so far. */
@@ -215,6 +227,8 @@ interface Context {
   botsJoined: number
   lateViewers: number
   remaining: Set<string>
+  /** A party opened from a TV: its lobby, the same for everyone. */
+  party: PartyLobby | null
 }
 
 export class Room {
@@ -233,6 +247,10 @@ export class Room {
   hostPlays = false
   /** A Try room: its seed (see RoomOptions.trial). */
   readonly trial: { seed: number } | null
+  /** A party opened from a TV (see RoomOptions.party), or null. */
+  readonly party: { readonly pack: string; readonly grant: string; readonly min: number; readonly max: number } | null
+  /** Its seats by place, holding player ids: nobody's place changes while they have it. */
+  private readonly seats: Array<string | null>
   phase: Phase = 'lobby'
   /** Last time anything happened in the room (a message, a connection); rooms expire on it. */
   lastActivity: number
@@ -255,10 +273,15 @@ export class Room {
     if (playlist.length === 0) throw new Error('A room needs a playlist')
     for (const id of playlist) if (!deps.games.get(id)) throw new Error(`No game ${id}`)
     if (options.trial && options.mode !== 'rehearsal') throw new Error('A Try room is a Rehearsal room')
+    if (options.party && options.preset !== 'party') throw new Error('Only a Party room has seats')
+    if (!deps.devTools && (options.mode !== 'measured' || (options.preset === 'party' && !options.party)))
+      throw new Error('This server only has ordinary rooms and parties opened from a TV')
     this.code = code
     this.deps = deps
     this.mode = options.mode
     this.trial = options.trial ? { seed: options.trial.seed >>> 0 } : null
+    this.party = options.party ? { ...options.party } : null
+    this.seats = Array.from({ length: options.party?.max ?? 0 }, () => null)
     this.preset = options.preset ?? 'stream'
     this.format = this.preset === 'party' ? 'points' : 'elimination'
     this.playlist = [...playlist]
@@ -277,6 +300,7 @@ export class Room {
       playlist: [...this.playlist],
       names: this.names,
       ...(this.trial ? { try: true } : {}),
+      ...(this.party ? { fromTv: true } : {}),
     })
   }
 
@@ -337,8 +361,9 @@ export class Room {
     if (!this.names || player.role !== 'viewer') return { ok: false, error: 'bad-request' }
     const name = cleanName(raw)
     if (!name) return { ok: false, error: 'bad-name' }
-    // A name is set once a game is running only by someone who has none yet (a late joiner).
-    if (player.name !== null && this.phase !== 'lobby') return { ok: false, error: 'wrong-phase' }
+    // A name is set once a game is running only by someone who has none yet (a late joiner), or no seat any more.
+    if (player.name !== null && this.phase !== 'lobby' && this.hasSeat(player)) return { ok: false, error: 'wrong-phase' }
+    if (!this.takeSeat(player)) return { ok: false, error: 'room-full' }
     this.nameAs(player, name)
     this.touch()
     this.listener?.all()
@@ -353,9 +378,12 @@ export class Room {
       this.hostPlays = false
       this.host.name = null
       this.host.label = 'Host'
+      const at = this.seats.indexOf(this.host.id)
+      if (at >= 0) this.seats[at] = null
     } else {
       const name = cleanName(raw)
       if (!name) return { ok: false, error: 'bad-name' }
+      if (!this.takeSeat(this.host)) return { ok: false, error: 'room-full' }
       this.hostPlays = true
       this.nameAs(this.host, name)
     }
@@ -379,6 +407,59 @@ export class Room {
     p.label = labelFor(name, this.shownLabels(p))
   }
 
+  /* ---------- Seats (a party opened from a TV) ---------- */
+
+  /** Here for the next start: connected, or gone for less than ABSENT_DROP_MS (a phone that locked its screen). */
+  private isPresent(p: Player): boolean {
+    return p.connected || this.deps.now() - p.lastSeen < ABSENT_DROP_MS
+  }
+
+  /** A place nobody has, or whose holder has been gone too long. Nobody loses theirs in the middle of a game they play. */
+  private isFree(id: string | null): boolean {
+    const p = id === null ? undefined : this.players.get(id)
+    if (!p) return true
+    if (p === this.host || this.isPresent(p)) return false
+    return !(RUNNING.has(this.phase) && this.game?.points?.roster.includes(p.id))
+  }
+
+  private hasSeat(p: Player): boolean {
+    return !this.party || this.seats.includes(p.id)
+  }
+
+  /** Gives `p` a seat: the one they have, else the first free place. False when every seat is taken. Rooms without seats have room. */
+  private takeSeat(p: Player): boolean {
+    if (this.hasSeat(p)) return true
+    const at = this.seats.findIndex((id) => this.isFree(id))
+    if (at < 0) return false
+    this.seats[at] = p.id
+    return true
+  }
+
+  private partyLobby(): PartyLobby | null {
+    if (!this.party) return null
+    const { pack, min, max } = this.party
+    const seats = this.seats.map((id) => {
+      const p = id === null || this.isFree(id) ? undefined : this.players.get(id)
+      return p ? { label: p.label, host: p === this.host } : null
+    })
+    const seated = seats.filter((s) => s !== null).length
+    return { pack, rounds: this.playlist.length, min, max, seated, missing: Math.max(0, min - seated), host: this.hostPlays ? this.host.label : null, seats }
+  }
+
+  private partyPhone(p: Player, lobby: PartyLobby | null): PartyPhone | null {
+    if (!lobby) return null
+    const { pack, rounds, host, seats, max, seated } = lobby
+    const testBots = this.deps.devTools && this.mode === 'rehearsal' ? max - seated : null
+    return {
+      pack,
+      rounds,
+      host,
+      seated: this.seats.includes(p.id),
+      full: !seats.includes(null),
+      hosting: p === this.host ? { ...lobby, playing: this.hostPlays, testBots } : null,
+    }
+  }
+
   /** A device that opened the Host's controls. */
   registerHostDevice(token: string): void {
     this.hostDevices.add(token)
@@ -388,7 +469,7 @@ export class Room {
   join(token: string, maxPlayers: number, options: { bot?: boolean } = {}): ActionResult<{ player: Player }> {
     if (this.hostDevices.has(token)) return { ok: false, error: 'host-device' }
     const bot = options.bot === true
-    if (bot && this.mode !== 'rehearsal') return { ok: false, error: 'measured-room' }
+    if (bot && (this.mode !== 'rehearsal' || !this.deps.devTools)) return { ok: false, error: 'measured-room' }
     const known = this.byToken.get(token)
     if (known) return { ok: true, player: known }
     if (this.players.size >= maxPlayers) return { ok: false, error: 'room-full' }
@@ -402,17 +483,19 @@ export class Room {
   /**
    * "Add test bots": `count` bots that run inside the server and play every round they are in with
    * the round's game bot (room-bots.ts). Rehearsal rooms only. Bots added during a game play from
-   * the next one, like any late joiner. Each is labelled "Bot N".
+   * the next one, like any late joiner. Each is labelled "Bot N". In a party they take the free seats.
    */
   addServerBots(count: unknown, maxPlayers: number): ActionResult<{ added: number }> {
-    if (this.mode !== 'rehearsal') return { ok: false, error: 'measured-room' }
+    if (this.mode !== 'rehearsal' || !this.deps.devTools) return { ok: false, error: 'measured-room' }
     if (!Number.isInteger(count) || (count as number) < 1 || (count as number) > MAX_BOTS_PER_ADD) return { ok: false, error: 'bad-request' }
-    const n = count as number
-    if (this.players.size + n > maxPlayers) return { ok: false, error: 'room-full' }
+    const lobby = this.partyLobby()
+    const n = Math.min(count as number, lobby ? lobby.max - lobby.seated : Number.POSITIVE_INFINITY)
+    if (n < 1 || this.players.size + n > maxPlayers) return { ok: false, error: 'room-full' }
     if (!this.serverBots) this.serverBots = new ServerBots(this.botRoom(), this.trial?.seed ?? this.deps.random32())
     const late = this.game !== null && this.phase !== 'lobby'
     for (let i = 0; i < n; i++) {
       const p = this.addPlayer('', 'viewer', true)
+      this.takeSeat(p)
       this.nameAs(p, `Bot ${this.serverBots.add(p.id)}`)
       this.deps.log({ type: 'viewer_joined', room: this.code, player: p.id, late, bot: true, serverRun: true, game: late ? (this.game?.id ?? null) : null })
       this.setConnected(p, true)
@@ -451,20 +534,27 @@ export class Room {
       game: g?.id ?? null,
     })
     if (connected && running && g?.viewers.has(player.id)) g.everConnected.add(player.id)
+    if (this.party && player.role === 'viewer') {
+      // Back after their seat was given away: a free one is theirs again. Gone: the lobby shows it once it counts.
+      if (connected && player.name !== null) this.takeSeat(player)
+      if (!connected) this.deps.schedule(() => this.listener?.all(), ABSENT_DROP_MS + 1)
+    }
     this.listener?.public()
     // A disconnected player never keeps a round open.
     if (!connected && player.role === 'viewer') this.closeIfEveryoneLocked()
   }
 
-  /** Viewers who would play if a game started now: connected, or gone for less than ABSENT_DROP_MS. */
+  /** Viewers who would play if a game started now: connected, or gone for less than ABSENT_DROP_MS; in a party those with a seat, by place. */
   eligibleViewers(): Player[] {
-    const now = this.deps.now()
-    return [...this.players.values()].filter((p) => p.role === 'viewer' && (p.connected || now - p.lastSeen < ABSENT_DROP_MS))
+    const all = this.party ? this.seats.flatMap((id) => this.players.get(id ?? '') ?? []) : [...this.players.values()]
+    return all.filter((p) => p.role === 'viewer' && this.isPresent(p))
   }
 
   statusOf(p: Player, remaining?: ReadonlySet<string>): PlayerStatus {
     const g = this.game
     if (!g || this.phase === 'lobby') return 'waiting'
+    // The host of a party, on the host's own phone.
+    if (p === this.host) return g.points?.roster.includes(p.id) ? 'playing' : 'late'
     if (!g.viewers.has(p.id)) return 'late'
     const shown = g.shown
     if (shown.challenger === p.id && (shown.phase === 'final' || shown.phase === 'finished')) return 'challenger'
@@ -530,6 +620,9 @@ export class Room {
     // The roster is fixed now: in Party the organizer is in it when playing too.
     const party = this.format === 'points'
     const rosterSize = viewers.length + (party && this.hostPlays ? 1 : 0)
+    // A party's seats are counted again at every start, whatever the host's phone shows.
+    if (this.party && rosterSize < this.party.min) return { ok: false, error: 'too-few-players' }
+    if (this.party && rosterSize > this.party.max) return { ok: false, error: 'room-full' }
     if (viewers.length === 0 && !(party && this.hostPlays)) return { ok: false, error: 'no-viewers' }
     const problem = this.playlistProblem(rosterSize)
     if (problem) return { ok: false, error: problem }
@@ -1237,7 +1330,7 @@ export class Room {
         if (g && !g.viewers.has(v.id)) lateViewers++
       }
     }
-    return { viewersJoined, botsJoined, lateViewers, remaining: new Set(g?.shown.remaining ?? []) }
+    return { viewersJoined, botsJoined, lateViewers, remaining: new Set(g?.shown.remaining ?? []), party: this.partyLobby() }
   }
 
   /** The game the room plays now (a round exists) or next. */
@@ -1259,6 +1352,7 @@ export class Room {
       format: this.format,
       playlist: [...this.playlist],
       game: g && this.phase !== 'lobby' ? this.gameView(g, p) : null,
+      party: this.partyPhone(p, ctx.party),
     }
   }
 
@@ -1356,7 +1450,7 @@ export class Room {
   private roundView(base: PublicRound, p: Player): RoundView {
     const round = this.round as OpenRound
     const yours = round.entries.get(p.id)
-    const plays = round.viewers.has(p.id)
+    const plays = p === this.host ? round.hostPlays : round.viewers.has(p.id)
     return { ...base, youPlay: plays, yours: yours ? yours.locked : null, mine: plays ? this.mineOf(round, p.id) : null }
   }
 
@@ -1476,6 +1570,7 @@ export class Room {
       next: this.nextGame(),
       names: this.names ? this.lobbyNames() : null,
       game,
+      party: ctx.party,
     }
   }
 

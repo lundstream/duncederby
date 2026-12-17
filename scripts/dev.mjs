@@ -6,8 +6,8 @@ import { fileURLToPath } from 'node:url'
 const root = fileURLToPath(new URL('..', import.meta.url))
 const children = []
 
-function run(name, command, args, cwd) {
-  const child = spawn(command, args, { cwd, stdio: 'inherit', shell: process.platform === 'win32' })
+function run(name, command, args, cwd, env = process.env) {
+  const child = spawn(command, args, { cwd, env, stdio: 'inherit', shell: process.platform === 'win32' })
   child.on('exit', (code) => {
     console.log(`[dev] ${name} exited with ${code}`)
     stop()
@@ -21,5 +21,13 @@ function stop() {
 }
 
 process.on('SIGINT', stop)
-run('server', 'node', ['--watch-path=server/src', '--watch-path=shared/src', '--experimental-strip-types', '--no-warnings', 'server/src/main.ts'], root)
+// This is the command for developing: its server has the developer tools unless APP_ENV says otherwise.
+const serverEnv = { ...process.env, APP_ENV: process.env.APP_ENV || 'dev' }
+run(
+  'server',
+  'node',
+  ['--watch-path=server/src', '--watch-path=shared/src', '--experimental-strip-types', '--no-warnings', 'server/src/main.ts'],
+  root,
+  serverEnv,
+)
 run('vite', 'npm', ['run', 'dev', '-w', '@duncederby/client'], root)

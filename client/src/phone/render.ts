@@ -36,7 +36,8 @@ export function renderPhone(pen: Pen, d: PhoneDraw): void {
   const s = d.screen
   let y = 4
   for (const line of s.headline) {
-    text(pen, line, CX, y, { align: 'center', scale: 2, color: 'primary' })
+    // A name can be too wide for the large letters.
+    text(pen, line, CX, y, { align: 'center', scale: textWidth(pen, line, 2) <= PHONE_W ? 2 : 1, color: 'primary' })
     y += HEAD_LINE
   }
   const sc = s.scene

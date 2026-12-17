@@ -9,6 +9,8 @@ import { createRng, type Rng } from '../../shared/src/profile/rng.ts'
 import {
   C2S,
   type ControlSnapshot,
+  type DisplayState,
+  type DisplayWelcome,
   type HelloReply,
   type Progress,
   type Reply,
@@ -35,6 +37,8 @@ export interface Client<S> {
 export interface ClientOptions {
   /** Socket.io transports; the default is long polling, then an upgrade to WebSocket. */
   transports?: Array<'polling' | 'websocket'>
+  /** Headers of every request, as a browser would send them (Origin, Cookie). */
+  headers?: Record<string, string>
 }
 
 /** A random device token from a seeded generator (32 hex characters). */
@@ -55,6 +59,7 @@ export async function openClient<S>(url: string, token: string, options: ClientO
   const socket = connect(url, {
     path: SOCKET_PATH,
     transports: options.transports ?? ['polling', 'websocket'],
+    ...(options.headers ? { extraHeaders: options.headers } : {}),
     forceNew: true,
     reconnection: false,
   })
@@ -101,6 +106,113 @@ export async function openClient<S>(url: string, token: string, options: ClientO
     socket.once('connect', () => resolve())
     socket.once('connect_error', reject)
   })
+  return c
+}
+
+/* ---------- "Start a party": a waiting TV, a trusted phone, the host's phone ---------- */
+
+export interface DisplayClient extends Client<StageSnapshot> {
+  welcome: DisplayWelcome
+  /** What the TV was told since its hello, in order. */
+  states: DisplayState[]
+}
+
+/** A TV that waits to be set up (the role of /tv), or the same TV back with its credential. */
+export async function openDisplay(url: string, options: ClientOptions & { display?: string } = {}): Promise<DisplayClient> {
+  const c = (await openClient<StageSnapshot>(url, '', options)) as DisplayClient
+  c.states = []
+  c.socket.on(S2C.display, (s: DisplayState) => c.states.push(s))
+  const r = (await c.send(C2S.hello, { role: 'display', ...(options.display ? { display: options.display } : {}) })) as unknown as
+    | DisplayWelcome
+    | { ok: false; error: string }
+    | null
+  if (!r?.ok) {
+    c.socket.disconnect()
+    throw Object.assign(new Error(`display refused: ${r ? r.error : 'no reply'}`), { code: r ? r.error : 'no-reply' })
+  }
+  c.welcome = r
+  return c
+}
+
+/** A browser that holds a hosting grant: its cookie ("name=value"), the token that goes with it, and its Origin. */
+export interface TrustedPhone {
+  cookie: string
+  csrf: string
+  origin: string
+}
+
+/** A request as our own pages send it. */
+export async function pagePost(
+  url: string,
+  path: string,
+  body: unknown,
+  o: { origin: string; cookie?: string; csrf?: string; headers?: Record<string, string> },
+): Promise<{ status: number; body: Record<string, unknown>; setCookie: string | null }> {
+  const res = await fetch(`${url}${path}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Origin: o.origin,
+      'X-Dunce-Derby': '1',
+      ...(o.cookie ? { Cookie: o.cookie } : {}),
+      ...(o.csrf ? { 'X-Csrf-Token': o.csrf } : {}),
+      ...o.headers,
+    },
+    body: JSON.stringify(body),
+  })
+  return { status: res.status, body: (await res.json()) as Record<string, unknown>, setCookie: res.headers.get('set-cookie') }
+}
+
+/** Unlocks hosting with the key. */
+export async function unlockPhone(url: string, key: string, origin: string, remember = false): Promise<TrustedPhone> {
+  const r = await pagePost(url, '/api/host/unlock', { key, remember }, { origin })
+  if (r.status !== 200 || !r.setCookie) throw new Error(`unlock refused (${r.status}): ${String(r.body.message)}`)
+  return { cookie: r.setCookie.split(';')[0] as string, csrf: String(r.body.csrf), origin }
+}
+
+/** "Open lobby" on the TV that shows `code`; `name` null runs the show without a seat. */
+export function openLobby(url: string, code: string, phone: TrustedPhone, name: string | null) {
+  return pagePost(url, `/api/pair/${code}/open`, { playing: name !== null, name }, phone)
+}
+
+export interface PartyHostClient extends ViewerClient {
+  /** Show results, or the next round, or the final scores: whatever the moment calls for (waits out the pause between two steps). */
+  advance(): Promise<Reply | null>
+}
+
+/** The host's phone of a party. */
+export async function openPartyHost(url: string, room: string, phone: TrustedPhone, options: ClientOptions = {}): Promise<PartyHostClient> {
+  const c = (await openClient<Snapshot>(url, '', {
+    ...options,
+    headers: { Cookie: phone.cookie, Origin: phone.origin, ...options.headers },
+  })) as PartyHostClient
+  const r = (await c.send(C2S.hello, { role: 'host', room, csrf: phone.csrf })) as HelloReply | null
+  if (!r?.ok) {
+    c.socket.disconnect()
+    throw Object.assign(new Error(`host refused: ${r && !r.ok ? r.error : 'no reply'}`), { code: r && !r.ok ? r.error : 'no-reply' })
+  }
+  c.advance = async () => {
+    for (let i = 0; i < 60; i++) {
+      const g = c.last?.game
+      if (!g?.round) return null
+      const ref = { game: g.id, played: g.round.played }
+      const reply = await c.send(c.last?.phase === 'round-closed' ? C2S.reveal : C2S.next, ref)
+      if (!reply || reply.ok || reply.error !== 'too-soon') return reply
+      await sleep(100)
+    }
+    return null
+  }
+  return c
+}
+
+/** A guest: joins and gives a name. */
+export async function joinParty(url: string, room: string, token: string, name: string, options: ClientOptions = {}): Promise<ViewerClient> {
+  const c = await joinViewer(url, room, token, options)
+  const r = await c.send(C2S.name, { name })
+  if (!r?.ok) {
+    c.socket.disconnect()
+    throw Object.assign(new Error(`no seat: ${r && !r.ok ? r.error : 'no reply'}`), { code: r && !r.ok ? r.error : 'no-reply' })
+  }
   return c
 }
 

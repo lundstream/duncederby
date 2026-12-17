@@ -24,7 +24,7 @@ const START = Date.parse('2026-12-11T09:00:00Z')
 
 async function start(allowTestClock = true): Promise<GameServer> {
   server = await createGameServer(
-    { ...DEFAULTS, port: 0, host: '127.0.0.1', logDir: null, adminToken: ADMIN, allowTestClock, timeZone: 'Europe/Stockholm' },
+    { ...DEFAULTS, appEnv: 'dev', port: 0, host: '127.0.0.1', logDir: null, adminToken: ADMIN, allowTestClock, timeZone: 'Europe/Stockholm' },
     { quiet: true, games: fixtureGames(), deps: { now: () => START } },
   )
   return server

@@ -67,6 +67,29 @@ body {
   border: var(--u) solid var(--c-border);
 }
 
+/* A party opened from a TV: the label over the field, the hint under it, one wide button. */
+.phone__name--party label {
+  display: block;
+  margin-bottom: calc(var(--u) * 2);
+}
+
+.phone__name--party #name-hint {
+  color: var(--c-text-muted);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  margin-top: calc(var(--u) * 3);
+}
+
+.phone__name--party h1 {
+  color: var(--c-primary);
+}
+
+.phone__name--party .btn {
+  width: calc(100% - var(--u) * 2);
+  font-size: var(--fs-lead);
+  line-height: var(--lh-lead);
+}
+
 .phone__name-error {
   color: var(--c-danger);
 }

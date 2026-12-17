@@ -34,7 +34,8 @@ initTheme()
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T
 const roomEl = $('room')
-const modeEl = $('mode')
+/** The room type, shown on dev only: play has one kind of room. */
+const modeEl = document.getElementById('mode')
 const noticeEl = $('notice')
 const statusEl = $('status')
 const countsEl = $('counts')
@@ -87,8 +88,10 @@ const conn = new Connection<ControlSnapshot>(
     },
     joined(reply) {
       publicUrl = reply.publicUrl
-      modeEl.textContent = reply.mode === 'rehearsal' ? 'Rehearsal' : 'Measured'
-      modeEl.className = `badge ${reply.mode === 'rehearsal' ? 'badge--accent' : 'badge--success'}`
+      if (modeEl) {
+        modeEl.textContent = reply.mode === 'rehearsal' ? 'Rehearsal' : 'Measured'
+        modeEl.className = `badge ${reply.mode === 'rehearsal' ? 'badge--accent' : 'badge--success'}`
+      }
       if (reply.session) {
         session = reply.session
         try {
@@ -238,22 +241,25 @@ function update(): void {
   drawMini()
 }
 
-/* ---------- Rehearsal rooms: test bots; Try rooms: the round again ---------- */
+/* ---------- Dev only. Rehearsal rooms: test bots; Try rooms: the round again ---------- */
 
-const botsForm = $<HTMLFormElement>('bots')
-const botCount = $<HTMLInputElement>('bot-count')
-const botsState = $('bots-state')
-const tryAgainBtn = $<HTMLButtonElement>('try-again')
+// Play's page does not have these (and its server refuses both actions).
+const botsForm = document.getElementById('bots') as HTMLFormElement | null
+const botCount = document.getElementById('bot-count') as HTMLInputElement | null
+const botsState = document.getElementById('bots-state')
+const tryAgainBtn = document.getElementById('try-again') as HTMLButtonElement | null
 
 function updateRehearsal(): void {
   const s = snapshot
-  botsForm.hidden = s?.mode !== 'rehearsal' || conn.status === 'failed'
+  if (botsForm) botsForm.hidden = s?.mode !== 'rehearsal' || conn.status === 'failed'
+  if (!tryAgainBtn) return
   tryAgainBtn.hidden = !s?.trial || s.phase === 'lobby' || !s.game
   tryAgainBtn.disabled = busy
 }
 
-botsForm.addEventListener('submit', async (e) => {
+botsForm?.addEventListener('submit', async (e) => {
   e.preventDefault()
+  if (!botCount || !botsState) return
   const count = Number(botCount.value)
   const reply = await conn.action<{ added: number }>(C2S.addBots, { count })
   if (reply?.ok)
@@ -263,7 +269,7 @@ botsForm.addEventListener('submit', async (e) => {
   else botsState.textContent = 'That did not work.'
 })
 
-tryAgainBtn.addEventListener('click', async () => {
+tryAgainBtn?.addEventListener('click', async () => {
   const g = snapshot?.game
   if (!g || busy) return
   busy = true

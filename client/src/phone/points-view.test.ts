@@ -33,6 +33,7 @@ function snap(phase: Snapshot['phase'], points: Partial<PointsView> & { you?: Po
     format: 'points',
     playlist: ['half-baked'],
     game,
+    party: null,
   }
 }
 

@@ -35,7 +35,7 @@ afterEach(async () => {
 
 async function start(o: { logDir?: string | null; games?: GameRegistry } = {}): Promise<GameServer> {
   const s = await createGameServer(
-    { ...DEFAULTS, port: 0, host: '127.0.0.1', logDir: o.logDir ?? null, adminToken: ADMIN, organizerToken: ORGANIZER },
+    { ...DEFAULTS, appEnv: 'dev', port: 0, host: '127.0.0.1', logDir: o.logDir ?? null, adminToken: ADMIN, organizerToken: ORGANIZER },
     { quiet: true, games: o.games ?? registry() },
   )
   servers.push(s)

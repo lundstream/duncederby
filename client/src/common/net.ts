@@ -10,6 +10,7 @@
  */
 import {
   C2S,
+  type DisplayWelcome,
   type SubmitReply,
   type ErrorCode,
   type HelloMessage,
@@ -54,6 +55,8 @@ export interface ConnectionEvents<S> {
   progress?(p: Progress): void
   status?(status: ConnectionStatus, error?: ErrorCode): void
   joined?(reply: Joined): void
+  /** A waiting TV's hello was accepted: it is in no room yet. */
+  waiting?(reply: DisplayWelcome): void
 }
 
 /** The part of a round the clock needs. */
@@ -109,12 +112,20 @@ export class Connection<S> {
     this.hello = hello
   }
 
+  /** Connects again after the server refused the last hello, with the one set since. */
+  retry(): void {
+    this.error = null
+    this.socket.io.opts.reconnection = true
+    this.setStatus('connecting')
+    this.socket.disconnect().connect()
+  }
+
   private async sayHello(): Promise<void> {
     const t0 = performance.now()
     const reply = (await this.socket
       .timeout(5000)
       .emitWithAck(C2S.hello, this.hello())
-      .catch(() => null)) as HelloReply | null
+      .catch(() => null)) as HelloReply | DisplayWelcome | null
     if (!reply) {
       this.socket.disconnect().connect()
       return
@@ -127,7 +138,8 @@ export class Connection<S> {
       return
     }
     this.error = null
-    this.events.joined?.(reply)
+    if ('state' in reply) this.events.waiting?.(reply)
+    else this.events.joined?.(reply)
     this.setStatus('online')
     for (const fn of this.onlineHooks) fn()
   }

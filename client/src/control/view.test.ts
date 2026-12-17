@@ -72,6 +72,7 @@ function snap(phase: Phase, game: Partial<PublicGame> | null = {}): ControlSnaps
     next: 'half-baked',
     controllers: 1,
     trial: false,
+    party: null,
     game:
       game === null
         ? null

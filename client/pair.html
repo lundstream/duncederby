@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="%THEME_COLOR%" />
+    <meta name="robots" content="noindex" />
+    <title>Dunce Derby: set up a TV</title>
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32" />
+    <script type="module" src="/src/pair/main.ts"></script>
+  </head>
+  <body>
+    <main class="entry">
+      <p id="loading" aria-live="polite">One moment</p>
+
+      <form class="panel stack" id="code-step" autocomplete="off" hidden>
+        <h1>Enter TV code</h1>
+        <p>
+          <label for="code">The six digits on the big screen</label><br />
+          <input class="entry__input entry__code" id="code" name="code" inputmode="numeric" maxlength="9" required autocomplete="off" aria-describedby="code-error" />
+        </p>
+        <p><button class="btn entry__main" type="submit">Continue</button></p>
+        <p class="entry__error" id="code-error" role="alert" hidden></p>
+      </form>
+
+      <section class="panel stack" id="guest-step" hidden>
+        <h1>For the host</h1>
+        <p>This code is for the host. Scan again when the join code appears.</p>
+        <p><button class="btn btn--secondary entry__main" type="button" id="i-am-host">I'm the host</button></p>
+      </section>
+
+      <form class="panel stack" id="unlock-step" autocomplete="off" hidden>
+        <h1>Unlock hosting</h1>
+        <p>
+          <label for="key">Enter your hosting key on this phone.</label><br />
+          <input class="entry__input" id="key" name="key" type="password" required autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="key-error" />
+        </p>
+        <p>
+          <label class="entry__check"><input type="checkbox" id="remember" /> <span>Remember this phone for 30 days</span></label>
+        </p>
+        <p><button class="btn entry__main" type="submit" id="unlock">Unlock</button></p>
+        <p class="entry__error" id="key-error" role="alert" hidden></p>
+      </form>
+
+      <form class="panel stack" id="setup-step" autocomplete="off" hidden>
+        <h1>Set up your party</h1>
+        <p>Check that your TV shows <strong class="entry__tv" id="tv-code"></strong>.</p>
+        <p id="name-row">
+          <label for="name">Your name</label><br />
+          <input class="entry__input" id="name" name="name" maxlength="24" autocomplete="nickname" spellcheck="false" aria-describedby="name-hint setup-error" />
+          <span class="entry__hint" id="name-hint">Shown to everyone · Up to 12 characters</span>
+        </p>
+        <p id="no-seat" hidden>You'll run the show without taking a seat.</p>
+        <p>
+          <label class="entry__check"><input class="entry__switch" type="checkbox" id="playing" checked /> <span>I'm playing</span></label>
+        </p>
+        <div class="entry__pack">
+          <p id="pack-title"></p>
+          <p class="entry__hint" id="pack-games"></p>
+        </div>
+        <p><button class="btn entry__main" type="submit" id="open">Open lobby</button></p>
+        <p class="entry__error" id="setup-error" role="alert" hidden></p>
+      </form>
+
+      <section class="panel stack" id="message-step" hidden>
+        <h1 id="message-title">One moment</h1>
+        <p id="message-text"></p>
+        <p><button class="btn btn--secondary entry__main" type="button" id="message-again" hidden>Try again</button></p>
+        <p><a id="message-code" href="/pair">Enter TV code</a></p>
+      </section>
+
+      <p class="entry__back" id="forget-row" hidden><button class="entry__quiet" type="button" id="forget">Forget this phone</button></p>
+      <p class="visually-hidden" id="live" aria-live="polite"></p>
+    </main>
+  </body>
+</html>

@@ -4,11 +4,11 @@
 # The stack's name keeps their volumes apart, APP_ENV their images.
 #
 # Variables (from the environment, an .env file next to this one, or the stack's environment):
-#   APP_ENV          dev or play; unset means play (README, "Environment variables")
+#   APP_ENV          dev or play; only dev has the developer tools, anything else is play (README, "Environment variables")
 #   HOST_PORT        host port for the game (default 8090)
-#   ORGANIZER_TOKEN  needed to create a room; unset turns room creation off
+#   ORGANIZER_TOKEN  the hosting key: unlocks hosting on a phone and creates Stream rooms; unset turns both off
 #   ADMIN_TOKEN      needed for /stats, /api/stats and /api/log; unset denies them
-#   PUBLIC_URL       the public https origin addresses are built from; empty for local use
+#   PUBLIC_URL       the public https origin addresses are built from; play needs it to start parties; empty for local use
 #   ROUND_MS         overrides the length of every round in ms; empty keeps each game's own (leave it empty)
 #   TIME_ZONE        solo steps open on calendar dates here (default Europe/Stockholm)
 #   BUILD_COMMIT     the commit /health reports when the build context has no .git (the deploy commands set it)

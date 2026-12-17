@@ -5,8 +5,8 @@
  *   back on a later date, started the next step and finished it;
  * - sessions, newest first: one start of a room's playlist with its final or final standings and
  *   its one rematch opportunity, which belong to the session, not to each mini-game in it.
- * Rehearsal rooms (Try rooms and test bots with them) are left out unless the switch is on; solo
- * Try runs are never counted. Built with DOM nodes and textContent only (no HTML strings).
+ * Rehearsal rooms (Try rooms and test bots with them) are left out unless the switch is on, which only dev
+ * has; play has one kind of room and names none. Solo Try runs are never counted. Built with DOM nodes and textContent only (no HTML strings).
  *
  * Every number has a `data-stat` attribute, so a check can read it without parsing prose.
  */
@@ -21,7 +21,8 @@ const root = document.getElementById('games') as HTMLElement
 const roundsRoot = document.getElementById('rounds') as HTMLElement
 const soloRoot = document.getElementById('solo') as HTMLElement
 const status = document.getElementById('status') as HTMLElement
-const rehearsal = document.getElementById('rehearsal') as HTMLInputElement
+/** The switch, on dev only. */
+const rehearsal = document.getElementById('rehearsal') as HTMLInputElement | null
 
 interface StatsData {
   games: GameStats[]
@@ -93,7 +94,8 @@ function game(g: GameStats): HTMLElement {
   const started = g.startedAt ? new Date(g.startedAt).toLocaleString() : ''
   const head = el('h2', `Game ${g.game}${g.rematchOf ? ' (rematch)' : ''} `)
   // The mode badge comes first (checks read it).
-  head.append(el('span', g.mode === 'rehearsal' ? 'Rehearsal' : 'Measured', `badge ${g.mode === 'rehearsal' ? 'badge--accent' : 'badge--success'}`))
+  if (rehearsal)
+    head.append(el('span', g.mode === 'rehearsal' ? 'Rehearsal' : 'Measured', `badge ${g.mode === 'rehearsal' ? 'badge--accent' : 'badge--success'}`))
   if (g.trial) head.append(' ', el('span', 'Try', 'badge'))
   card.append(head, el('p', `Room ${g.room} · ${started}`, 'stats__muted'))
 
@@ -107,7 +109,7 @@ function game(g: GameStats): HTMLElement {
   fact('Playlist', g.playlist.length ? g.playlist.map(title).join(', ') : 'N/A', 'playlist')
   fact('N (enrolled viewers)', String(g.n), 'n')
   fact('Absent (never connected during the game)', String(g.absent), 'absent')
-  fact('Test bots', String(g.bots), 'bots')
+  if (rehearsal) fact('Test bots', String(g.bots), 'bots')
   fact('Median time to an entry', formatSeconds(g.medianCutMs), 'median-cut')
   if (!points) fact('Privilege saves', String(g.privilegeSaves), 'saves')
   fact('Play again pressed', g.playAgain ? 'Yes' : 'No', 'play-again')
@@ -275,7 +277,7 @@ function solo(list: SoloGameStats[], steps: Record<string, number>): HTMLElement
 
 async function load(): Promise<void> {
   try {
-    const res = await fetch(`/api/stats${rehearsal.checked ? '?rehearsal=1' : ''}`, { cache: 'no-store' })
+    const res = await fetch(`/api/stats${rehearsal?.checked ? '?rehearsal=1' : ''}`, { cache: 'no-store' })
     if (res.status === 401) {
       status.textContent = 'Signed out. Reload the page to sign in again.'
       root.replaceChildren()
@@ -287,7 +289,7 @@ async function load(): Promise<void> {
     soloRoot.replaceChildren(...solo(data.solo ?? [], data.steps ?? {}))
     root.replaceChildren(...data.games.map(game))
     const hidden =
-      data.includeRehearsal || data.rehearsalGames === 0
+      !rehearsal || data.includeRehearsal || data.rehearsalGames === 0
         ? ''
         : ` ${data.rehearsalGames} rehearsal ${data.rehearsalGames === 1 ? 'game is' : 'games are'} hidden.`
     status.textContent = `${data.games.length} ${data.games.length === 1 ? 'game' : 'games'}, ${data.events} events in the log.${hidden}`
@@ -296,5 +298,5 @@ async function load(): Promise<void> {
   }
 }
 
-rehearsal.addEventListener('change', () => void load())
+rehearsal?.addEventListener('change', () => void load())
 void load()

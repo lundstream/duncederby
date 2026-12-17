@@ -25,6 +25,70 @@
   text-wrap: pretty;
 }
 
+/* Two ways in, by the size of the screen: a big one starts a party, a phone joins one. */
+.home__party--screen {
+  display: none;
+}
+
+@media (min-width: 800px) and (min-height: 480px) {
+  .home__party--screen {
+    display: block;
+  }
+
+  .home__party--phone {
+    display: none;
+  }
+}
+
+/* On a full-size TV the way in is read from a sofa: twice the size, still whole pixels. */
+@media (min-width: 1800px) and (min-height: 900px) {
+  .home__party--screen {
+    zoom: 2;
+  }
+
+  .home__party--screen .home__main {
+    min-width: 0;
+    padding-inline: calc(var(--u) * 16);
+  }
+}
+
+.btn.home__main {
+  min-width: 10em;
+  font-size: var(--fs-h3);
+  line-height: var(--lh-h3);
+}
+
+.home__ways {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: calc(var(--u) * 4);
+}
+
+.home__hint summary {
+  display: inline-block;
+  padding: calc(var(--u) * 3) calc(var(--u) * 6);
+  cursor: pointer;
+  text-decoration-line: underline;
+  text-decoration-thickness: var(--u);
+  text-underline-offset: calc(var(--u) * 2);
+}
+
+.home__hint p {
+  margin-top: calc(var(--u) * 3);
+  text-wrap: pretty;
+}
+
+.home__origin {
+  font-weight: 400;
+  color: var(--c-primary);
+  overflow-wrap: anywhere;
+}
+
+.home__section {
+  margin-top: calc(var(--u) * 16);
+}
+
 /* Solo games: one panel per game, a row per step. */
 .solo {
   text-align: left;

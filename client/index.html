@@ -12,16 +12,54 @@
   <body>
     <main class="home stack">
       <div class="home__logo" id="logo"></div>
-      <h1>Dunce Derby</h1>
-      <p class="home__lead">A party game for streamers, their chat and friends on a sofa. Everyone plays the same challenge. The loser wears the cap.</p>
-      <h2>Play alone</h2>
-      <div class="stack" id="solo" aria-live="polite"><p class="home__small">Loading</p></div>
-      <h2>Play together</h2>
-      <p><a class="btn" href="/host">Host a game</a></p>
-      <p class="home__small">
-        Hosting needs the organizer token. You get a link for your viewers, private controls for yourself, and a stage URL to add as a
-        browser source in your streaming software.
-      </p>
+      <h1 class="visually-hidden">Dunce Derby</h1>
+      <p class="home__lead">A party game. Everyone plays the same challenge, and the loser wears the cap.</p>
+
+      <!-- A big screen: this page is on the TV or the computer behind it. -->
+      <section class="home__party home__party--screen stack" aria-label="Play together">
+        <p><a class="btn home__main" id="start" href="/tv">Start a party</a></p>
+        <p>3–8 players · One screen · A phone each</p>
+        <details class="home__hint">
+          <summary>Playing on a TV?</summary>
+          <p>Connect a laptop with HDMI, or cast this Chrome tab. Keep controls on your phone.</p>
+        </details>
+        <p class="home__ways">
+          <a class="btn btn--secondary" href="/join">Join a party</a>
+          <a class="btn btn--secondary" href="#play-solo">Play solo</a>
+        </p>
+      </section>
+
+      <!-- A phone: people mostly come here to join. -->
+      <section class="home__party home__party--phone stack" aria-label="Play together">
+        <p><a class="btn home__main" href="/join">Join a party</a></p>
+        <details class="home__hint" id="start-phone">
+          <summary>Start a party</summary>
+          <p>Open <strong class="home__origin" id="origin"></strong> on the big screen, then scan its host code.</p>
+          <p><a class="btn btn--secondary" href="/pair">Enter TV code</a></p>
+        </details>
+        <p class="home__ways"><a class="btn btn--secondary" href="#play-solo">Play solo</a></p>
+      </section>
+
+      <section class="home__section stack" id="play-solo">
+        <h2>Play solo</h2>
+        <div class="stack" id="solo" aria-live="polite"><p class="home__small">Loading</p></div>
+      </section>
+
+      <section class="home__section stack">
+        <h2>Stream</h2>
+        <p class="home__small">Playing live with an audience has its own setup.</p>
+        <p><a class="btn btn--secondary" href="/stream">Stream</a></p>
+      </section>
+      <!-- dev:start -->
+      <section class="home__section stack">
+        <h2>Developer tools</h2>
+        <p class="home__ways">
+          <a class="btn btn--secondary" href="/host">Raw room setup</a>
+          <a class="btn btn--secondary" href="/try">Try a game</a>
+          <a class="btn btn--secondary" href="/stats">Statistics</a>
+        </p>
+      </section>
+      <!-- dev:end -->
     </main>
   </body>
 </html>

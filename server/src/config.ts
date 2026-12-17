@@ -7,7 +7,7 @@ import { GRACE_MS, ROOM_IDLE_MS } from '@duncederby/shared/protocol.ts'
 import { isTimeZone } from '@duncederby/shared/solo.ts'
 
 export interface ServerConfig {
-  /** APP_ENV: dev or play (app-env.ts). */
+  /** APP_ENV: dev has the developer tools, play does not (app-env.ts). */
   appEnv: AppEnv
   port: number
   host: string
@@ -19,12 +19,12 @@ export interface ServerConfig {
   roundMs: number | null
   /** Solo steps open on calendar dates in this IANA time zone (TIME_ZONE). */
   timeZone: string
-  /** ALLOW_TEST_CLOCK=1: the admin may move the solo clock (verification only; off by default). */
+  /** ALLOW_TEST_CLOCK=1: the admin may move the solo clock (verification only, dev only; off by default). */
   allowTestClock: boolean
   /** The folder the games are read from. */
   gamesDir: string | null
   graceMs: number
-  /** Creating a room needs this (ORGANIZER_TOKEN); null turns room creation off. */
+  /** The hosting key (ORGANIZER_TOKEN): creating a Stream room, and unlocking hosting on a phone; null turns both off. */
   organizerToken: string | null
   /** The statistics, the log and their pages need this (ADMIN_TOKEN); null denies them to everyone. */
   adminToken: string | null

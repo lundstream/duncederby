@@ -13,7 +13,9 @@
     <main class="control">
       <header class="control__head">
         <h1 class="control__title">Controls <span id="room"></span></h1>
+        <!-- dev:start -->
         <span class="badge" id="mode"></span>
+        <!-- dev:end -->
       </header>
       <p class="control__notice" id="notice" role="alert" hidden></p>
       <p class="control__status" id="status" aria-live="polite">Connecting</p>
@@ -25,9 +27,12 @@
       <div class="control__pad" id="pad" hidden></div>
       <div class="control__actions">
         <button class="btn" id="primary" type="button" hidden>Start</button>
+        <!-- dev:start -->
         <button class="btn btn--secondary" id="try-again" type="button" hidden>Play this round again</button>
+        <!-- dev:end -->
         <p class="control__hint" id="hint" aria-live="polite"></p>
       </div>
+      <!-- dev:start -->
       <form class="control__bots panel stack" id="bots" autocomplete="off" hidden>
         <p class="cluster">
           <label for="bot-count">Add test bots</label>
@@ -36,6 +41,7 @@
         </p>
         <p class="text-small text-muted" id="bots-state">They run on the server and play every round they are in. Added during a game, they play from the next one.</p>
       </form>
+      <!-- dev:end -->
       <section class="control__copy" aria-label="What the stage shows">
         <div class="control__mini" id="mini"></div>
       </section>

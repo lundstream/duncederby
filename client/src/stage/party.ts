@@ -12,9 +12,12 @@
  */
 import type { PointsView, StageSnapshot } from '@duncederby/shared/protocol.ts'
 import { drawCastFigure } from '../common/cast-draw.ts'
+import type { QrMatrix } from '../common/qr.ts'
 import { type Pen, fill, fitScale, label, text, textWidth } from '../common/stage-draw.ts'
 import type { GameClient, Rect, RoundPicture } from '../kit/contract.ts'
 import { drawSprite } from '../profile/sprites/bank.ts'
+import { describeLobby } from './party-start.ts'
+import { renderPartyLobby } from './party-start-pixel.ts'
 
 const W = 320
 const H = 180
@@ -38,6 +41,9 @@ export interface PartyView {
   botsJoined: number
   joinAddress: string
   revealAge: number
+  /** A party opened from a TV: the public address without its scheme, and the join code once its encoder is here. */
+  origin: string
+  qr: QrMatrix | null
 }
 
 /** Shortens `s` to `maxW` (as `width` measures it) with a dot, keeping a label's number at the end. */
@@ -77,7 +83,8 @@ export function renderParty(pen: Pen, v: PartyView): void {
   const pv = v.snap.game?.points ?? null
   switch (v.snap.phase) {
     case 'lobby':
-      lobby(pen, v)
+      if (v.snap.party) renderPartyLobby(pen, v.snap.party, v.snap.room, v.origin)
+      else lobby(pen, v)
       break
     case 'round-open':
     case 'round-closed':
@@ -234,6 +241,7 @@ export function describeParty(v: PartyView): string {
   const pv = s.game?.points
   switch (s.phase) {
     case 'lobby':
+      if (s.party) return describeLobby(s.party, v.origin, s.room)
       return `Lobby. Join at ${v.joinAddress}. Room ${s.room}. ${v.viewersJoined} joined${(s.names ?? []).length ? `: ${(s.names ?? []).join(', ')}` : ''}.`
     case 'round-open':
     case 'round-closed':

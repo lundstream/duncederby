@@ -7,24 +7,33 @@
  * ago), so a stage that reconnects during a reveal continues it instead of playing it again, and one
  * that loads later shows it settled. The painted Party stage shows a page that is loaded in the middle of a
  * reveal the settled result at once (studio/look.ts).
+ *
+ * On /tv the same page has no room yet: it waits to be set up from a phone (waiting.ts) and then becomes the
+ * stage of the party, in place and on the same connection.
  */
 import '../profile/style.ts'
 import './stage.css'
-import { type Progress, type StageSnapshot, roundTitle, viewersLine } from '@duncederby/shared/protocol.ts'
+import { type HelloMessage, paths, type Progress, type StageSnapshot, roundTitle, viewersLine } from '@duncederby/shared/protocol.ts'
 import { normalizeRoomCode } from '@duncederby/shared/room-code.ts'
 import { Connection } from '../common/net.ts'
+import type { QrMatrix } from '../common/qr.ts'
+import { bare } from '../common/site.ts'
 import type { Pen } from '../common/stage-draw.ts'
 import { PixelStage } from '../profile/pixel-stage.ts'
 import { redrawWhenFontsLoad } from '../profile/pixel-text.ts'
 import { currentFont, currentPalette, fontReady, initTheme } from '../profile/theme.ts'
 import { privilegeSequence, privilegeStep, privilegeWords } from './privilege.ts'
 import { describeParty } from './party.ts'
+import { describeWaiting, joinAddress } from './party-start.ts'
+import { pixelQr, renderWaiting } from './party-start-pixel.ts'
+import type { WaitingTv } from './waiting.ts'
+import type { WaitingView } from './party-start.ts'
 import { RevealClock } from './reveal-clock.ts'
 import { STAGE_H, STAGE_W, type StageView, partyView, reasonText, renderLoading, renderStage, stageOverlay } from './render.ts'
 import type { GameClient, StudioHook } from '../kit/contract.ts'
 import { builtGames, gameNow, loadGame } from '../kit/games.ts'
 import { prefersReducedMotion } from '../profile/motion.ts'
-import { type Look, LookLatch, pixelForced, SETTLED_MS, sceneEligible, sceneGames, sceneKey } from '../studio/look.ts'
+import { LOAD_WAIT_MS, type Look, LookLatch, pixelForced, SETTLED_MS, sceneEligible, sceneGames, sceneKey } from '../studio/look.ts'
 import type { PartyStudio } from '../studio/party-studio.ts'
 
 initTheme()
@@ -32,6 +41,7 @@ initTheme()
 const host = document.getElementById('stage') as HTMLElement
 const live = document.getElementById('live') as HTMLElement
 const notice = document.getElementById('notice') as HTMLElement
+const actions = document.getElementById('actions') as HTMLElement
 const stage = new PixelStage(host, {
   width: STAGE_W,
   height: STAGE_H,
@@ -42,14 +52,26 @@ const stage = new PixelStage(host, {
 stage.canvas.setAttribute('role', 'img')
 stage.canvas.setAttribute('aria-describedby', 'live')
 
-const room = normalizeRoomCode(location.pathname.split('/')[2]) ?? ''
+/** A TV that waits to be set up has no room yet. */
+const isTv = /^\/tv\/?$/.test(location.pathname)
+let room = isTv ? '' : (normalizeRoomCode(location.pathname.split('/')[2]) ?? '')
 let snapshot: StageSnapshot | null = null
 let progress: Progress | null = null
 let publicUrl: string | null = null
 /** How long the current reveal has been showing. */
 const reveal = new RevealClock()
 
-const conn = new Connection<StageSnapshot>(() => ({ role: 'stage', room }), {
+const waitingPart = isTv ? await import('./waiting.ts') : null
+/** The waiting TV, until its party is opened; null on every room's stage. */
+let tv: WaitingTv | null = null
+
+const hello = (): HelloMessage => {
+  if (!tv) return { role: 'stage', room }
+  const display = tv.credential()
+  return display ? { role: 'display', display } : { role: 'display' }
+}
+
+const conn = new Connection<StageSnapshot>(hello, {
   state(s) {
     snapshot = s
     reveal.read(s, performance.now())
@@ -63,17 +85,66 @@ const conn = new Connection<StageSnapshot>(() => ({ role: 'stage', room }), {
     progress = p
     draw()
   },
+  // The first snapshot can arrive before this answer: drawn again, now with the public address.
   joined(reply) {
     publicUrl = reply.publicUrl
     showNotice('')
+    draw()
+  },
+  waiting(reply) {
+    publicUrl = reply.publicUrl
+    showNotice('')
+    tv?.welcome(reply)
+    draw()
   },
   status(status, error) {
-    if (status === 'failed')
+    const refused = status === 'failed' ? tv?.refused(error) : null
+    if (refused) {
+      showNotice(refused)
+      draw()
+    } else if (status === 'failed' && error === 'ended') partyEnded()
+    else if (status === 'failed')
       showNotice(error === 'no-room' ? `Room ${room || '?'} does not exist or has expired.` : 'The stage cannot connect. Reload the source.')
     else if (status === 'offline') showNotice('Reconnecting')
     else showNotice('')
   },
 })
+
+if (waitingPart) {
+  tv = waitingPart.waitingTv({
+    conn,
+    actions,
+    changed: () => draw(),
+    paired(code) {
+      // From here on this page is the room's stage; a reload comes back to it.
+      room = code
+      tv?.done()
+      tv = null
+      history.replaceState(null, '', `${paths.stage(code)}${location.search}`)
+    },
+    preload(games) {
+      for (const id of games) {
+        void loadGame(id).then(() => {
+          if (!forcedPixel) askForGame(id)
+          draw()
+        })
+      }
+    },
+  })
+}
+
+/** The host ended the party: the last picture stays, with the way to the next one. */
+function partyEnded(): void {
+  showNotice('This party has ended.')
+  notice.classList.add('stage__notice--calm')
+  const next = document.createElement('a')
+  next.className = 'btn'
+  next.href = paths.tv
+  next.textContent = 'Start a party'
+  actions.replaceChildren(next)
+  actions.hidden = false
+  next.focus()
+}
 
 /* ---------- The painted Party studio (studio/): optional, and never needed ---------- */
 
@@ -102,34 +173,37 @@ const optsIn = (id: string): boolean | null => {
  */
 function askForStudio(s: StageSnapshot): void {
   if (forcedPixel || s.format !== 'points') return
-  for (const id of new Set(s.playlist)) {
-    const load = gameNow(id)?.studio
-    if (!load || hooksAsked.has(id)) continue
-    hooksAsked.add(id)
-    load().then(
-      (hook) => {
-        hooks.set(id, hook)
-        draw()
-      },
-      () => {
-        hooksFailed.add(id)
-        draw()
-      },
-    )
-    if (studioAsked) continue
-    studioAsked = true
-    Promise.all([import('../studio/party-studio.ts'), import('../studio/art.ts').then((m) => m.loadStudioArt()), fontReady()]).then(
-      ([m, art]) => {
-        if (art) studio = new m.PartyStudio(art)
-        else studioFailed = true
-        draw()
-      },
-      () => {
-        studioFailed = true
-        draw()
-      },
-    )
-  }
+  for (const id of new Set(s.playlist)) askForGame(id)
+}
+
+/** One game's painted part, and with the first of them the studio itself. */
+function askForGame(id: string): void {
+  const load = gameNow(id)?.studio
+  if (!load || hooksAsked.has(id)) return
+  hooksAsked.add(id)
+  load().then(
+    (hook) => {
+      hooks.set(id, hook)
+      draw()
+    },
+    () => {
+      hooksFailed.add(id)
+      draw()
+    },
+  )
+  if (studioAsked) return
+  studioAsked = true
+  Promise.all([import('../studio/party-studio.ts'), import('../studio/art.ts').then((m) => m.loadStudioArt()), fontReady()]).then(
+    ([m, art]) => {
+      if (art) studio = new m.PartyStudio(art)
+      else studioFailed = true
+      draw()
+    },
+    () => {
+      studioFailed = true
+      draw()
+    },
+  )
 }
 
 /** The look of this moment's scene. */
@@ -209,10 +283,71 @@ function view(): StageView | null {
     game: game(),
     viewersJoined: p?.viewersJoined ?? s.viewersJoined,
     botsJoined: p?.botsJoined ?? s.botsJoined,
-    joinAddress: `${base.replace(/^https?:\/\//, '')}/${s.room}`,
+    joinAddress: `${bare(base)}/${s.room}`,
+    origin: bare(base),
+    qr: joinQr(s, base),
     revealAge: reveal.age(performance.now()),
     titles: s.playlist.map((p) => gameNow(p)?.facts.title ?? p),
   }
+}
+
+let joinCode: { address: string; qr: QrMatrix | null } | null = null
+/** The join code of a party opened from a TV, while there is a seat to join for. The encoder is fetched when it is first needed. */
+function joinQr(s: StageSnapshot, base: string): QrMatrix | null {
+  if (!s.party || s.phase !== 'lobby' || s.party.seated >= s.party.max) return null
+  const address = joinAddress(base, s.room)
+  if (joinCode?.address !== address) {
+    const made: typeof joinCode = { address, qr: null }
+    joinCode = made
+    void import('../common/qr-encode.ts').then((m) => {
+      made.qr = m.qrMatrix(address)
+      draw()
+    })
+  }
+  return joinCode.qr
+}
+
+/** When this page began to wait for the painted studio. */
+const opened = performance.now()
+
+/** A TV without a room: the setup code in the painted studio, or on the pixel stage if that fails or takes too long. */
+function drawWaiting(w: WaitingView | null): void {
+  stage.ctx.clearRect(0, 0, STAGE_W, STAGE_H)
+  const painter = studio
+  if (w && painter) {
+    let failed = false
+    stage.overlay = (ctx, choice) => {
+      try {
+        painter.drawWaiting(ctx, choice, w)
+      } catch {
+        failed = true
+      }
+    }
+    stage.present()
+    if (!failed) {
+      host.dataset.look = 'painted'
+      say(describeWaiting(w))
+      return
+    }
+    studio = null
+    studioFailed = true
+    stage.ctx.clearRect(0, 0, STAGE_W, STAGE_H)
+  }
+  const pen: Pen = { ctx: stage.ctx, palette: currentPalette(), font: currentFont() }
+  if (!w || (!forcedPixel && !studioFailed && performance.now() - opened < LOAD_WAIT_MS)) {
+    host.dataset.look = 'loading'
+    const refused = conn.status === 'failed'
+    renderLoading(pen, fontHere && !refused)
+    stage.overlay = null
+    stage.present()
+    if (!refused) say('Loading the stage.')
+    return
+  }
+  host.dataset.look = 'pixel'
+  renderWaiting(pen, w)
+  stage.overlay = (ctx, choice) => pixelQr(ctx, choice, w.qr, 'setup')
+  stage.present()
+  say(describeWaiting(w))
 }
 
 /** What the stage shows, in words (the screen reader, and the browser checks). */
@@ -255,7 +390,10 @@ function describe(v: StageView): string {
 let lastLive = ''
 function draw(): void {
   const v = view()
-  if (!v) return
+  if (!v) {
+    if (tv) drawWaiting(tv.view())
+    return
+  }
   askForStudio(v.snap)
   stage.ctx.clearRect(0, 0, STAGE_W, STAGE_H)
   const look = lookOf(v.snap)
@@ -295,7 +433,7 @@ function tick(): void {
   const look = host.dataset.look
   const out = s?.phase === 'revealed' || s?.phase === 'finished'
   if (look === 'loading') {
-    if (latch.expired(performance.now())) draw()
+    if (tv ? tv.view() && performance.now() - opened >= LOAD_WAIT_MS : latch.expired(performance.now())) draw()
   } else if (out && look === 'painted') {
     if (paintedAge < (studio?.settledAtMs ?? 0)) draw()
   } else if (r?.open && look === 'painted') {

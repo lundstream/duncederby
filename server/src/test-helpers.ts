@@ -50,6 +50,8 @@ export function harness(overrides: Partial<RoomDeps> = {}): Harness {
     roundMs: null,
     graceMs: GRACE_MS,
     games: fixtureGames(),
+    // Most room tests use bots and Rehearsal rooms; what play refuses is tested on its own.
+    devTools: true,
     ...overrides,
   }
   return {

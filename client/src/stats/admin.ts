@@ -1,4 +1,4 @@
-// The admin sign-in page, shown on /stats and /try without a session: a plain form that posts the
+// The admin sign-in page, shown on an admin page without a session: a plain form that posts the
 // admin token (never in a URL) and returns to the page it was shown on.
 import '../profile/style.ts'
 import './stats.css'
@@ -9,7 +9,7 @@ initTheme()
 const error = document.getElementById('error') as HTMLElement
 const next = document.getElementById('next') as HTMLInputElement
 // The server only returns to its own admin pages, whatever this field says.
-next.value = location.pathname === '/try' ? '/try' : '/stats'
+next.value = location.pathname
 const q = new URLSearchParams(location.search)
 const msg = q.has('denied')
   ? 'That admin token is not right.'

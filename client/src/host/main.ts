@@ -1,17 +1,12 @@
 /**
- * The organizer's page (/host): create a room with the organizer token (typed into a form, sent in
- * the request body, never in a URL, never stored), choose Rehearsal or Measured, then get three
- * separate things, in this order: the player link (safe to share), the private controls, and the
- * stage URL for streaming software.
- *
- * Addresses are built from the server's PUBLIC_URL when it has one, otherwise from this page's own
- * address.
+ * The raw room setup (/host on dev; play serves the Stream setup there, stream.ts): create a room with the
+ * organizer token (typed into a form, sent in the request body, never in a URL, never stored), any
+ * preset, playlist and room type, then get its three links (created.ts).
  */
 import '../profile/style.ts'
 import './host.css'
-import { paths } from '@duncederby/shared/protocol.ts'
-import { copyText } from '../common/copy.ts'
 import { initTheme } from '../profile/theme.ts'
+import { type Created, showCreated } from './created.ts'
 
 initTheme()
 
@@ -20,15 +15,6 @@ const form = $<HTMLFormElement>('create')
 const tokenInput = $<HTMLInputElement>('organizer-token')
 const button = $<HTMLButtonElement>('create-button')
 const errorEl = $('error')
-const created = $('created')
-
-interface Created {
-  ok: true
-  room: string
-  mode: 'rehearsal' | 'measured'
-  secret: string
-  publicUrl: string | null
-}
 
 function showError(msg: string): void {
   errorEl.textContent = msg
@@ -136,21 +122,8 @@ form.addEventListener('submit', async (e) => {
 })
 
 function show(c: Created): void {
-  const base = c.publicUrl ?? location.origin
-  const player = `${base}${paths.player(c.room)}`
-  const stage = `${base}${paths.stage(c.room)}`
-  const control = `${base}${paths.control(c.room)}#k=${c.secret}`
-  $('room-code').textContent = c.room
   const modeEl = $('room-mode')
   modeEl.textContent = c.mode === 'rehearsal' ? 'Rehearsal' : 'Measured'
   modeEl.className = `badge ${c.mode === 'rehearsal' ? 'badge--accent' : 'badge--success'}`
-  $<HTMLInputElement>('player-link').value = player
-  $<HTMLInputElement>('stage-link').value = stage
-  $<HTMLAnchorElement>('open-control').href = control
-  form.hidden = true
-  created.hidden = false
-  $('copy-player').focus()
+  showCreated(c, form)
 }
-
-$('copy-player').addEventListener('click', (e) => void copyText($<HTMLInputElement>('player-link').value, e.currentTarget as HTMLElement))
-$('copy-stage').addEventListener('click', (e) => void copyText($<HTMLInputElement>('stage-link').value, e.currentTarget as HTMLElement))

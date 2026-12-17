@@ -1,0 +1,146 @@
+/* The small form pages of a party on a phone: join, pair, and the host's lobby. One panel, large touch targets. */
+.entry {
+  width: min(100% - var(--u) * 8, 26em);
+  margin: 0 auto;
+  padding: calc(var(--u) * 6) 0 calc(var(--u) * 12);
+}
+
+.entry h1 {
+  font-size: var(--fs-h2);
+  line-height: var(--lh-h2);
+  color: var(--c-primary);
+}
+
+.entry h2 {
+  font-size: var(--fs-lead);
+  line-height: var(--lh-lead);
+}
+
+.entry__input {
+  width: 100%;
+  font: inherit;
+  font-size: var(--fs-lead);
+  line-height: var(--lh-lead);
+  padding: calc(var(--u) * 2) calc(var(--u) * 3);
+  color: var(--c-text);
+  background: var(--c-bg);
+  border: var(--u) solid var(--c-border);
+  border-radius: 0;
+}
+
+.entry__input:focus-visible {
+  outline: calc(var(--u) * 2) solid var(--c-focus);
+  outline-offset: 0;
+}
+
+.entry__code {
+  font-size: var(--fs-h2);
+  line-height: var(--lh-h2);
+  letter-spacing: calc(var(--u) * 2);
+  text-align: center;
+}
+
+.entry__hint {
+  color: var(--c-text-muted);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.btn.entry__main {
+  width: calc(100% - var(--u) * 2);
+  font-size: var(--fs-lead);
+  line-height: var(--lh-lead);
+}
+
+.entry__error {
+  color: var(--c-on-danger);
+  background: var(--c-danger);
+  padding: 0 calc(var(--u) * 3);
+}
+
+.entry__back {
+  margin-top: calc(var(--u) * 8);
+  text-align: center;
+}
+
+/* A button that reads as a link: for the rare things at the foot of a page. */
+.entry__quiet {
+  appearance: none;
+  border: 0;
+  padding: calc(var(--u) * 4);
+  background: transparent;
+  color: var(--c-text-muted);
+  font: inherit;
+  text-decoration-line: underline;
+  text-underline-offset: calc(var(--u) * 2);
+  cursor: pointer;
+}
+
+/* A choice on its own line: the box is large enough for a thumb. */
+.entry__check {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 4);
+  min-height: calc(var(--u) * 22);
+  cursor: pointer;
+}
+
+.entry__check input {
+  appearance: none;
+  flex: none;
+  width: calc(var(--u) * 14);
+  height: calc(var(--u) * 14);
+  margin: 0;
+  background: var(--c-bg);
+  border: var(--u) solid var(--c-text-muted);
+  border-radius: 0;
+}
+
+/* Checked: a filled box inside the box. */
+.entry__check input:checked {
+  background: var(--c-success);
+  border-color: var(--c-border);
+  box-shadow: inset 0 0 0 calc(var(--u) * 2) var(--c-bg);
+}
+
+/* "I'm playing": a switch made of two pixel boxes. */
+.entry__check .entry__switch {
+  width: calc(var(--u) * 24);
+  position: relative;
+}
+
+.entry__check .entry__switch::before {
+  content: "";
+  position: absolute;
+  top: var(--u);
+  left: var(--u);
+  width: calc(var(--u) * 10);
+  height: calc(var(--u) * 10);
+  background: var(--c-text-muted);
+}
+
+.entry__check .entry__switch:checked {
+  box-shadow: none;
+}
+
+.entry__check .entry__switch:checked::before {
+  left: auto;
+  right: var(--u);
+  background: var(--c-on-success);
+}
+
+.entry__check input:focus-visible {
+  outline: calc(var(--u) * 2) solid var(--c-focus);
+  outline-offset: calc(var(--u) * 1);
+}
+
+.entry__tv {
+  color: var(--c-primary);
+  white-space: nowrap;
+}
+
+.entry__pack {
+  padding: calc(var(--u) * 3) calc(var(--u) * 4);
+  background: var(--c-bg);
+  box-shadow: var(--pixel-ring);
+}

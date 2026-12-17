@@ -11,6 +11,7 @@
 import { type ErrorCode, type Snapshot, tieLine } from '@duncederby/shared/protocol.ts'
 import type { ConnectionStatus } from '../common/net.ts'
 import type { GameClient, Mark } from '../kit/contract.ts'
+import { showRunnerScreen } from './host-view.ts'
 import { pointsScreen } from './points-view.ts'
 
 /** What the view needs of the game: its words and how it writes an entry. */
@@ -45,6 +46,8 @@ export interface PhoneLocal {
   error: ErrorCode | null
   /** The player's submission for the open round is locked (acknowledged by the server). */
   locked?: boolean
+  /** Entries in the open round so far, for a host who runs a party without a seat. */
+  lockedCount?: number
 }
 
 export const LATE_HEADLINE = ['Spectating ·', 'You play', 'next game']
@@ -55,6 +58,15 @@ const ERRORS: Partial<Record<ErrorCode, string[]>> = {
   'host-device': ['This browser', 'is the Host'],
   'room-full': ['The room', 'is full'],
   'rate-limited': ['Slow down'],
+  'host-phone': ['One moment'],
+  'not-trusted': ['Hosting is', 'locked'],
+  ended: ['The party', 'is over.'],
+}
+
+const ERROR_LINES: Partial<Record<ErrorCode, string[]>> = {
+  'no-room': ['Check the link from the stream.'],
+  'not-trusted': ['This phone was forgotten,', 'or its time ran out.'],
+  ended: ['Thanks for playing.'],
 }
 
 /** "Round 2: 4 advance", "Final: you vs the Host", or the game's replay line. */
@@ -72,13 +84,14 @@ export function phoneScreen(s: Snapshot | null, local: PhoneLocal, game: GameTex
   if (local.status === 'failed') {
     return {
       headline: ERRORS[local.error ?? 'bad-request'] ?? ['Reload', 'the page'],
-      lines: local.error === 'no-room' ? ['Check the link from the stream.'] : [],
+      lines: ERROR_LINES[local.error ?? 'bad-request'] ?? [],
       scene: { kind: 'text' },
     }
   }
   if (!s) return { headline: ['Joining'], lines: [], scene: { kind: 'text', logo: true } }
-  if (s.format === 'points') return pointsScreen(s, local, game)
   const offline = local.status === 'offline' ? ['Connection lost. Reconnecting.'] : []
+  if (s.party?.hosting && !s.game?.points?.you) return showRunnerScreen(s, local.lockedCount ?? 0, offline, game)
+  if (s.format === 'points') return pointsScreen(s, local, game)
   const g = s.game
   const status = s.you.status
   const entry = (e: unknown): string => game?.entryText(e) ?? (e ? 'In' : 'Missed')

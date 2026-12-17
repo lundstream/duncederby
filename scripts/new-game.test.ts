@@ -140,7 +140,16 @@ describe('npm run new-game', () => {
     // A server from the copy plays it.
     server = spawn(process.execPath, ['--experimental-strip-types', '--no-warnings', 'server/src/main.ts'], {
       cwd: copy,
-      env: { ...process.env, PORT: '0', HOST: '127.0.0.1', LOG_DIR: join(copy, 'data'), ORGANIZER_TOKEN: ORGANIZER, ADMIN_TOKEN: ADMIN, ROUND_MS: '6000' },
+      env: {
+        ...process.env,
+        PORT: '0',
+        HOST: '127.0.0.1',
+        LOG_DIR: join(copy, 'data'),
+        APP_ENV: 'dev',
+        ORGANIZER_TOKEN: ORGANIZER,
+        ADMIN_TOKEN: ADMIN,
+        ROUND_MS: '6000',
+      },
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     const port = await new Promise<number>((done, fail) => {

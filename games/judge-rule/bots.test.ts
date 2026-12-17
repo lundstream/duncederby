@@ -15,7 +15,7 @@ describe("the rehearsal bots in The Judge's Rule", () => {
   it('ask, call, answer and lock within the round', async () => {
     const ORGANIZER = 'organizer-token-for-the-bot-tests'
     const server = await createGameServer(
-      { ...DEFAULTS, port: 0, host: '127.0.0.1', logDir: null, organizerToken: ORGANIZER, roundMs: 6000 },
+      { ...DEFAULTS, appEnv: 'dev', port: 0, host: '127.0.0.1', logDir: null, organizerToken: ORGANIZER, roundMs: 6000 },
       { quiet: true, games: registryOf(DEFAULT_GAMES_DIR, new Map([[facts.id, judge as never]])) },
     )
     try {

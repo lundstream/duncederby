@@ -1,10 +1,14 @@
 /**
- * Messages between the server and the three kinds of client in a room:
+ * Messages between the server and the kinds of client in a room:
  * - the participant's phone (`/<CODE>`), a player;
  * - the stage (`/stage/<CODE>`), the 320 x 180 view loaded as a browser source in streaming
  *   software or on a TV: it takes no input and is never a player;
  * - the private control (`/control/<CODE>`), authorized by a controller session. In a Stream room
- *   its holder is the Host, who plays every round.
+ *   its holder is the Host, who plays every round;
+ * - the host's phone of a party opened from a TV (`/<CODE>` too), authorized by its hosting grant: it
+ *   controls the party and plays in it when the host does.
+ *
+ * And one that is in no room yet: a TV waiting to be set up (`/tv`), which becomes a stage.
  *
  * The server is authoritative: a client sends its game's input (a submission, for example a cut
  * position) and the server's game part scores it. Snapshots are personal: each client gets the
@@ -30,13 +34,17 @@ export const ROOM_IDLE_MS = 6 * 60 * 60_000
 export const SOCKET_PATH = '/socket.io/'
 export const PING_INTERVAL_MS = 10_000
 export const PING_TIMEOUT_MS = 10_000
+/** A waiting TV's six-digit code is good for this long. */
+export const DISPLAY_CODE_MS = 120_000
+/** Seats of a party opened from a TV, the playing host included. */
+export const PARTY_SEATS = { min: 3, max: 8 } as const
 
 export type Phase = 'lobby' | 'round-open' | 'round-closed' | 'revealed' | 'final-open' | 'final-closed' | 'finished'
 /** Rehearsal rooms are logged but left out of the statistics by default; only they admit bots. */
 export type RoomMode = 'rehearsal' | 'measured'
 /** Stream: the Elimination format, the Host protected, generated labels. Party: the Points format, names, the stage on a TV. */
 export type RoomPreset = 'stream' | 'party'
-export type ClientRole = 'viewer' | 'stage' | 'control'
+export type ClientRole = 'viewer' | 'stage' | 'control' | 'host' | 'display'
 
 /**
  * What a viewer is in this room right now (as of the last reveal).
@@ -75,6 +83,23 @@ export type ErrorCode =
   | 'bad-name'
   | 'no-action'
   | 'game-hidden'
+  /** This server does not offer it (a developer tool on play). */
+  | 'not-offered'
+  /** A party needs more seated players before it starts. */
+  | 'too-few-players'
+  /** The host ended the party. */
+  | 'ended'
+  /** This browser hosts the party: say hello as its host. */
+  | 'host-phone'
+  /** The hosting grant is missing, revoked or expired. */
+  | 'not-trusted'
+  /** Too many screens are waiting right now. */
+  | 'busy'
+  /** A waiting TV's code: wrong, over, its TV gone, or used by someone else. */
+  | 'unknown-code'
+  | 'expired'
+  | 'screen-gone'
+  | 'already-connected'
 
 /* ---------- Client to server ---------- */
 
@@ -103,7 +128,34 @@ export interface ControlHello {
   secret?: string
 }
 
-export type HelloMessage = ViewerHello | StageHello | ControlHello
+/** The host's phone: its hosting grant travels in a cookie, `csrf` is the token that goes with it. */
+export interface HostHello {
+  role: 'host'
+  room: string
+  csrf: string
+}
+
+/** A TV waiting to be set up; `display` is its credential from an earlier hello of the same page. */
+export interface DisplayHello {
+  role: 'display'
+  display?: string
+}
+
+export type HelloMessage = ViewerHello | StageHello | ControlHello | HostHello | DisplayHello
+
+/** What a waiting TV shows. `paired`: it is now the stage of that room. */
+export type DisplayState = { status: 'waiting'; code: string; expiresInMs: number } | { status: 'expired' } | { status: 'paired'; room: string }
+
+/** The answer to a waiting TV's hello: it is in no room, so nothing about one. */
+export interface DisplayWelcome {
+  ok: true
+  /** The page keeps it in memory and sends it after a lost connection. */
+  display: string
+  state: DisplayState
+  publicUrl: string | null
+  /** Ids of the games of the pack a party plays, so the TV can fetch their pictures meanwhile. */
+  games: string[]
+}
 
 export type Reply<T = Record<never, never>> = ({ ok: true } & T) | { ok: false; error: ErrorCode; message?: string }
 
@@ -173,12 +225,19 @@ export const C2S = {
   addBots: 'add-bots',
   /** Try rooms: the session starts over from the same seed ({ game }). */
   tryAgain: 'try-again',
+  /** The host's phone: the party is over for everyone. */
+  endParty: 'end-party',
+  /** A waiting TV: a new code after the old one expired; stop waiting. */
+  newCode: 'new-code',
+  cancelDisplay: 'cancel-display',
 } as const
 
 export const S2C = {
   state: 'state',
   progress: 'progress',
   kicked: 'kicked',
+  /** A waiting TV's state changed (DisplayState). */
+  display: 'display',
 } as const
 
 /* ---------- Server to client ---------- */
@@ -303,6 +362,49 @@ export interface FinalView {
   hostSaves: number
 }
 
+/** One taken seat of a party. Its place in the list never changes while it is taken. */
+export interface PartySeat {
+  label: string
+  /** The host, who plays too. */
+  host: boolean
+}
+
+/** A party opened from a TV, as the TV shows it in the lobby. */
+export interface PartyLobby {
+  /** "Quick Derby" */
+  pack: string
+  rounds: number
+  min: number
+  max: number
+  seated: number
+  /** Players still needed before it can start. */
+  missing: number
+  /** The host's name, or null when the host does not play. */
+  host: string | null
+  /** One entry per seat; null is a free one. */
+  seats: Array<PartySeat | null>
+}
+
+/** The lobby on the host's phone, and what its owner may do. */
+export interface PartyHosting extends PartyLobby {
+  playing: boolean
+  /** Dev only: seats that test bots may take; null elsewhere. */
+  testBots: number | null
+}
+
+/** The same for one phone: what concerns its owner. */
+export interface PartyPhone {
+  pack: string
+  rounds: number
+  host: string | null
+  /** This person has a seat. */
+  seated: boolean
+  /** No seat is free. */
+  full: boolean
+  /** The host's phone only. */
+  hosting: PartyHosting | null
+}
+
 export interface LastResult {
   /** Which round it was. */
   kind: 'qualifying' | 'final'
@@ -400,6 +502,8 @@ export interface Snapshot {
   format: FormatId
   playlist: string[]
   game: GameView | null
+  /** A party opened from a TV; null in every other room. */
+  party: PartyPhone | null
 }
 
 export interface PublicGame {
@@ -436,6 +540,8 @@ export interface StageSnapshot {
   /** With names on: who has joined (labels, in join order, the playing organizer first). Null with names off. */
   names: string[] | null
   game: PublicGame | null
+  /** A party opened from a TV; null in every other room. */
+  party: PartyLobby | null
 }
 
 /** The Host control's snapshot: the stage's, plus the Host's own submission. */
@@ -493,9 +599,22 @@ export function isSecret(value: unknown): value is string {
   return typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value)
 }
 
+/** A waiting TV's code: six digits. */
+export function isDisplayCode(value: unknown): value is string {
+  return typeof value === 'string' && /^\d{6}$/.test(value)
+}
+
+/** "742 619": a code as it is shown. */
+export function displayCodeText(code: string): string {
+  return `${code.slice(0, 3)} ${code.slice(3)}`
+}
+
 /** Paths of a room's three pages. */
 export const paths = {
   player: (room: string): string => `/${room}`,
   stage: (room: string): string => `/stage/${room}`,
   control: (room: string): string => `/control/${room}`,
+  /** A waiting TV, and the phone page that sets it up. */
+  tv: '/tv',
+  pair: (code?: string): string => (code ? `/pair/${code}` : '/pair'),
 }

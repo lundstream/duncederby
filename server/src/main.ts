@@ -6,6 +6,7 @@
  */
 import { fileURLToPath } from 'node:url'
 import { createGameServer } from './app.ts'
+import { appEnvIsUnknown } from './app-env.ts'
 import { type ServerConfig, configFromEnv } from './config.ts'
 
 const clientDir = fileURLToPath(new URL('../../client/dist', import.meta.url))
@@ -17,6 +18,7 @@ try {
   console.error(`Dunce Derby server not started: ${(e as Error).message}`)
   process.exit(1)
 }
+if (appEnvIsUnknown(process.env.APP_ENV)) console.warn('APP_ENV is neither dev nor play: this server runs as play.')
 const server = await createGameServer(config)
 
 let stopping = false

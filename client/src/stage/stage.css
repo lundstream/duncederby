@@ -40,3 +40,41 @@ body:has(.stage__stage[data-look="painted"]) {
   color: var(--c-on-danger);
   background: var(--c-danger);
 }
+
+/* Not everything that is said here is trouble. */
+.stage__notice--calm {
+  color: var(--c-text);
+  background: var(--c-bg);
+}
+
+/* A TV that waits to be set up has buttons, for a mouse, a keyboard or a remote. They stand over the audience, inside the TV's safe area. */
+.stage__actions {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 6vh;
+  display: flex;
+  justify-content: center;
+  gap: calc(var(--u) * 8);
+}
+
+.stage__actions .btn {
+  font-size: clamp(var(--fs-body), 3.4vh, var(--fs-h2));
+  line-height: 1.2;
+  min-width: 8em;
+}
+
+.stage:has(.stage__actions:not([hidden])) .stage__canvas {
+  cursor: default;
+}
+
+/* With buttons at the foot, a message goes to the top. */
+.stage:has(.stage__actions:not([hidden])) .stage__notice {
+  right: 0;
+  bottom: auto;
+  top: 0;
+  padding-block: calc(var(--u) * 3);
+  font-size: clamp(var(--fs-body), 4vh, var(--fs-h2));
+  line-height: 1.2;
+  text-align: center;
+}

@@ -11,6 +11,8 @@ import type { StudioBoard, StudioCues, StudioHook } from '../kit/contract.ts'
 import { chalk, chalkWidth, chip, fitLabel, fitSize, ordinal, STUDIO_INK } from '../kit/painted.ts'
 import type { ScaleChoice } from '../profile/pixel-stage.ts'
 import { CAP_AFTER_MS, type PartyView } from '../stage/party.ts'
+import type { WaitingView } from '../stage/party-start.ts'
+import { paintPartyLobby, paintWaiting } from './party-start-painted.ts'
 import type { StudioArt } from './art.ts'
 import { BOARD, DESIGN_W, type Light, Shot, type ShotState } from './shot.ts'
 
@@ -43,6 +45,19 @@ export class PartyStudio {
     this.shot = new Shot(art)
   }
 
+  /** The TV before it has a room: the host's code, or that it has expired. Nothing in it moves. */
+  drawWaiting(ctx: Ctx, choice: ScaleChoice, v: WaitingView): void {
+    const { backingWidth: w, backingHeight: h } = choice
+    const state: ShotState = { presenter: 'smug', judge: 'unimpressed', gavel: 0, light: 'lobby' }
+    ctx.imageSmoothingEnabled = true
+    ctx.imageSmoothingQuality = 'high'
+    this.settledAtMs = 0
+    this.shot.drawBack(ctx, w, h, state)
+    this.shot.drawFront(ctx, w, h, state)
+    // Last of all, so that nothing painted can ever lie over a code.
+    paintWaiting(ctx, w / DESIGN_W, v, this.shot.art.logo)
+  }
+
   /**
    * Draws the whole picture; `hook` is the round's game's, or null in the lobby and at the end.
    * Returns what the screen reader may say, or null for the stage's usual words.
@@ -64,8 +79,13 @@ export class PartyStudio {
       return null
     }
     switch (v.snap.phase) {
-      case 'lobby':
-        return frame('lobby', () => this.lobby(ctx, board, v))
+      case 'lobby': {
+        const party = v.snap.party
+        if (!party) return frame('lobby', () => this.lobby(ctx, board, v))
+        frame('lobby', () => undefined)
+        paintPartyLobby(ctx, board.unit, party, v.snap.room, v.origin, v.qr, this.shot.art.logo)
+        return null
+      }
       case 'round-open':
       case 'round-closed':
         return frame(v.snap.phase === 'round-open' ? 'play' : 'closed', () => {

@@ -9,13 +9,18 @@ const root = fileURLToPath(new URL('.', import.meta.url))
 const SERVER = `http://localhost:${process.env.PORT ?? 8090}`
 
 /**
- * The game's paths, the same as the server serves them in production: /host the organizer's page,
- * /<CODE> the phone, /stage/<CODE> the stage, /control/<CODE> the Host's controls, /specimen.
- * /stats is the server's (it checks the admin session), so the dev server forwards it.
+ * The game's paths, the same as a dev server serves them: /tv a TV waiting to be set up, /pair the phone
+ * that sets it up, /join a typed room code, /stream and /host the organizer's pages, /<CODE> the
+ * phone, /stage/<CODE> the stage, /control/<CODE> the Host's controls, /specimen. /stats is the
+ * server's (it checks the admin session), so this server forwards it.
  */
 export function pagePath(path: string): string | null {
   const clean = path.split('?')[0]?.replace(/\/+$/, '') ?? ''
   if (clean === '/host') return '/host.html'
+  if (clean === '/stream') return '/stream.html'
+  if (clean === '/tv') return '/stage.html'
+  if (clean === '/join') return '/join.html'
+  if (/^\/pair(\/\d+)?$/.test(clean)) return '/pair.html'
   if (/^\/stage\/[A-Za-z]{4}$/.test(clean)) return '/stage.html'
   if (/^\/control\/[A-Za-z]{4}$/.test(clean)) return '/control.html'
   if (clean === '/specimen') return '/specimen.html'
@@ -27,10 +32,14 @@ export function pagePath(path: string): string | null {
   return null
 }
 
-/** Dev server only: serve the right page for the game's paths. */
+/** Vite's own server only: serve the right page for the game's paths, marked as the game server marks dev's pages. */
 function gameRoutes(): Plugin {
   return {
     name: 'duncederby-routes',
+    transformIndexHtml: {
+      order: 'post',
+      handler: (html, ctx) => (ctx.server ? html.replace(/<html\b/i, '<html data-env="dev"') : html),
+    },
     configureServer(server) {
       server.middlewares.use((req, _res, next) => {
         const page = req.url ? pagePath(req.url) : null
@@ -53,10 +62,11 @@ export default defineConfig({
     strictPort: true,
     proxy: {
       '/socket.io': { target: SERVER, ws: true },
-      '/api': SERVER,
+      // Not the short form: it would change the Host header, and the server compares it with the page's origin.
+      '/api': { target: SERVER },
       '/health': SERVER,
       // The statistics pages need the server's admin check (and a built client).
-      '/stats': SERVER,
+      '/stats': { target: SERVER },
     },
   },
   build: {
@@ -70,6 +80,9 @@ export default defineConfig({
       input: {
         home: `${root}index.html`,
         host: `${root}host.html`,
+        stream: `${root}stream.html`,
+        join: `${root}join.html`,
+        pair: `${root}pair.html`,
         play: `${root}play.html`,
         stage: `${root}stage.html`,
         control: `${root}control.html`,

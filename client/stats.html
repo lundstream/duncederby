@@ -13,9 +13,13 @@
     <main class="stats">
       <h1>Statistics</h1>
       <div class="stats__bar">
+        <!-- dev:start -->
         <label class="stats__switch"><input type="checkbox" id="rehearsal" /> Show rehearsal games (Rehearsal and Try rooms, test bots)</label>
+        <!-- dev:end -->
         <a class="btn btn--secondary" href="/api/log" download="events.jsonl">Download the event log</a>
+        <!-- dev:start -->
         <a class="btn btn--secondary" href="/try">Try</a>
+        <!-- dev:end -->
         <form method="post" action="/stats/logout"><button class="btn btn--secondary" type="submit">Sign out</button></form>
       </div>
       <p class="stats__muted" id="status" aria-live="polite">Reading the event log.</p>

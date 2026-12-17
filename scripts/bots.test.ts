@@ -20,7 +20,7 @@ afterEach(async () => {
 })
 
 async function setup(mode: 'rehearsal' | 'measured', roundMs = 2500, room?: Parameters<typeof createRoom>[3]) {
-  server = await createGameServer({ ...DEFAULTS, port: 0, host: '127.0.0.1', logDir: null, organizerToken: ORGANIZER, roundMs }, { quiet: true })
+  server = await createGameServer({ ...DEFAULTS, appEnv: 'dev', port: 0, host: '127.0.0.1', logDir: null, organizerToken: ORGANIZER, roundMs }, { quiet: true })
   const created = await createRoom(server.url, ORGANIZER, mode, room)
   const host = await openHost(server.url, created.room, { secret: created.secret }, { transports: ['websocket'] })
   return { url: server.url, room: created.room, host }

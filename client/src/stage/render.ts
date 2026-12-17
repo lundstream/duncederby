@@ -10,11 +10,13 @@
  */
 import { type PublicReveal, type StageSnapshot, roundTitle, tieLine } from '@duncederby/shared/protocol.ts'
 import { drawCastFigure } from '../common/cast-draw.ts'
+import type { QrMatrix } from '../common/qr.ts'
 import { type Pen, fill, fitScale, label, stamp, text } from '../common/stage-draw.ts'
 import type { GameClient, Mark, Rect, RoundPicture } from '../kit/contract.ts'
 import type { ScaleChoice } from '../profile/pixel-stage.ts'
 import { drawSprite } from '../profile/sprites/bank.ts'
 import { PARTY_AREA, type PartyView, partyRevealPicture, renderParty } from './party.ts'
+import { pixelQr } from './party-start-pixel.ts'
 import { STAMP_LINES, privilegeSequence, privilegeStep } from './privilege.ts'
 
 export const STAGE_W = 320
@@ -46,6 +48,9 @@ export interface StageView {
   botsJoined: number
   /** e.g. "play.example.com/BCDF" */
   joinAddress: string
+  /** A party opened from a TV: the address alone, and the join code once its encoder is here. */
+  origin?: string
+  qr?: QrMatrix | null
   /** Titles of the playlist's games, in order (Party's lobby). */
   titles?: string[]
   /** How long the current reveal has been showing, in ms (for the privilege sequence). */
@@ -419,11 +424,14 @@ export function partyView(v: StageView): PartyView {
     botsJoined: v.botsJoined,
     joinAddress: v.joinAddress,
     revealAge: v.revealAge,
+    origin: v.origin ?? '',
+    qr: v.qr ?? null,
   }
 }
 
 /** The game's lines at device resolution in a Party reveal (a spread of cuts, for example). */
 function partyOverlay(ctx: CanvasRenderingContext2D, choice: ScaleChoice, v: StageView, palette: Pen['palette']): void {
+  if (v.snap.phase === 'lobby' && v.snap.party) pixelQr(ctx, choice, v.qr ?? null, 'join')
   const rv = v.snap.game?.points?.reveal
   if (v.snap.phase !== 'revealed' || !rv || !v.game?.stageOverlay) return
   v.game.stageOverlay(ctx, choice, PARTY_AREA, partyRevealPicture(rv, v.revealAge), palette)

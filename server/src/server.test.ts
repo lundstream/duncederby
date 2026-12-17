@@ -24,6 +24,7 @@ async function start(over: Partial<ServerConfig> = {}): Promise<GameServer> {
   server = await createGameServer(
     {
       ...DEFAULTS,
+      appEnv: 'dev',
       port: 0,
       host: '127.0.0.1',
       logDir: null,
@@ -403,9 +404,9 @@ describe('server: the statistics need the admin token', () => {
     const dir = mkdtempSync(join(tmpdir(), 'dd-client-'))
     tmp.push(dir)
     mkdirSync(join(dir, 'assets'))
-    for (const page of ['index', 'host', 'play', 'stage', 'control', 'specimen']) writeFileSync(join(dir, `${page}.html`), `<p>${page}</p>`)
-    writeFileSync(join(dir, 'stats.html'), '<p>stats app</p>')
-    writeFileSync(join(dir, 'admin.html'), '<p>sign in</p>')
+    for (const page of ['index', 'host', 'play', 'stage', 'control', 'specimen']) writeFileSync(join(dir, `${page}.html`), `<html><p>${page}</p></html>`)
+    writeFileSync(join(dir, 'stats.html'), '<html><p>stats app</p></html>')
+    writeFileSync(join(dir, 'admin.html'), '<html><p>sign in</p></html>')
     return dir
   }
   const endpoints = ['/api/stats', '/api/stats?rehearsal=1', '/api/log']

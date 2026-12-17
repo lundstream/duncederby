@@ -3,7 +3,7 @@ import type { RoomMode, RoomPreset } from '@duncederby/shared/protocol.ts'
 import { createRng } from '@duncederby/shared/profile/rng.ts'
 import { randomRoomCode } from '@duncederby/shared/room-code.ts'
 import { newSecret } from './control-auth.ts'
-import { Room, type RoomDeps } from './room.ts'
+import { Room, type RoomDeps, type RoomOptions } from './room.ts'
 
 export interface CreatedRoom {
   room: Room
@@ -16,8 +16,8 @@ export class RoomRegistry {
   private readonly deps: RoomDeps
   private readonly maxRooms: number
   private readonly maxControlSessions: number
-  /** Told about every room that is removed (the socket layer closes its connections). */
-  onRemove: ((room: Room) => void) | null = null
+  /** Told about every room that is removed (the socket layer closes its connections), and why. */
+  onRemove: ((room: Room, reason: 'idle' | 'ended') => void) | null = null
 
   constructor(deps: RoomDeps, maxRooms: number, maxControlSessions = 16) {
     this.deps = deps
@@ -39,7 +39,10 @@ export class RoomRegistry {
     return this.rooms.get(code)
   }
 
-  create(mode: RoomMode, setup: { preset: RoomPreset; playlist: readonly string[]; names?: boolean; trial?: { seed: number } }): CreatedRoom | null {
+  create(
+    mode: RoomMode,
+    setup: { preset: RoomPreset; playlist: readonly string[]; names?: boolean; trial?: { seed: number }; party?: RoomOptions['party'] },
+  ): CreatedRoom | null {
     if (this.rooms.size >= this.maxRooms) return null
     const rng = createRng(this.deps.random32())
     let code = randomRoomCode(rng)
@@ -59,13 +62,22 @@ export class RoomRegistry {
     const removed: string[] = []
     for (const [code, room] of this.rooms) {
       if (now - room.lastActivity < idleMs) continue
-      room.dispose()
-      this.rooms.delete(code)
-      this.deps.log({ type: 'room_closed', room: code, reason: 'idle' })
-      this.onRemove?.(room)
+      this.remove(room, 'idle')
       removed.push(code)
     }
     return removed
+  }
+
+  /** The host ended the party. Ending it again does nothing. */
+  end(room: Room): void {
+    if (this.rooms.get(room.code) === room) this.remove(room, 'ended')
+  }
+
+  private remove(room: Room, reason: 'idle' | 'ended'): void {
+    room.dispose()
+    this.rooms.delete(room.code)
+    this.deps.log({ type: 'room_closed', room: room.code, reason })
+    this.onRemove?.(room, reason)
   }
 
   disposeAll(): void {

@@ -67,7 +67,7 @@ describe("The Judge's Rule's answers stay on the server", () => {
   it("reach no role before the reveal beyond a player's own verdicts", async () => {
     const ORGANIZER = 'organizer-token-for-the-judge-tests'
     const server = await createGameServer(
-      { ...DEFAULTS, port: 0, host: '127.0.0.1', logDir: null, organizerToken: ORGANIZER },
+      { ...DEFAULTS, appEnv: 'dev', port: 0, host: '127.0.0.1', logDir: null, organizerToken: ORGANIZER },
       { quiet: true, games: registryOf(DEFAULT_GAMES_DIR, new Map([[facts.id, judge as never]])) },
     )
     const clients: Array<Client<unknown>> = []

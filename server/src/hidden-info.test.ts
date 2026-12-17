@@ -11,7 +11,21 @@ import { bestCut, generateCake } from '../../games/half-baked/cake.ts'
 
 const deviation = (c: { left: number; right: number }): number => Math.abs(c.left - c.right)
 import { describe, expect, it } from 'vitest'
-import { type Client, createRoom, joinViewer, openHost, openStage, sendCut, sleep } from '../../scripts/lib/clients.ts'
+import { C2S } from '@duncederby/shared/protocol.ts'
+import {
+  type Client,
+  createRoom,
+  joinParty,
+  joinViewer,
+  openDisplay,
+  openHost,
+  openLobby,
+  openPartyHost,
+  openStage,
+  sendCut,
+  sleep,
+  unlockPhone,
+} from '../../scripts/lib/clients.ts'
 import { createGameServer } from './app.ts'
 import { DEFAULTS } from './config.ts'
 import type { RoomDeps } from './room.ts'
@@ -63,7 +77,7 @@ interface Run {
 async function playRound(hostPick: 'best' | 'worst'): Promise<Run> {
   const clock = fakeDeps()
   const server = await createGameServer(
-    { ...DEFAULTS, port: 0, host: '127.0.0.1', logDir: null, organizerToken: ORGANIZER, maxRoomPlayers: 20 },
+    { ...DEFAULTS, appEnv: 'dev', port: 0, host: '127.0.0.1', logDir: null, organizerToken: ORGANIZER, maxRoomPlayers: 20 },
     { quiet: true, deps: clock.deps },
   )
   const clients: Array<{ socket: { disconnect(): unknown } }> = []
@@ -133,7 +147,91 @@ async function playRound(hostPick: 'best' | 'worst'): Promise<Run> {
   }
 }
 
+/**
+ * The same question for a party opened from a TV, on play: the TV that was paired, a reloaded one, three guests, a
+ * late one, a guest who comes back and the host's phone, which plays and also controls the match. One
+ * person cuts elsewhere in the two runs; what everyone else receives before "Show results" must not differ.
+ */
+async function playParty(who: 'Mia' | 'Anna', pick: 'best' | 'worst'): Promise<Run> {
+  const clock = fakeDeps()
+  const origin = 'https://play.example.com'
+  const server = await createGameServer(
+    { ...DEFAULTS, appEnv: 'play', port: 0, host: '127.0.0.1', logDir: null, organizerToken: ORGANIZER, publicUrl: origin },
+    { quiet: true, deps: clock.deps, randomCode: () => '742619' },
+  )
+  const ws = { transports: ['websocket' as const] }
+  const all: Record<string, Client<unknown>> = {}
+  try {
+    const phone = await unlockPhone(server.url, ORGANIZER, origin)
+    const tv = await openDisplay(server.url, ws)
+    all.tv = tv
+    const room = String((await openLobby(server.url, '742619', phone, 'Mia')).body.room)
+    const host = await openPartyHost(server.url, room, phone, ws)
+    all.Mia = host
+    for (const [i, name] of ['Anna', 'Bo', 'Cid'].entries()) {
+      all[name] = await joinParty(server.url, room, token(i + 1), name, ws)
+      await settle()
+    }
+    clock.tick(1000)
+    expect(await host.send(C2S.start)).toEqual({ ok: true })
+    await settle()
+    const round = host.last?.game?.round
+    if (!round) throw new Error('no round')
+    const cake = generateCake(round.seed)
+    const best = bestCut(cake).cut
+    const away = (k: number): number => (best + k <= cake.width ? best + k : best - k)
+    const at: Record<string, number> = { Anna: away(2), Bo: away(5), Mia: away(8), Cid: away(11), [who]: pick === 'best' ? best : away(30) }
+    for (const name of ['Anna', 'Bo', 'Mia', 'Cid']) {
+      clock.tick(1000)
+      if (name === 'Cid') {
+        all.late = await joinParty(server.url, room, token(8), 'Lou', ws)
+        await settle()
+      }
+      expect(await sendCut(all[name] as Client<unknown>, round.played, at[name] as number)).toMatchObject({ ok: true })
+      await settle()
+    }
+    expect(host.last?.phase).toBe('round-closed')
+    clock.tick(2000)
+    all['reloaded TV'] = await openStage(server.url, room, ws)
+    await settle()
+    all.Bo?.socket.disconnect()
+    await settle()
+    clock.tick(1000)
+    all['Bo again'] = await joinViewer(server.url, room, token(2), ws)
+    await settle()
+    const before: Record<string, string[]> = {}
+    const marks: Record<string, number> = {}
+    for (const [name, c] of Object.entries(all)) {
+      before[name] = c.received.map((m) => JSON.stringify(m))
+      marks[name] = c.received.length
+    }
+    expect(await host.advance()).toEqual({ ok: true })
+    await settle()
+    const after: Record<string, string[]> = {}
+    for (const [name, c] of Object.entries(all)) after[name] = c.received.slice(marks[name]).map((m) => JSON.stringify(m))
+    return { before, after }
+  } finally {
+    for (const c of Object.values(all)) c.socket.disconnect()
+    await server.close()
+  }
+}
+
 describe('hidden information', () => {
+  for (const who of ['Mia', 'Anna'] as const) {
+    it(`a party opened from a TV: nobody else is sent where ${who === 'Mia' ? 'the host' : 'a guest'} cut before the results are shown`, async () => {
+      const [a, b] = await Promise.all([playParty(who, 'best'), playParty(who, 'worst')])
+      const others = Object.keys(a.before).filter((n) => n !== who)
+      expect(others).toEqual(expect.arrayContaining(['tv', 'reloaded TV', 'Bo', 'Bo again', 'Cid', 'late', who === 'Mia' ? 'Anna' : 'Mia']))
+      for (const n of others) {
+        expect(a.before[n]?.length).toBeGreaterThan(0)
+        expect([n, b.before[n]]).toEqual([n, a.before[n]])
+        // The results themselves differ, for everyone still connected (Bo came back on another connection).
+        if (n !== 'Bo') expect([n, b.after[n]]).not.toEqual([n, a.after[n]])
+      }
+      for (const word of ['left', 'right', 'spread', 'optimum', 'points":"']) expect(JSON.stringify(a.before)).not.toContain(`\\"${word}\\"`)
+    }, 60_000)
+  }
+
   it('sends the stage and every viewer exactly the same before the reveal, whatever the Host cut', async () => {
     const a = await playRound('best')
     const b = await playRound('worst')

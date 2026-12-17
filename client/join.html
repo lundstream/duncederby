@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="%THEME_COLOR%" />
+    <meta name="robots" content="noindex" />
+    <title>Dunce Derby: join a party</title>
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32" />
+    <script type="module" src="/src/join/main.ts"></script>
+  </head>
+  <body>
+    <main class="entry">
+      <form class="panel stack" id="join" autocomplete="off">
+        <h1>Join a party</h1>
+        <p>
+          <label for="code">Room code</label><br />
+          <input class="entry__input entry__code" id="code" name="code" maxlength="8" required autocapitalize="characters" autocomplete="off" spellcheck="false" aria-describedby="error" />
+        </p>
+        <p><button class="btn entry__main" type="submit" id="continue">Continue</button></p>
+        <p class="entry__error" id="error" role="alert" hidden></p>
+      </form>
+      <p class="entry__back"><a href="/">Back</a></p>
+    </main>
+  </body>
+</html>

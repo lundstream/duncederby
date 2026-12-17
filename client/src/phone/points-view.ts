@@ -27,6 +27,23 @@ export function pointsScreen(s: Snapshot, local: PhoneLocal, game: GameText | nu
   const entry = (e: unknown): string => game?.partyEntryText?.(e, released) ?? game?.entryText(e) ?? (e ? 'In' : 'No entry')
   const w = game?.words
   const name = s.you.label
+  const party = s.party
+  if (party && !party.seated && !g?.points?.you && party.full) {
+    return { headline: ['This party', 'is full.'], lines: [`Room ${s.room}`, ...offline], scene: { kind: 'text', logo: true } }
+  }
+  // Nobody is told that they are in before they have a seat.
+  if (party && !party.seated && !g?.points?.you) return { headline: ['Joining'], lines: [`Room ${s.room}`, ...offline], scene: { kind: 'text', logo: true } }
+  if (party && (s.phase === 'lobby' || !g)) {
+    return {
+      headline: ["You're in,", name],
+      lines: [
+        `${party.pack} · ${party.rounds} ${party.rounds === 1 ? 'round' : 'rounds'}`,
+        `${party.host ?? 'The host'} will start on their phone.`,
+        ...offline,
+      ],
+      scene: { kind: 'text', logo: true },
+    }
+  }
   if (s.phase === 'lobby' || !g) {
     return {
       headline: ["You're in"],
@@ -39,6 +56,14 @@ export function pointsScreen(s: Snapshot, local: PhoneLocal, game: GameText | nu
   const totalLine = you ? `Total ${you.total} · ${ordinal(you.place)}` : null
   if (!you) {
     // Joined after the start: the roster is fixed.
+    if (party) {
+      const over = s.phase === 'finished'
+      return {
+        headline: over ? ["You're in,", name] : ['Game in', 'progress.'],
+        lines: over ? ['The next game starts soon.', ...offline] : ["You'll play in the next game.", ...offline],
+        scene: { kind: 'text', logo: true },
+      }
+    }
     return {
       headline: ['Watching ·', 'You play', 'next game'],
       lines: [`${pv?.rounds ?? 0} rounds in this game`, ...offline],
@@ -53,6 +78,14 @@ export function pointsScreen(s: Snapshot, local: PhoneLocal, game: GameText | nu
       return { headline: ['Watch', 'the TV'], lines: [...(totalLine ? [totalLine] : []), ...offline], scene: { kind: 'task' }, clock: true }
     case 'round-closed':
     case 'final-closed':
+      // The host is the one the others wait for.
+      if (party?.hosting) {
+        return {
+          headline: ['Everyone', 'is done'],
+          lines: [local.locked ? (w?.yoursIn ?? 'Your entry is in.') : (w?.missed ?? 'You made no entry.'), ...(totalLine ? [totalLine] : []), ...offline],
+          scene: { kind: 'task' },
+        }
+      }
       return {
         headline: ['Wait for', 'the reveal'],
         lines: [
