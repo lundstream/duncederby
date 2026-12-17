@@ -10,7 +10,10 @@
  */
 import fs from 'node:fs'
 import { PNG } from 'pngjs'
+import { facts as halfBaked } from '../../games/half-baked/game.ts'
 import { bestCut, generateCake } from '../../games/half-baked/cake.ts'
+import { facts as holdMyChalk } from '../../games/hold-my-chalk/game.ts'
+import { showsCountdown } from '../../shared/src/game/contract.ts'
 import { createGameServer } from '../../server/src/app.ts'
 import { DEFAULTS } from '../../server/src/config.ts'
 import { C2S } from '../../shared/src/protocol.ts'
@@ -164,9 +167,15 @@ async function run(
     const first = await look('1-open-after-locks')
     await sleep(1600)
     const later = await look('1-open-later')
+    // A game that shows its countdown: only its digits change. One that hides it: nothing changes at all.
+    const ticking = showsCountdown(o.game === 'hold-my-chalk' ? holdMyChalk : halfBaked)
     results.push({
-      ok: differing(first.png, later.png, clockOf(o.look)) === 0 && differing(first.png, later.png, null) > 0,
-      name: `run ${which}: between two moments of the open round only the clock's digits change`,
+      ok: ticking
+        ? differing(first.png, later.png, clockOf(o.look)) === 0 && differing(first.png, later.png, null) > 0
+        : differing(first.png, later.png, null) === 0 && !/\d+ s left/.test(first.text + later.text),
+      name: ticking
+        ? `run ${which}: between two moments of the open round only the clock's digits change`
+        : `run ${which}: no countdown on the TV, nothing changes between two moments of the open round`,
     })
     results.push({
       ok: first.look === o.look && (o.look === 'painted' ? colors(first.png) > 10_000 : colors(first.png) < 200),

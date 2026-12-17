@@ -24,6 +24,9 @@ export const RHYTHM = {
   gavel: 420,
 } as const
 
+/** The rhythm's three intervals: between batches, from the two best to the verdict, the gavel's movement. */
+export type Pace = { readonly batch: number; readonly verdict: number; readonly gavel: number }
+
 /** At most this many batches of names before the final comparison. */
 export const MAX_BATCHES = 3
 
@@ -61,15 +64,19 @@ export interface Rhythm {
   verdictAt: number
   /** From here on the picture stands still. */
   settledAt: number
+  /** How long the gavel moves, from `verdictAt`. */
+  gavelMs: number
 }
 
 /**
  * The beats of the names and the verdict when the names begin `namesAt` ms after the release. Without a
- * race every beat is at 0, or at `quietAt` when the game's opening still plays (a roll to watch).
+ * race every beat is at 0, or at `quietAt` when the game's opening still plays (a roll to watch). `pace` is the
+ * studio's own unless a game needs a quicker one (a reveal that must fit a time); the order of the beats is the same.
  */
-export function rhythmOf(r: Pick<StudioReveal, 'rows' | 'counted'>, namesAt: number, quietAt = 0): Rhythm {
+export function rhythmOf(r: Pick<StudioReveal, 'rows' | 'counted'>, namesAt: number, quietAt = 0, pace: Pace = RHYTHM): Rhythm {
   const places = placesOf(r.rows)
-  if (places.length < 2 || !r.counted) return { race: false, batches: [], finalAt: quietAt, finalists: places, verdictAt: quietAt, settledAt: quietAt }
+  if (places.length < 2 || !r.counted)
+    return { race: false, batches: [], finalAt: quietAt, finalists: places, verdictAt: quietAt, settledAt: quietAt, gavelMs: pace.gavel }
   const listed = placesWithBeat(r.rows)
   const lower = places
     .slice(2)
@@ -80,12 +87,12 @@ export function rhythmOf(r: Pick<StudioReveal, 'rows' | 'counted'>, namesAt: num
   for (let i = 0, from = 0; i < count; i++) {
     // As even as possible, the larger batches first (they are the lowest-ranked).
     const size = Math.ceil((lower.length - from) / (count - i))
-    batches.push({ at: namesAt + i * RHYTHM.batch, places: lower.slice(from, from + size) })
+    batches.push({ at: namesAt + i * pace.batch, places: lower.slice(from, from + size) })
     from += size
   }
-  const finalAt = namesAt + count * RHYTHM.batch
-  const verdictAt = finalAt + RHYTHM.verdict
-  return { race: true, batches, finalAt, finalists: places.slice(0, 2), verdictAt, settledAt: verdictAt + RHYTHM.gavel }
+  const finalAt = namesAt + count * pace.batch
+  const verdictAt = finalAt + pace.verdict
+  return { race: true, batches, finalAt, finalists: places.slice(0, 2), verdictAt, settledAt: verdictAt + pace.gavel, gavelMs: pace.gavel }
 }
 
 /** What the rhythm puts on the board at one moment. */
@@ -103,6 +110,6 @@ export function beatAt(t: Rhythm, ageMs: number, reduced: boolean): Beat {
   const batch = t.batches.filter((b) => ageMs >= b.at).at(-1)
   const calling = verdict ? [] : ageMs >= t.finalAt ? t.finalists : (batch?.places ?? [])
   const sinceVerdict = ageMs - t.verdictAt
-  const swing = t.race && !reduced && sinceVerdict >= 0 && sinceVerdict < RHYTHM.gavel ? Math.sin((sinceVerdict / RHYTHM.gavel) * Math.PI) : 0
+  const swing = t.race && !reduced && sinceVerdict >= 0 && sinceVerdict < t.gavelMs ? Math.sin((sinceVerdict / t.gavelMs) * Math.PI) : 0
   return { calling: new Set(calling), verdict, gavel: swing === 0 ? 0 : swing * GAVEL_TURN }
 }

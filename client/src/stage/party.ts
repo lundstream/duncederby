@@ -10,6 +10,7 @@
  * - The end: the winner first (joint winners for a shared first place), then the cap on a clear last
  *   place. A shared last place draws nobody, and when everyone has the same total nobody wears it.
  */
+import { showsCountdown } from '@duncederby/shared/game/contract.ts'
 import type { PointsView, StageSnapshot } from '@duncederby/shared/protocol.ts'
 import { drawCastFigure } from '../common/cast-draw.ts'
 import type { QrMatrix } from '../common/qr.ts'
@@ -165,7 +166,7 @@ function round(pen: Pen, v: PartyView, pv: PointsView): void {
   text(pen, cut(pen, `of ${pv.rounds} · ${v.game?.facts.title ?? ''}`, 200), 6, 30, { color: 'text-muted' })
   if (r.open) {
     const secs = Math.ceil(v.timeLeft / 1000)
-    text(pen, String(secs), W - 6, 0, { scale: 2, align: 'right', color: secs <= 5 ? 'danger' : 'text' })
+    if (showsCountdown(v.game?.facts)) text(pen, String(secs), W - 6, 0, { scale: 2, align: 'right', color: secs <= 5 ? 'danger' : 'text' })
   } else text(pen, `${(w?.entries ?? 'entries').replace(/^./, (c) => c.toUpperCase())} are in`, W - 6, 4, { align: 'right', color: 'primary' })
   text(pen, `${v.lockedCount} of ${r.playerCount} ${w?.entered ?? 'in'}`, W - 6, 30, { align: 'right', color: 'text-muted' })
   text(pen, 'Standings', 6, 48, { color: 'text-muted' })
@@ -249,7 +250,7 @@ export function describeParty(v: PartyView): string {
     case 'final-closed': {
       const r = s.game?.round
       if (!r || !pv) return ''
-      const state = r.open ? `${Math.ceil(v.timeLeft / 1000)} s left` : 'Closed'
+      const state = r.open ? (showsCountdown(v.game?.facts) ? `${Math.ceil(v.timeLeft / 1000)} s left` : 'Open') : 'Closed'
       return `Round ${r.number} of ${pv.rounds}: ${v.game?.facts.title ?? ''}. ${state}. ${v.lockedCount} of ${r.playerCount} ${v.game?.words.entered ?? 'in'}.`
     }
     case 'revealed': {

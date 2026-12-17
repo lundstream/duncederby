@@ -3,6 +3,7 @@
  * the DOM so the rules are unit tested (view.test.ts). The Host's own entry is the round's game
  * input on the pad (see the game's client part).
  */
+import { showsCountdown } from '@duncederby/shared/game/contract.ts'
 import { type ControlSnapshot, type ErrorCode, roundTitle, viewersLine } from '@duncederby/shared/protocol.ts'
 import type { GameClient } from '../kit/contract.ts'
 
@@ -15,7 +16,7 @@ export interface ControlAction {
   key: 'Space' | 'Enter'
 }
 
-type Words = Pick<GameClient, 'words'> | null
+type Words = (Pick<GameClient, 'words'> & Partial<Pick<GameClient, 'facts'>>) | null
 
 /** The one action of the moment, or null while a round is open (the Host can only play). */
 export function controlAction(s: ControlSnapshot | null, game: Words = null): ControlAction | null {
@@ -67,7 +68,8 @@ export function controlStatus(s: ControlSnapshot | null, timeLeftMs: number, loc
     case 'round-open':
     case 'final-open':
       if (!r) return ''
-      return `${roundTitle(r)} is open · ${Math.ceil(timeLeftMs / 1000)} s · ${lockedCount} of ${r.playerCount} ${w?.entered ?? 'in'}`
+      // A game without a public countdown has none here either: the clock runs all the same.
+      return `${roundTitle(r)} is open · ${showsCountdown(game?.facts) ? `${Math.ceil(timeLeftMs / 1000)} s · ` : ''}${lockedCount} of ${r.playerCount} ${w?.entered ?? 'in'}`
     case 'round-closed':
     case 'final-closed':
       if (!r) return ''

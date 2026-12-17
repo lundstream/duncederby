@@ -6,6 +6,7 @@
  */
 import type { ColorName } from '@duncederby/shared/profile/palettes.ts'
 import { type Pen, fill, stamp, text, textWidth } from '../common/stage-draw.ts'
+import { showsCountdown } from '@duncederby/shared/game/contract.ts'
 import type { GameClient, Rect, RoundPicture } from '../kit/contract.ts'
 import type { ScaleChoice } from '../profile/pixel-stage.ts'
 import { drawSprite, sprite } from '../profile/sprites/bank.ts'
@@ -57,7 +58,7 @@ export function renderPhone(pen: Pen, d: PhoneDraw): void {
   }
   const area = sc.kind === 'task' ? TASK_AREA : RESULT_AREA
   let below = d.game && d.picture ? d.game.phonePicture(pen, area, d.picture) : area.y + area.h
-  if (sc.kind === 'task' && s.clock) {
+  if (sc.kind === 'task' && s.clock && showsCountdown(d.game?.facts)) {
     timeBar(pen, below, d.timeLeft, d.duration)
     below += 14
   }

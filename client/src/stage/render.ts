@@ -8,6 +8,7 @@
  * a right column (Chat, the clock, the Judge). The game draws its own picture in the middle area
  * (`stagePicture`) and anything at device resolution (`stageOverlay`).
  */
+import { showsCountdown } from '@duncederby/shared/game/contract.ts'
 import { type PublicReveal, type StageSnapshot, roundTitle, tieLine } from '@duncederby/shared/protocol.ts'
 import { drawCastFigure } from '../common/cast-draw.ts'
 import type { QrMatrix } from '../common/qr.ts'
@@ -172,7 +173,7 @@ function round(pen: Pen, v: StageView): void {
   // The clock, or that the entries are in.
   if (r.open) {
     const secs = Math.ceil(v.timeLeft / 1000)
-    text(pen, String(secs), STAGE_W - 8, 0, { scale: 3, align: 'right', color: secs <= 5 ? 'danger' : 'text' })
+    if (showsCountdown(v.game?.facts)) text(pen, String(secs), STAGE_W - 8, 0, { scale: 3, align: 'right', color: secs <= 5 ? 'danger' : 'text' })
   } else {
     text(pen, `${capitalized(w?.entries ?? 'entries')} are in`, STAGE_W - 6, 6, { align: 'right', color: 'primary' })
     text(pen, 'Reveal next', STAGE_W - 6, 24, { align: 'right', color: 'text-muted' })

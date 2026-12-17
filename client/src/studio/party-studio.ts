@@ -6,6 +6,7 @@
  *
  * This module and the art are loaded by the stage page alone, through a dynamic import.
  */
+import { showsCountdown } from '@duncederby/shared/game/contract.ts'
 import type { PointsView } from '@duncederby/shared/protocol.ts'
 import type { StudioBoard, StudioCues, StudioHook } from '../kit/contract.ts'
 import { chalk, chalkWidth, chip, fitLabel, fitSize, ordinal, STUDIO_INK } from '../kit/painted.ts'
@@ -202,13 +203,17 @@ export class PartyStudio {
     if (!r) return
     const u = board.unit
     hook?.play(ctx, board, r.task)
+    if (hook?.wide) {
+      this.wideRound(ctx, board, v, pv)
+      return
+    }
     this.indicator(ctx, board, `ROUND ${r.number} OF ${pv.rounds}`, board.aside.x)
     const x = board.aside.x
     const words = v.game?.words
     let countAt = 520 * u
     if (r.open) {
       const secs = Math.ceil(v.timeLeft / 1000)
-      chalk(ctx, String(secs), x - 6 * u, 196 * u, 224 * u, { color: secs <= 5 ? STUDIO_INK.danger : STUDIO_INK.chalk })
+      if (showsCountdown(v.game?.facts)) chalk(ctx, String(secs), x - 6 * u, 196 * u, 224 * u, { color: secs <= 5 ? STUDIO_INK.danger : STUDIO_INK.chalk })
       const line = v.game?.facts.instruction ?? ''
       const one = fitSize(ctx, line, 84 * u, board.aside.w)
       if (chalkWidth(ctx, line, one) <= board.aside.w) chalk(ctx, line, x, 428 * u, one, { color: STUDIO_INK.chalk })
@@ -223,6 +228,31 @@ export class PartyStudio {
       chalk(ctx, line, x, 428 * u, fitSize(ctx, line, 84 * u, board.aside.w), { color: STUDIO_INK.chalk })
     }
     chalk(ctx, `${v.lockedCount} of ${r.playerCount} ${words?.entered ?? 'in'}`, x, countAt, 62 * u, { color: STUDIO_INK.chalkMuted })
+  }
+
+  /**
+   * A round of a game that takes the whole board: the round, the clock (if the game shows one) and the count in
+   * a band along the top, the instruction (or that the entries are in) under the round.
+   */
+  private wideRound(ctx: Ctx, board: StudioBoard, v: PartyView, pv: PointsView): void {
+    const r = v.snap.game?.round
+    if (!r) return
+    const u = board.unit
+    const words = v.game?.words
+    const left = board.x + 60 * u
+    const right = board.x + board.w - 30 * u
+    chalk(ctx, `ROUND ${r.number} OF ${pv.rounds}`, left, ASIDE.top * u, 58 * u, { color: STUDIO_INK.warm })
+    const count = `${v.lockedCount} of ${r.playerCount} ${words?.entered ?? 'in'}`
+    chalk(ctx, count, right, ASIDE.top * u, 58 * u, { align: 'right', color: STUDIO_INK.chalkMuted })
+    let lineRight = right - chalkWidth(ctx, count, 58 * u) - 40 * u
+    if (r.open && showsCountdown(v.game?.facts)) {
+      const secs = String(Math.ceil(v.timeLeft / 1000))
+      chalk(ctx, secs, right, 206 * u, 110 * u, { align: 'right', color: Math.ceil(v.timeLeft / 1000) <= 5 ? STUDIO_INK.danger : STUDIO_INK.chalk })
+      lineRight = Math.min(lineRight, right - chalkWidth(ctx, secs, 110 * u) - 40 * u)
+    }
+    const line = r.open ? (v.game?.facts.instruction ?? '') : `${capital(words?.entries ?? 'entries')} are in`
+    const { lines, size } = wrapToFit(ctx, line, Math.max(lineRight, right - 200 * u) - left, 2, 64 * u, 38 * u)
+    lines.forEach((l, i) => chalk(ctx, l, left, 214 * u + i * size * 1.02, size, { color: STUDIO_INK.chalk }))
   }
 
   /** The totals after this round, best first. */

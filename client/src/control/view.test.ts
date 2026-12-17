@@ -144,3 +144,20 @@ describe('the control page', () => {
     expect(inputOpen(snap('lobby', null))).toBe(false)
   })
 })
+
+describe("a game's countdown on the controls", () => {
+  it('shows the seconds for every game as before, and none for a game that hides its countdown', async () => {
+    const games = await Promise.all(
+      ['half-baked', 'judge-rule', 'think-alike', 'hold-my-chalk'].map(async (id) => {
+        const { facts } = (await import(`../../../games/${id}/game.ts`)) as { facts: import('@duncederby/shared/game/contract.ts').GameFacts }
+        const { words } = (await import(`../../../games/${id}/words.ts`)) as { words: import('../kit/contract.ts').GameWords }
+        return { id, game: { facts, words } }
+      }),
+    )
+    for (const { id, game } of games) {
+      const line = controlStatus(snap('round-open'), 8200, 4, game)
+      if (id === 'hold-my-chalk') expect(line).toBe(`Round 1 is open · 4 of 9 ${game.words.entered}`)
+      else expect([id, line]).toEqual([id, `Round 1 is open · 9 s · 4 of 9 ${game.words.entered}`])
+    }
+  })
+})

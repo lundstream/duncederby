@@ -13,6 +13,7 @@
  */
 import '../profile/style.ts'
 import './stage.css'
+import { showsCountdown } from '@duncederby/shared/game/contract.ts'
 import { type HelloMessage, paths, type Progress, type StageSnapshot, roundTitle, viewersLine } from '@duncederby/shared/protocol.ts'
 import { normalizeRoomCode } from '@duncederby/shared/room-code.ts'
 import { Connection } from '../common/net.ts'
@@ -365,7 +366,11 @@ function describe(v: StageView): string {
       if (!r) return ''
       const w = v.game?.words
       const entries = w?.entries ?? 'entries'
-      const state = r.open ? `${Math.ceil(v.timeLeft / 1000)} s left` : `${entries.charAt(0).toUpperCase()}${entries.slice(1)} are in`
+      const state = r.open
+        ? showsCountdown(v.game?.facts)
+          ? `${Math.ceil(v.timeLeft / 1000)} s left`
+          : 'Open'
+        : `${entries.charAt(0).toUpperCase()}${entries.slice(1)} are in`
       const bots = s.game && s.game.bots > 0 ? ` ${viewersLine(s.game.n, s.game.bots)}.` : ''
       const host = v.hostLocked ? (w?.locked ?? 'locked') : r.open ? (w?.playing ?? 'playing') : (w?.none ?? 'no entry')
       return `${roundTitle(r)}. ${state}. ${v.lockedCount} of ${r.playerCount} ${w?.entered ?? 'in'}. Host: ${host.toLowerCase()}.${bots}`

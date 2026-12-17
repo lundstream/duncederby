@@ -202,6 +202,12 @@ export interface StudioCues {
  * resolution inside the board, from public data only.
  */
 export interface StudioHook {
+  /**
+   * Optional: the game's picture takes the board's whole width while a round is played or closed. The foundation
+   * then writes the round, the instruction and the count in one band along the board's top (the top 220 design
+   * units below its edge) instead of the right column. Default false: the right column, as before.
+   */
+  wide?: boolean
   /** While a round is played or closed: the task alone (never anyone's entry). */
   play(ctx: CanvasRenderingContext2D, board: StudioBoard, task: unknown): void
   /** A released round, `ageMs` after its release; `reduced` for reduced motion (static cuts at the same beats). */

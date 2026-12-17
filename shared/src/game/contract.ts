@@ -36,6 +36,17 @@ export interface GameFacts {
   minEntries: number
   /** Length of a room round in milliseconds, as shown on every clock. */
   roundMs: number
+  /**
+   * Whether the screens show the round's countdown (the TV's seconds, the phone's bar, the controls' seconds).
+   * Default true. A game whose task has its own timing (a roll that ends before the clock does) may say false;
+   * the round's clock runs on the server exactly the same either way, and the phone still stops at its zero.
+   */
+  countdown?: boolean
+}
+
+/** Whether a game's round shows its countdown: yes unless the game says no. */
+export function showsCountdown(facts: Pick<GameFacts, 'countdown'> | null | undefined): boolean {
+  return facts?.countdown !== false
 }
 
 /** An exact fraction; used for comparisons across rounds, so it is never rounded. */
@@ -183,6 +194,7 @@ export function gameProblems(def: Partial<GameServer> | undefined, folder: strin
   if (f.modes?.includes('room') && !f.formats?.length) p.push(`${where}: a room game needs at least one format`)
   if (!Number.isInteger(f.minEntries) || f.minEntries < 1) p.push(`${where}: minEntries must be a whole number >= 1`)
   if (!Number.isInteger(f.roundMs) || f.roundMs < 1000) p.push(`${where}: roundMs must be a whole number >= 1000`)
+  if (f.countdown !== undefined && typeof f.countdown !== 'boolean') p.push(`${where}: countdown must be true or false`)
   for (const k of ['task', 'publicTask', 'submission', 'resolve', 'lockedView', 'entryView', 'show'] as const) {
     if (typeof def[k] !== 'function') p.push(`${where}: ${k} is missing`)
   }
