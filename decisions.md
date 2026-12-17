@@ -1128,8 +1128,9 @@ taken and is written here. The brief's numbers are in brackets.
 - **Limits, all clients together, no addresses kept:** 40 screens waiting (those that left give way first), 60 new
   codes and 30 wrong codes a minute. A phone with a grant is not held up by other people's wrong codes. Someone who
   holds 40 connections open can keep others from starting a party; that cannot be told apart without addresses.
-- **"3–8 players" keeps its en dash,** because the brief gives the line word for word. The rule in CLAUDE.md against en
-  dashes stands everywhere else; changing this one is one character in `client/index.html`.
+- **The home page first kept the brief's en dash in its player count,** because the brief gave the line word for word.
+  The next brief changed it to "3 to 8 players"; `scripts/copy.test.ts` now keeps en dashes out of every page and
+  runtime file.
 - **On a TV of 1800 px or more the way in is drawn at twice the size;** the rest of the home page is as it was.
 
 ### The lobby (11, 12)
