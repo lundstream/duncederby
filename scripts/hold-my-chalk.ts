@@ -142,7 +142,7 @@ async function lateTv(url: string): Promise<void> {
   const page = (await launch({ width: 1280, height: 720, dpr: 1 })) as PhonePage
   try {
     await page.goto(url)
-    await page.waitFor('document.getElementById("stage").dataset.look === "painted"', 8000)
+    await page.waitFor(`document.getElementById("stage").dataset.look === ${JSON.stringify(look === 'pixel' ? 'pixel' : 'painted')}`, 8000)
     await sleep(600)
     const file = '1e-late-tv-1280x720.png'
     await page.screenshot(path.join(OUT, file))

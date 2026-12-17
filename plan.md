@@ -175,3 +175,22 @@ the game starts hidden.
 | E15 | Captures in `.captures/hold-my-chalk/` (git-ignored), a contact sheet and a recording | done |
 | E16 | Push and deploy to dev | see the deployment's own report |
 | E17 | The report | see the deployment's own report |
+
+## Hold My Chalk polish
+
+The TV's big moment made big, after the first look at the captures. The rules, the ranking and the generator do not
+change (a fingerprint over 1,000 seeds proves it). Pushed to main and deployed to dev only when everything passes.
+
+| # | Item | Status |
+|---|------|--------|
+| 1 | The desk across the board during play and the roll, a lane per chalk; room for the table at the verdict | done |
+| 2 | The edge close-up: a ruler in millimetres, the nearest stops, the far and the all-fell cases | done |
+| 3 | A stick of chalk that turns as it rolls and breaks when it falls; a teacher's desk seen from above | done |
+| 4 | No countdown in this game: `GameFacts.countdown`, the other games as before | done |
+| 5 | A reload goes on from the round's countdown, no protocol change | done |
+| 6 | The roll at 1.5 times real speed; at most 8 s with eight players | done |
+| 7 | "Over the edge · Sam"; the regulation line when everybody fell | done |
+| 8 | Every check, the fingerprint, two parties on the production build, the rare cases | done |
+| 9 | Captures in `.captures/hold-my-chalk-polish/` (git-ignored), a contact sheet and a recording | done |
+| 10 | Push and deploy to dev | see the deployment's own report |
+| 11 | The report | see the deployment's own report |

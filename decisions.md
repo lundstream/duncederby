@@ -1323,3 +1323,89 @@ written here. The brief's numbers are in brackets.
 - **The two parties against a production build are `npm run verify:hold-my-chalk`:** the built server in a process of
   the script's own (stopped by its process id), a fresh data folder, a random organizer token never printed.
 - **`verify:games` ran against a fresh data folder,** so the statistics it checks are this run's alone.
+
+## Hold My Chalk polish
+
+Written while working unattended, 2026-12-17, after the first look at the captures. The brief's numbers are in
+brackets. The rules, the ranking and the generator did not change: `games/hold-my-chalk/fingerprint.test.ts` hashes
+the desks, positions and ranks of 1,000 seeds and was pinned on the deployed code before any of this work.
+
+### The roll fills the board (1)
+
+- **The game's studio hook says `wide`**, a new optional field of the browser contract: while a round is played the
+  desk takes the board's whole width and the foundation writes the round, the instruction and the count in a band along
+  the top instead of the right column. Every other game keeps the right column.
+- **The desk stays wide through the roll, the pause and the names;** the names are written on tags above their chalks
+  rather than in the right column, so the right column stays free until the table needs it. **With the verdict the desk
+  shrinks** into the board's left part in 450 ms (an ease in and out), scaled about the chalk's start and the floor, so
+  every chalk keeps its place relative to the others and to the edge. With reduced motion it moves in one step.
+- **Each player has a lane across the desk's top** (by name in alphabetical order, as before), so eight chalks are eight
+  separate sticks. At 1280 x 720 the desk now spans 626 of the board's 797 pixels (it was 314), and a chalk with eight
+  players is a stick about 10 x 18 pixels (it was a disc 19 pixels across); while a round is played the one chalk at the
+  start is about 15 x 31.
+
+### The edge close-up (2)
+
+- **It comes in during the pause after the roll (250 ms) and stays through the verdict,** above the desk on the left,
+  clear of the table, the indicator and the words on the floor.
+- **Its range is 20, 50, 100, 200 or 300 mm:** the smallest that holds the two nearest stops on the desk with some room,
+  so two stops a few millimetres apart are tens of pixels apart. Each millimetre that has stops gets one small chalk and
+  its distance below; equal positions show "×2". The closest stop is green with the verdict, a batch's stops are blue
+  while they are named.
+- **Nobody near the edge** (the nearest stop more than 300 mm away): the last 100 mm with "Nearest stop: 410 mm from the
+  edge" written on the ruler. **Everybody fell:** the edge in the middle, the smallest overshoot marked beyond it with
+  "5 mm over". **Some fell, some did not:** the close-up shows the desk; the falls lie on the floor of the big picture.
+- **No names in the close-up:** distances only, before the names and after them, so it never says more than the beat.
+
+### The chalk and the desk (3)
+
+- **A stick lying across its lane, so it rolls along the desk:** seen a little from above it stands upright on the
+  screen, lit from the left, its near cut end paler, and a groove along it that turns with the distance rolled (one turn
+  per 31 mm, a chalk about 10 mm across). Its scored position is still its middle.
+- **A fall rolls to the edge, drops, and lands broken in two** (two pieces and a crumb or two), as far beyond the edge as
+  it went over. On the phone and the pixel stage: a 3-pixel stick whose stripe moves every 8 mm, and two short bars on
+  the floor.
+- **The desk:** a wide top seen from slightly above, a thin front edge, a drawer, two legs; the books stand on the top
+  along its front. On the phone the top is 18 pixels deep.
+
+### No countdown (4)
+
+- **`GameFacts.countdown`**, a new optional field of the game contract (default true). Hold My Chalk says false. Every
+  surface asks one function, `showsCountdown(facts)`: the painted TV's seconds, the pixel Party stage, the Stream stage,
+  the phone's bar while watching, the controls' seconds and the TV's words ("Open" instead of "8 s left"). Tests show the
+  three other games keep theirs; the browser hidden check shows their digits still change.
+- **The phone still stops taking a press at its zero** ("Time is up"), as the server would refuse one after it.
+
+### A reload gives no second try (5)
+
+- **No protocol change was needed.** The phone already receives the round's remaining time for its countdown; when the
+  input appears and the round has already run at least a second on that clock, the chalk goes on from there, so a reload
+  in the middle of the roll continues it. The countdown includes the phone's estimate of the network's delay, so a
+  reloaded phone is a little behind its first clock, never ahead (0.2 s in the captures).
+- **A reload in the very first second restarts the roll,** because a first arrival cannot be told from it without a
+  stored value; the chalk has hardly moved by then, and the time it gives back is the slow, visible start.
+- **Reloaded after the chalk went over the edge:** "Gone over", "It went over the edge", "while the page reloaded.",
+  and Stop stays: a press then is a fall, and a smaller overshoot still ranks higher.
+
+### A shorter reveal (6)
+
+- **The roll is replayed at 1.5 times real speed** for every desk, and lasts the desk's own roll whatever anyone pressed.
+  The books slide away over 0.4 s while the chalks start at 0.25 s; the pause is 0.35 s; the names come 0.3 s apart, the
+  verdict 0.4 s after the two best, the gavel takes 0.4 s, the desk's move 0.45 s. The shared rhythm got an optional
+  pace for this (Half Baked keeps its own).
+- **With eight players** the settled verdict comes 2.35 s plus the replayed roll after the release: 5.5 to 7.8 s over
+  200,000 seeds, and at most 7.96 s for the slowest roll the generator allows (8.0 s).
+- **The Presenter's face is nervous in the pause; his line stays from the end of the roll until the verdict,** so it can
+  be read.
+
+### Words (7)
+
+- **One fall is named ("Over the edge · Sam"); two or more are counted.**
+- **"That desk wasn't regulation size."** replaces the Presenter's usual line on about half of the desks (by the desk's
+  seed) when every chalk fell, which the TV shows by then.
+
+### Checks (8, 9)
+
+- **The fingerprint test** (1,000 seeds) is in `npm test`.
+- **The capture script reloads the phone during the roll in round 2 and after the edge in round 3,** writes what the
+  phone's press said against when it was tapped, and measures when the TV's words first give the verdict.

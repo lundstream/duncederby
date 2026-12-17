@@ -61,7 +61,9 @@ five tests. Change it into your game:
 
 1. **`game.ts`**: the title, the one-line instruction, the modes (`solo`, `room`), the formats a
    room may use (`elimination`, `points`), `minEntries` (the fewest valid entries a round needs to
-   mean anything; a Points round with fewer gives nobody points) and `roundMs`.
+   mean anything; a Points round with fewer gives nobody points) and `roundMs`. Optional: `countdown: false`
+   hides the round's countdown on every screen, for a task with timing of its own (the clock still
+   runs on the server, and the phone still stops at its zero); `games/hold-my-chalk/` uses it.
 2. **`server.ts`**:
    - `task(seed)`: the whole task, answer included. Use `createRng(seed)` from
      `shared/src/profile/rng.ts`, never `Math.random`.
@@ -97,7 +99,9 @@ five tests. Change it into your game:
      It uses the shared studio as it is and brings its own props. The studio's verdict (marks,
      callouts, the overall table, the round in words) is in `client/src/kit/painted-verdict.ts`, and
      the rhythm every reveal shares after its own opening (names in batches, the verdict, the gavel)
-     in `client/src/kit/painted-rhythm.ts`. `games/hold-my-chalk/studio.ts` is a second example.
+     in `client/src/kit/painted-rhythm.ts` (a game may give it a quicker pace). A hook with `wide: true`
+     takes the board's whole width while a round is played; the foundation then writes the round, the
+     instruction and the count along the top. `games/hold-my-chalk/studio.ts` is a second example.
 4. **`bot.ts`**: `play(round)` plays one round with only what a player sees (`round.task` is the
    public task, `round.view()` the bot's private view, `round.act()` an action) and returns the
    input to lock, or null. Its choices must depend only on `round.seed`, `round.skill` and the

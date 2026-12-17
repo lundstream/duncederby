@@ -1,8 +1,51 @@
 # Verification
 
-Seven records, newest first: Hold My Chalk, the environment guard and "Start a party", the comparison on the Party TV
-(polish round 1b), the two environments, the painted Party TV (polish round 1), the foundation for many mini-games
-(fifth prompt), then the internet-test version it builds on. Each says what was verified and, separately, what was not.
+Eight records, newest first: the Hold My Chalk polish, Hold My Chalk, the environment guard and "Start a party", the
+comparison on the Party TV (polish round 1b), the two environments, the painted Party TV (polish round 1), the
+foundation for many mini-games (fifth prompt), then the internet-test version it builds on. Each says what was verified
+and, separately, what was not.
+
+# Hold My Chalk polish
+
+Checked on 2026-12-17 on the same workstation, against the production build on local servers. Synthetic names. What the
+deployment showed is not part of this record.
+
+## Verified
+
+| Check | Command | Result |
+|-------|---------|--------|
+| All tests | `npm test` | 1140 tests in 71 files pass. |
+| Types, lint, build | `npm run typecheck`, `npm run lint`, `npm run build` | Clean. |
+| The rules did not move | `npm test -- games/hold-my-chalk/fingerprint` | One SHA-256 over 1,000 seeds of every desk, the position at a spread of milliseconds and the ranks of eight presses per desk: the same as on the deployed code before this work (`897d0f12…`). |
+| The game's own tests | `npm test -- games/hold-my-chalk` | 55: also one fall named, several counted, everybody falling, nobody falling, two survivors within 3 mm told apart in the close-up, equal positions as one mark with a count, a missing entry, the close-up's far and all-fell cases, the 1.5 times replay, at most 8 s with eight players on every desk of 3,000 and on the generator's slowest, reduced motion at the same beats, a reload during the roll before and after the edge, no clock. |
+| The countdown of the other games | `npm test` | Half Baked, The Judge's Rule and Think Like Everyone Else show their countdown in the controls' status and the TV's words as before; Hold My Chalk shows none. |
+| Hidden information | `npm run verify:hidden` | 38 of 38. On Hold My Chalk's TV nothing at all changes between two moments of an open round (no countdown); on Half Baked's only the clock's digits do. |
+| Two parties on the production build | `npm run verify:hold-my-chalk` | 23 of 23: eight bots for three rounds; a playing organizer and seven bots. |
+| The earlier passes | `verify:browser`, `verify:rehearse`, `verify:rehearse pages`, `verify:games`, `verify:painted`, `verify:party-tv`, `verify:party-start`, `npm run sim -- 8` | 93, 17, 11, 94, 143, 71 and 127, all of them, and the simulation: the same counts as before. Bytes, cold cache: Half Baked's painted TV 860,312 (target 900,000; 858,449 before), the pixel stage 174,966, a phone 163,140, the controls 180,191. |
+
+**The reveal's length**, from "Show results" to the settled verdict with eight players: 2.35 s plus the roll replayed at
+1.5 times, so 5.5 to 7.8 s over 200,000 seeds and at most 7.96 s for the slowest roll the generator allows. In the
+captures the TV's words gave the verdict 6.35, 6.24 and 7.48 s after the release (settled 0.2 s later, by the beats).
+
+**Reloads,** on a real phone page: reloaded during the roll, its press 5.85 s into the round matched the tap within
+13 ms (a fresh roll would have counted only from the reload, seconds less); reloaded after the edge, "Gone over" and a press 0.2 s behind
+the tap, never ahead. A TV loaded during the roll landed on the settled verdict.
+
+**Sizes at 1280 x 720:** the desk spans 626 of the board's 797 pixels (314 before); a chalk with eight players is a stick
+of about 10 x 18 pixels in its own lane (a disc of 19 before).
+
+**Captures** in `.captures/hold-my-chalk-polish/`: 83 pictures in order on `contact-sheet.png` (play, the roll, the
+close-up, the names, the verdict with stops and falls, everybody falling, a TV loaded mid-reveal, the art blocked; the
+phone during the roll, after Stop, reloaded during the roll and after the edge, released on the desk and broken on the
+floor), `reveal.webm` (round 1 in real time), and two shorter runs in `reduced/` (reduced motion) and `pixel/`
+(`?look=pixel`).
+
+## Not verified
+
+- **A real TV from a real sofa:** whether ten-pixel sticks and the close-up's figures read at that distance was judged on
+  screenshots.
+- **A reload in the first second of a round** restarts the roll (by design, see decisions.md); not tried on a phone.
+- **A real phone's reload time:** in the captures a reload took two to three seconds under the load of four TV pages.
 
 # Hold My Chalk
 
