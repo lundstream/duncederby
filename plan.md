@@ -149,3 +149,29 @@ moves in this work; dev only when everything passes.
 Left out on purpose: automatic reveal, a TV that tells the result first, a Cast receiver, handing the party to
 another phone, getting it back from a different phone, key rotation screens, a second pack, a queue for late
 players, repainted phones, sound.
+
+## Hold My Chalk
+
+The first game added since the painted studio: what a new game costs with today's foundation, and whether the shared
+studio carries a second game. Pushed to main and deployed to dev only when everything passes; play is not touched, and
+the game starts hidden.
+
+| # | Item | Status |
+|---|------|--------|
+| A1 | "3 to 8 players", and a test that keeps en dashes out of every page and runtime file | done |
+| B2 | `npm run new-game hold-my-chalk "Hold My Chalk"`, the one-line instruction | done |
+| B3 | The desk from a seed: length, books, speed, acceleration, a seam; whole millimetres from whole numbers | done |
+| B4 | One press, the elapsed time on the phone's own clock; the server computes the position | done |
+| B5 | The outcome: on the desk by distance, falls below by overshoot, ties, no entry | done |
+| B6 | The phone: the roll, the books, the Stop control; "Stopped." and "Look at the TV."; the result after the release | done |
+| B7 | The pixel stage: play and the reveal | done |
+| B8 | A seeded bot with a skill that sets its aim and its misjudgement | done |
+| B9 | Party with Points, Stream with Elimination, solo with ten desks | done |
+| B10 | Tests, the hidden-information checks, and the 1,000-desk report | done |
+| C11 | The painted Party TV through the studio hook; what both games need moved into the shared studio | done |
+| C12 | The reveal in the shared rhythm, reduced motion, a late page on the settled verdict | done |
+| D13 | "Test a game" on dev's party set-up; hidden on play | done |
+| E14 | Every command and check; two parties against a production build | done |
+| E15 | Captures in `.captures/hold-my-chalk/` (git-ignored), a contact sheet and a recording | done |
+| E16 | Push and deploy to dev | see the deployment's own report |
+| E17 | The report | see the deployment's own report |

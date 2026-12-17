@@ -1182,3 +1182,144 @@ taken and is written here. The brief's numbers are in brackets.
 - Phones still show a result before the TV does, as before.
 - A phone that loses its grant in the middle of a party (forgotten, cleared, 12 hours) loses the party: nobody can
   control it any more, and it expires after six hours.
+
+## Hold My Chalk
+
+Written while working unattended, 2026-12-17: where the brief left a choice, the safer one was taken and is
+written here. The brief's numbers are in brackets.
+
+### The text fix (1)
+
+- **"3 to 8 players"** on the home page, and `scripts/copy.test.ts` reads every page and every runtime file of the
+  client, the server, shared code and the games for an en dash. There was none elsewhere in interface text.
+
+### The desk (2, 3)
+
+- **The position is the middle of the chalk.** It falls when its middle is past the edge: at the desk's length it is
+  on the very edge (0 mm), one millimetre more and it is over. A chalk is seen from its end, as a disc, because a
+  stick rolls on its side.
+- **The motion is a starting speed in mm/s and an acceleration in mm/s², whole numbers;** a position after `t` ms is
+  `(2000·v·t + a·t²) / 2,000,000` rounded down, whole numbers throughout (exact up to the 60 s limit, checked against
+  BigInt for every millisecond of a sample). Each seed draws a length of 900 to 1600 mm, books over 25.0% to 33.3% of
+  it (checked exactly: 4·hidden ≥ length ≥ 3·hidden), and a target roll of 4.3 to 7.7 s; the drawn desk's real roll is
+  measured and must lie within 4 to 8 s, or the next draw from the same stream is taken.
+- **About four desks in ten change pace once, at a seam in the top board** (drawn on every screen), 30% to 55% of the
+  way to the books, at least 0.9 s before them: 25% to 50% slower, or 30% to 60% faster, and still speeding up. The
+  seam gives the eye a reason for the change.
+- **The chalk starts rolling at the phone's start cue, without a pause.** It starts slowly enough; a pause would be a
+  second clock to explain.
+- **A press after the edge is over by as much as the chalk would have gone on.** So among the falls, a later press is a
+  worse one, which is the order the brief asks for.
+- **The round is 10 s.** Every roll reaches the edge within 8 s of the cue; two seconds more is room for a late press.
+- **On the TV, while a round is played, the chalk rests at the start.** Every phone rolls its own chalk from its own cue,
+  so nothing on the TV may move with anyone's timing.
+
+### The press (4)
+
+- **The submission is `{ elapsedMs }`, a whole number from 0 to 60,000.** The room's clock already refuses a press that
+  arrives after the zero and the grace window, as for every game; the game's own range does not depend on `ROUND_MS`,
+  which a test server may set longer than 10 s. Anything sent along, a position included, is ignored.
+- **A dishonest client could name any time in that range.** Accepted for a party game, as the brief says; there is no
+  check against it. Likewise a phone that reloads the page during its round gets a new start cue and a new roll (its
+  clock goes on), which is no better than any time a client could name.
+- **The press is the moment the finger goes down, taken from the event's own time stamp**, on the same clock as the
+  start. One press locks; the control is gone at once, so a second tap lands on nothing. A tap in the first 0.4 s is
+  ignored: it is a thumb left over from the screen before, and the chalk has hardly moved by then. Space and Enter
+  press it too.
+- **Solo has no clock:** if nobody presses within 10 s, the press is taken at 10 s (a fall, scored and shown), so a
+  step always ends.
+
+### The outcome (5)
+
+- **Rank: the distance on the desk; for a fall, the desk's length plus the overshoot.** Every fall ranks below every
+  chalk on the desk (whose ranks are at most the length), and equal positions tie because they give equal numbers.
+  The measure is the same number over the length, so it compares across desks of other lengths.
+
+### The phone (6)
+
+- **During play: "Stop it!", the round, "Near the edge. Not over it.", the desk, the clock, and a STOP control filling
+  the lower third (164 x 118 of 180 x 320 virtual pixels).**
+- **Before the release the phone never draws where the chalk is once it has gone behind the books, and draws no chalk
+  at all after the press**, even a press made while it was still on view. A chalk that rolls on past the edge unpressed
+  is not shown falling either: the TV tells it first. The owner's locked view is `{ stopped: true }` and nothing more.
+- **"Stopped." then "Look at the TV." in a Party; "Wait for the reveal." in Stream; "Your stop is in." in solo.** For
+  that the input has to know whether a TV shows the reveal: one field added to the browser contract, `tv`.
+- **After the release the format's own lines, with "12 mm from the edge" or "Over the edge by 30 mm"** kept together by
+  no-break spaces, so a narrow phone breaks the line as "You: 203 mm / from the edge".
+- **The chalk is three virtual pixels across the middle on the phone and the Party stage, two on the narrower stream
+  picture**: larger than to scale, so it can be followed.
+
+### The pixel stage (7)
+
+- **The game draws its instruction in its own picture on the pixel stage**, wrapped to the area, because the
+  foundation's pixel rounds show the title, the clock and the count but not the instruction. At the reveal: every chalk
+  on the desk or the floor, the books gone, an arrow over each, the round's best in the success color.
+
+### The bot (8)
+
+- **A bot aims 6 mm (skill 1) to 96 mm (skill 0) short of the edge, times 0.6 to 1.4 by its own seed, and misjudges by a
+  spread of 35 ms to 275 ms.** It knows the motion as a player could learn it from watching. About one stop in five
+  falls; four rounds of eight bots in five have at least one fall; a bot of skill 1 beats one of skill 0 on three desks
+  in four. Only additions and multiplications of seeded numbers (no logarithms), so it repeats on every engine.
+
+### Modes (9)
+
+- **Stream with Elimination is declared:** the contract gave it without special cases. Its pad (180 x 230), its
+  pictures with the Host's and the Challenger's marks, the crowd's bars and the count of falls, its words and an exact
+  comparison in millimetres for the privilege reveal are all the game's own. One layout limit of the foundation showed:
+  the Stream lobby wrote a game's instruction on one line in a narrow column. It now breaks between words, as
+  the painted TV now does too (below); a short instruction is drawn as before.
+- **Solo: ten desks, "Desk 1" to "Desk 10", no practice step, as Half Baked.** The result: your stop and when, and the
+  best possible stop (the last millisecond on the desk) with its distance and time.
+
+### Tests and the report (10)
+
+- **"The same time gives the same position on both" is tested with the very functions both sides run**, for every
+  millisecond of a sample of desks, and against an independent BigInt reference.
+- **The hidden-information check is two-fold:** a test with every role's snapshots in two rooms that differ only in when
+  people pressed (`games/hold-my-chalk/hidden.test.ts`), and `verify:hidden`, which now compares the Party TV's
+  screenshots, text, markup, accessibility tree and requests for this game too, painted and on the pixel stage.
+- **The report is `npm run report:hold-my-chalk`** (1,000 desks by default; `seeds=` for more). It prints rather than
+  writes a file.
+
+### The painted Party TV (11, 12)
+
+- **Moved out of Half Baked into the shared studio, with tests of their own** (`client/src/kit/painted-verdict.ts`,
+  `painted-rhythm.ts`): the marks, the callouts in the right column, the overall table, the round in words on its plate,
+  the screen reader's words, label spreading, name lists, the places and the batches of names, the finalists, the verdict
+  and the gavel. Half Baked imports them and re-exports what its tests use; its 228 painted fixture pictures are byte for
+  byte the same. Kept in Half Baked: the cake, its lines and tags, its words and its timeline's opening.
+- **Two more changes in the shared studio:** a page that comes late to a reveal is given 20 s of age instead of 6 s (this
+  reveal plays a roll of up to 8 s first), and a long instruction wraps onto up to three lines in the board's right column.
+  The round in words takes a fourth line with smaller letters.
+- **The desk's top is seen a little from above, so every player's chalk has a lane across it.** Lanes go by name in
+  alphabetical order, so the order says nothing about the result. The books are tall enough to hide every lane.
+- **The beats:** the books slide up and away (0 to 0.7 s), every chalk rolls from 0.8 s for the desk's own roll plus a
+  420 ms drop, whatever anyone pressed, so the same desk takes the same time in every room; a 1 s pause with the
+  Presenter's nervous face and one of his lines; then the shared rhythm (batches 0.5 s apart, the two best, the verdict
+  0.6 s later, the gavel). A round that is not a race shows its verdict when the roll ends; a round without a stop, after
+  the books. The longest reveal settles about 12.7 s after the release.
+- **A fall rolls to the edge, drops in 420 ms and lands as far beyond the edge as it went over**, on the same scale,
+  kept on the board.
+- **The verdict:** the closest chalk on the desk with the green ▲ and the furthest with the red ▼, every fall with an
+  amber chevron; "Over the edge · 1 player" uses a count even for one, as the brief's example does. With everyone over:
+  "Everybody fell off." and "Smallest overshoot · Sam 5 mm" (marked as the round's best, which it is). Ties and missing
+  entries use the existing words: "Joint closest", "Joint furthest", "All stops tied", "Only stop", "No stop · names".
+- **The Judge raises his eyebrow at a verdict in which a chalk fell.** The Presenter never competes; the cap is the
+  format's, at the end.
+- **Reduced motion:** the books stand until the roll begins and are then gone; the chalks stand at the start until the
+  roll would end and then where they stopped; no gavel swing. The same words at the same beats.
+
+### Test a game (13)
+
+- **The list has every game that plays in rooms for points, hidden ones too, marked "(hidden)",** as the Try page has
+  them; otherwise a new game could not be tried at a party on dev without showing it to everyone there. A test party may
+  play a hidden game: a Room flag, `testing`, allowed only in a Rehearsal room on a server with developer tools.
+- **1, 3 or 10 rounds, 3 chosen first; the party's name is the game's title.** On play the code lookup has no list, the
+  markup is between the dev markers, and "Open lobby" with a test is refused (403, `dev-only`).
+
+### Captures and checks (14, 15)
+
+- **The two parties against a production build are `npm run verify:hold-my-chalk`:** the built server in a process of
+  the script's own (stopped by its process id), a fresh data folder, a random organizer token never printed.
+- **`verify:games` ran against a fresh data folder,** so the statistics it checks are this run's alone.

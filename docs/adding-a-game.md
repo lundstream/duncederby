@@ -94,7 +94,10 @@ five tests. Change it into your game:
      your own class prefix.
    - `studio` is optional, and a new game does not need it: a chunk with the game's pictures for
      the painted Party studio (the TV stage only). Without it the game plays on the pixel stage.
-     It uses the shared studio as it is and brings its own props.
+     It uses the shared studio as it is and brings its own props. The studio's verdict (marks,
+     callouts, the overall table, the round in words) is in `client/src/kit/painted-verdict.ts`, and
+     the rhythm every reveal shares after its own opening (names in batches, the verdict, the gavel)
+     in `client/src/kit/painted-rhythm.ts`. `games/hold-my-chalk/studio.ts` is a second example.
 4. **`bot.ts`**: `play(round)` plays one round with only what a player sees (`round.task` is the
    public task, `round.view()` the bot's private view, `round.act()` an action) and returns the
    input to lock, or null. Its choices must depend only on `round.seed`, `round.skill` and the
@@ -143,6 +146,10 @@ A Try is left out of the statistics: solo Try runs are logged only as `try_start
 `try_finished`, Try rooms are Rehearsal rooms marked `try`.
 
 Other ways to play a game with bots:
+
+- **Test a game** at a real party on dev: start a party from the TV as usual; on "Set up your party"
+  switch on **Test a game**, pick the game (hidden ones are listed, marked "(hidden)") and 1, 3 or 10
+  rounds. It plays in place of the pack; the host's phone adds test bots. Play has no such switch.
 
 - In any **Rehearsal** room, the control page has **Add test bots**: bots that run inside the
   server and play every round they are in with the round's game bot. Bots added during a game play

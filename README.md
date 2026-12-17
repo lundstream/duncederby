@@ -436,10 +436,12 @@ next deploy, not before.
 
 ```sh
 npm run build
-npm run verify:hidden            # stage renders identical whatever anyone cut, until the reveal (Stream and Party TV)
+npm run verify:hidden            # stage renders identical whatever anyone cut or pressed, until the reveal (Stream and Party TV)
 npm run verify:painted           # the painted cake's pixels equal the scored cells; the reveal of synthetic rare rounds
 npm run verify:party-tv          # the painted Party TV over sockets: which pages load it, fallbacks, the reveal, reloads, bytes
-npm run verify:party-start       # "Start a party" and the guard in browsers, behind https: pairing, trust, seats, two matches, QR codes
+npm run verify:party-start       # "Start a party" and the guard in browsers, behind https: pairing, trust, seats, two matches, QR codes, "Test a game"
+npm run verify:hold-my-chalk     # Hold My Chalk: two whole parties against the production build in a server process of its own
+npm run report:hold-my-chalk     # Hold My Chalk over 1,000 desks: the roll, the hidden share, simple strategies head to head
 docker compose up -d --build     # with APP_ENV=dev, ORGANIZER_TOKEN and ADMIN_TOKEN in .env (the passes below use Rehearsal rooms)
 VERIFY_ORGANIZER_TOKEN=... VERIFY_ADMIN_TOKEN=... npm run verify:browser -- http://localhost:8090
 VERIFY_ORGANIZER_TOKEN=... VERIFY_ADMIN_TOKEN=... npm run verify:rehearse -- http://localhost:8090

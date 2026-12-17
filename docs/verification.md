@@ -1,8 +1,58 @@
 # Verification
 
-Six records, newest first: the environment guard and "Start a party", the comparison on the Party TV (polish
-round 1b), the two environments, the painted Party TV (polish round 1), the foundation for many mini-games
+Seven records, newest first: Hold My Chalk, the environment guard and "Start a party", the comparison on the Party TV
+(polish round 1b), the two environments, the painted Party TV (polish round 1), the foundation for many mini-games
 (fifth prompt), then the internet-test version it builds on. Each says what was verified and, separately, what was not.
+
+# Hold My Chalk
+
+Checked on 2026-12-17 on a Windows 11 workstation with Node 22.14 and headless Microsoft Edge, against the production
+build on local servers (an in-process one for the captures and the browser checks, `server/src/main.ts` in a process of
+its own for `verify:hold-my-chalk`, and a local dev server with a fresh data folder for the passes that need one).
+Synthetic names. What the deployment showed is not part of this record.
+
+## Verified
+
+| Check | Command | Result |
+|-------|---------|--------|
+| All tests | `npm test` | 1120 tests in 69 files pass. |
+| Types, lint, build | `npm run typecheck`, `npm run lint`, `npm run build` | Clean. |
+| The game's own tests | `npm test -- games/hold-my-chalk` | 40 tests in 6 files: the desk against a BigInt reference for every millisecond of a sample, 3,000 desks inside every limit, the server and the browser agreeing, the total order, ties, no entry, refused presses, the grace window (a press at the zero plus 499 ms counts, one at 501 ms does not), whole matches by the bot (Party with eight bots, Party with a playing organizer and seven bots, Stream to its end, ten solo steps through the real routes), every role's snapshots the same before the release whatever anyone pressed, and the reveal's beats. |
+| Two parties on the production build | `npm run verify:hold-my-chalk` | 23 of 23: three rounds with eight server-run bots, and three with a playing organizer and seven bots; every round closes with every stop in and reveals with a place for everyone; the matches end with standings for all, one with "Nobody wears the cap" after a shared last place. |
+| Hidden information | `npm run verify:hidden` | 38 of 38: the 16 checks of before, and for this game the Party TV painted (11) and on the pixel stage (11): screenshots, text, markup, accessibility tree and requests the same whatever anyone pressed, at the open round, closed, after a TV reconnect and reload and after a player reconnect; different after the release. |
+| A party and the guard in browsers | `npm run verify:party-start` | 127 of 127: the 122 of before and "Test a game": offered on dev, a game and one round in place of the pack, the TV lobby naming it; nothing of it in play's page. |
+| The earlier passes | `verify:browser`, `verify:rehearse`, `verify:rehearse pages`, `verify:games`, `verify:painted`, `verify:party-tv`, `npm run sim -- 8` | 93 of 93, 17 of 17, 11 of 11, 94 of 94, 143 of 143, 71 of 71, and the eight-viewer simulation: the same counts as before. Bytes, cold cache, Half Baked's painted TV: 858,449 (target 900,000; 855,543 before this work), the pixel stage 173,966, a phone 162,312, the controls 179,228. |
+| Half Baked unchanged by the move | `verify:painted` before and after | Its 228 painted fixture pictures are byte for byte the same with the old code and with the shared studio. |
+| The 1,000-desk report | `npm run report:hold-my-chalk` | Rolls of 4.30 to 7.72 s (median 6.03), the books over 25.0% to 33.3% of the way and 0.48 to 1.98 s of it, 44% of desks with a change of pace. Constant-speed guessing from the last look always falls; pressing as it disappears never does but ends 364 mm short; a bot of skill 1 beats one of skill 0 on 75% of desks and random presses on 83%. |
+
+**The press on a real phone page** (360 x 640, two device pixels per CSS pixel, touch): the roll, the chalk gone behind the
+books, a touch on Stop, "Stopped." and "Look at the TV.", then the desk without books with the chalk where it stopped or on the
+floor and "You: 203 mm / from the edge" or "Over the edge / by 46 mm".
+
+**The painted TV** at 1920 x 1080 and 1280 x 720: the desk while a round is played, every beat of three reveals (a mix of stops
+and falls, everybody over the edge, a tie with a missing stop), the verdict standing; a TV loaded in the middle of a reveal
+shows the settled verdict; a TV whose painted art is blocked shows the pixel stage.
+
+**Captures** in `.captures/hold-my-chalk/`: 81 pictures in order on `contact-sheet.png`: the phone during the roll, with the chalk behind the books, after Stop, released on the desk and over the edge; the TV at 1920 x 1080 and 1280 x 720 during play and at every beat of three reveals, the verdict with stops and falls, the verdict when everybody fell, a TV loaded mid-reveal, the pixel fallback; and `reveal.webm`, round 1's reveal filmed in real time from the TV's canvas.
+
+## Found and fixed on the way
+
+- The painted TV wrote this game's instruction on one line, far past the board into the Judge. A long instruction now wraps
+  (shared studio); so does the Stream lobby's.
+- On a phone, "You: Over the edge by 46 mm" broke as "... 46 / mm". The Party line keeps figure and unit together.
+- The first bots were too careful: in six rounds of eight nobody fell. Retuned, about one stop in five falls.
+- In the first painted drafts every chalk of a round rolled on one line and they read as a stack of coins: the desk's top is
+  now seen a little from above, with a lane for each player.
+
+## Not verified
+
+- **A real phone, in a hand.** Whether a thumb finds Stop without looking, and whether the roll reads at arm's length, was
+  judged from emulated pages. iOS Safari's touch timing was not tried.
+- **A real TV,** its own browser or a cast tab: the roll's smoothness at 60 frames a second there.
+- **The time between a real finger and the event's time stamp** on a phone (touch latency differs between devices). Every
+  player's own phone measures their own press, so it is the same for everyone on one phone, not across phones.
+- **Stream in front of an audience.** Stream with Elimination was played by bots and checked in tests, not on a stream.
+- **The game on dev itself:** it starts hidden there and is reached through "Test a game".
 
 # The environment guard and "Start a party"
 

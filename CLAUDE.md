@@ -4,7 +4,7 @@ Dunce Derby is a browser party game for streamers. A host shares a link, viewers
 phones, everyone plays the same challenge at the same time, the result is revealed on stream (the
 stage, a browser source), and the loser wears a dunce cap. This repository is **one foundation for
 many mini-games**: each game is a folder under `games/` (Half Baked, The Judge's Rule, Think Like
-Everyone Else) on one contract; rooms run a playlist in the Stream preset (Elimination, streamer
+Everyone Else, Hold My Chalk) on one contract; rooms run a playlist in the Stream preset (Elimination, streamer
 privilege, the final) or the Party preset (Points, names, the stage on a TV). A party starts from the
 TV: one press there, one scan by a trusted phone, and everyone else scans to join. Solo games have daily
 steps; an event log answers whether people care and come back. Adding a game:
@@ -20,7 +20,7 @@ visibility setting and the hosting grants are written to disk.
 | Path | Contents |
 |------|----------|
 | `shared/src/profile/` | Graphic profile data copied from the landing repository: palettes, fonts, defaults, RNG, color math, sprite grids, the asset manifest and its art. |
-| `games/<id>/` | One mini-game per folder: `game.ts` (facts), `server.ts` (task, submission, resolution: never in the browser), `client.ts` (screens), `bot.ts`, its own tests: `games/half-baked/`, `games/judge-rule/`, `games/think-alike/`. |
+| `games/<id>/` | One mini-game per folder: `game.ts` (facts), `server.ts` (task, submission, resolution: never in the browser), `client.ts` (screens), `bot.ts`, its own tests: `games/half-baked/`, `games/judge-rule/`, `games/think-alike/`, `games/hold-my-chalk/`. |
 | `shared/src/game/contract.ts` | The game contract (server half and bot); `client/src/kit/contract.ts` is the browser half. |
 | `shared/src/rules/` | The Elimination format: places per round, ranking and tie-breaks, streamer privilege, the final, `advanceGame`, over generic entries. Pure functions, no network or timers. |
 | `shared/src/solo.ts` | Solo steps: calendar dates in TIME_ZONE, which steps are open. |
@@ -58,6 +58,7 @@ See README.md for the full list. The everyday ones:
 | `npm run sim -- 50` | A full game with 50 simulated viewers over real sockets. |
 | `npm run rehearse -- --room <CODE> --viewers 8` | Test bots in a Rehearsal room (dev only, see the README). |
 | `npm run verify:party-start` | "Start a party" and the guard in real browsers (needs a build). |
+| `npm run verify:hold-my-chalk` | Two whole Hold My Chalk parties against the production build (needs a build). |
 | `npm run new-game -- <id>` | Scaffold a working game in `games/<id>/` (docs/adding-a-game.md). |
 | `npm run deploy:dev` | Redeploy dev (`duncederby-dev`) from the pushed main and wait for its `/health`. `npm run deploy` is the same. `npm run deploy:dev dry-run` only checks. |
 | `npm run deploy:play` | Show what would move play (`duncederby-prototype`) to the commit dev runs. Changes nothing without `yes`. |

@@ -95,13 +95,17 @@ const tvs: Array<{ vp: (typeof viewports)[number]; page: PhonePage }> = []
 let phone: PhonePage | null = null
 const sockets: Array<{ socket: { disconnect(): unknown } }> = []
 
+/** The TVs at one moment; the one without art only at the moments that show what the fallback looks like. */
 async function tv(step: string, caption: string): Promise<void> {
+  const fallback = /^1a$|^\de-|settled/.test(step) && /being played|settled/.test(caption)
   await Promise.all(
-    tvs.map(async ({ vp, page }) => {
-      const file = `${step}-tv-${vp.name}.png`
-      await page.screenshot(path.join(OUT, file))
-      shots.push({ file, caption: `${caption} (TV ${vp.name})`, wide: true })
-    }),
+    tvs
+      .filter(({ vp }) => fallback || !vp.name.endsWith('art-blocked'))
+      .map(async ({ vp, page }) => {
+        const file = `${step}-tv-${vp.name}.png`
+        await page.screenshot(path.join(OUT, file))
+        shots.push({ file, caption: `${caption} (TV ${vp.name})`, wide: true })
+      }),
   )
 }
 
@@ -167,6 +171,13 @@ try {
     const page = (await launch({ width: vp.w, height: vp.h, dpr: 1, reducedMotion: args.motion === 'reduce' })) as PhonePage
     tvs.push({ vp, page })
     await page.goto(stageUrl)
+  }
+  // One more TV whose painted art never arrives: the pixel stage must take over.
+  if (!look) {
+    const blocked = (await launch({ width: 1280, height: 720, dpr: 1 })) as PhonePage
+    await blocked.send('Network.setBlockedURLs', { urls: ['*studio*.webp'] })
+    tvs.push({ vp: { w: 1280, h: 720, name: '1280x720-art-blocked' }, page: blocked })
+    await blocked.goto(stageUrl)
   }
   // Seven players over sockets; the first name plays on a real phone page.
   const viewers: ViewerClient[] = []
