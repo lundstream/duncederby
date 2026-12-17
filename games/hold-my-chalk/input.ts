@@ -7,14 +7,18 @@
  * up), so neither a stream's delay nor the network plays any part: the press is the elapsed time on this
  * phone's own clock, taken from the press event itself. The server computes where the chalk was.
  *
+ * A page loaded again during its round gets no second try: when the round's countdown (which the phone
+ * keeps, though this game does not show it) says the round has already run for a while, the chalk goes on
+ * from where it is on that clock, and if it is past the edge by then, the phone says so.
+ *
  * One press locks it. The Stop control fills the lower part of the screen, counts the moment the finger
- * goes down, and then is gone; a second tap lands on nothing. A tap in the first PRESS_GUARD_MS is a
- * thumb left over from the screen before and is ignored (the chalk has hardly moved by then).
+ * goes down, and then is gone; a second tap lands on nothing. A tap in the first PRESS_GUARD_MS after the
+ * input appears is a thumb left over from the screen before and is ignored.
  *
  * Before the release the phone never shows where the chalk stopped: once it is pressed the chalk is no
- * longer drawn, and while it rolls it disappears behind the books like everyone else's.
+ * longer drawn, and while it rolls it disappears behind the books like everyone else's. There is no
+ * countdown on this game's screens (facts.countdown is false): the chalk is the clock.
  */
-import type { ColorName } from '@duncederby/shared/profile/palettes.ts'
 import { fill, type Pen, text } from '../../client/src/common/stage-draw.ts'
 import type { InputContext, InputHandle, Rect } from '../../client/src/kit/contract.ts'
 import { PixelStage } from '../../client/src/profile/pixel-stage.ts'
@@ -22,29 +26,32 @@ import { redrawWhenFontsLoad } from '../../client/src/profile/pixel-text.ts'
 import { currentFont, currentPalette } from '../../client/src/profile/theme.ts'
 import { type Desk, generateDesk, positionAt } from './desk.ts'
 import { facts } from './game.ts'
-import { CLOCK_Y, DESK_AREA, inside, PAD_CLOCK_Y, PAD_DESK, PAD_H, PAD_STOP, PAD_W, PHONE_H, PHONE_W, PRESS_GUARD_MS, STOP } from './layout.ts'
+import { DESK_AREA, inside, PAD_DESK, PAD_H, PAD_STOP, PAD_W, PHONE_H, PHONE_W, PRESS_GUARD_MS, STOP } from './layout.ts'
 import { type InputScreen, inputScreen, padScreen } from './phone-view.ts'
-import { type DeskLayout, deskLayout, drawBooks, drawChalk, drawDesk, turnOf, xOf } from './scene.ts'
+import { type DeskLayout, deskLayout, drawBooks, drawChalk, drawDesk, laneOf, xOf } from './scene.ts'
 import type { ChalkTask } from './view.ts'
 
 const CX = PHONE_W / 2
 const HEAD_LINE = 36
 
+/** A round that has run on this phone's countdown for at least this long when the input appears was under way before: a reload. */
+export const RESUME_AFTER_MS = 1000
+
+/**
+ * Where this phone's roll stands when the input is put up, in ms: 0 at a fresh start cue; after a reload in the
+ * middle of the round, how long the round has run on this phone's countdown, so the chalk goes on from there.
+ * The countdown's own estimate of the network delay is in it, so a reload never gives a moment back.
+ * `timeLeft` is null without a clock (solo): always a fresh start.
+ */
+export function rollOffset(durationMs: number, timeLeft: number | null): number {
+  if (timeLeft === null) return 0
+  const ran = durationMs - timeLeft
+  return ran >= RESUME_AFTER_MS ? Math.round(ran) : 0
+}
+
 /** Whether the rolling chalk is on view: until its left side reaches the books. */
 export function chalkOnView(l: DeskLayout, d: Desk, positionMm: number): boolean {
   return xOf(l, d, positionMm) - l.r < xOf(l, d, d.booksMm) - 1
-}
-
-/** The phone's own countdown: a bar that empties and the seconds left; red for the last five seconds. */
-function timeBar(pen: Pen, top: number, left: number, total: number): void {
-  const w = 124
-  const x = CX - 70
-  fill(pen, x - 1, top - 1, w + 2, 6, 'outline')
-  fill(pen, x, top, w, 4, 'bg')
-  const share = total > 0 ? Math.max(0, Math.min(1, left / total)) : 0
-  const color: ColorName = left <= 5000 ? 'danger' : 'primary'
-  fill(pen, x, top, Math.round(w * share), 4, color)
-  text(pen, `${Math.ceil(left / 1000)}`, x + w + 14, top - 7, { align: 'right', color: left <= 5000 ? 'danger' : 'text' })
 }
 
 function stopButton(pen: Pen, b: Rect, pressed: boolean): void {
@@ -65,8 +72,6 @@ interface Draw {
   stop: boolean
   /** The chalk's position while it is drawn, or null. */
   chalkMm: number | null
-  timeLeft: number | null
-  duration: number
   pressing: boolean
 }
 
@@ -83,24 +88,20 @@ export function renderPhoneInput(pen: Pen, d: Draw): void {
   }
   y += 2
   for (const [i, line] of d.lines.entries()) y = text(pen, line, CX, y, { align: 'center', color: i === 0 ? 'text' : 'text-muted' })
-  const l = deskLayout(DESK_AREA)
-  drawScene(pen, l, d)
-  if (d.timeLeft !== null) timeBar(pen, CLOCK_Y, d.timeLeft, d.duration)
+  drawScene(pen, deskLayout(DESK_AREA), d)
   if (d.stop) stopButton(pen, STOP, d.pressing)
 }
 
 export function renderPadInput(pen: Pen, d: Draw): void {
   fill(pen, 0, 0, PAD_W, PAD_H, 'stage')
   text(pen, d.headline.join(' '), CX, 2, { align: 'center', scale: 2, color: 'primary' })
-  const l = deskLayout(PAD_DESK)
-  drawScene(pen, l, d)
-  if (d.timeLeft !== null) timeBar(pen, PAD_CLOCK_Y, d.timeLeft, d.duration)
+  drawScene(pen, deskLayout(PAD_DESK), d)
   if (d.stop) stopButton(pen, PAD_STOP, d.pressing)
 }
 
 function drawScene(pen: Pen, l: DeskLayout, d: Draw): void {
   drawDesk(pen, l, d.desk)
-  if (d.chalkMm !== null && chalkOnView(l, d.desk, d.chalkMm)) drawChalk(pen, xOf(l, d.desk, d.chalkMm), l.top, l.r, turnOf(d.chalkMm))
+  if (d.chalkMm !== null && chalkOnView(l, d.desk, d.chalkMm)) drawChalk(pen, xOf(l, d.desk, d.chalkMm), laneOf(l), l, d.chalkMm)
   drawBooks(pen, l, d.desk)
 }
 
@@ -122,8 +123,11 @@ export function mountInput(host: HTMLElement, ctx: InputContext): InputHandle {
   stage.canvas.setAttribute(pad ? 'aria-label' : 'aria-describedby', pad ? 'Stop the chalk: press Stop, or Space or Enter.' : 'live')
   stage.canvas.style.touchAction = 'none'
 
-  /** This phone's own start: the chalk's 0 ms. */
-  const start = performance.now()
+  const mountedAt = performance.now()
+  /** The round's 0 ms on this phone: its start cue, or, after a reload, as far back as its countdown says. */
+  const offset = rollOffset(ctx.durationMs, ctx.timeLeft())
+  const start = mountedAt - offset
+  const resumed = offset > 0
   let pressed = false
   let pressing = false
   let frame = 0
@@ -137,10 +141,18 @@ export function mountInput(host: HTMLElement, ctx: InputContext): InputHandle {
   const screen = (): InputScreen => {
     if (pad) {
       const p = padScreen({ lock: ctx.lockState(), timeUp: timeUp() })
-      return { headline: [p.headline], lines: [], stop: p.stop && !pressed, chalk: p.chalk && !pressed, cue: false, clock: true }
+      return { headline: [p.headline], lines: [], stop: p.stop && !pressed, chalk: p.chalk && !pressed, cue: false, clock: false }
     }
     const s = inputScreen(
-      { lock: ctx.lockState(), cue: ctx.cue(), timeUp: timeUp(), notes: ctx.notes(), untimed: ctx.timeLeft() === null, tv: ctx.tv },
+      {
+        lock: ctx.lockState(),
+        cue: ctx.cue(),
+        timeUp: timeUp(),
+        notes: ctx.notes(),
+        untimed: ctx.timeLeft() === null,
+        tv: ctx.tv,
+        pastEdge: resumed && elapsed() >= desk.edgeMs,
+      },
       ctx.intro,
     )
     return pressed && ctx.lockState() === 'none' ? { ...s, stop: false, chalk: false } : s
@@ -148,10 +160,9 @@ export function mountInput(host: HTMLElement, ctx: InputContext): InputHandle {
 
   function press(at: number): void {
     if (pressed || ctx.lockState() !== 'none' || timeUp()) return
-    const ms = elapsed(at)
-    if (ms < PRESS_GUARD_MS) return
+    if (at - mountedAt < PRESS_GUARD_MS) return
     pressed = true
-    ctx.lock({ elapsedMs: ms })
+    ctx.lock({ elapsedMs: elapsed(at) })
     draw()
   }
 
@@ -196,8 +207,6 @@ export function mountInput(host: HTMLElement, ctx: InputContext): InputHandle {
       cue: s.cue,
       stop: s.stop,
       chalkMm: s.chalk ? positionAt(desk, elapsed(now)) : null,
-      timeLeft: ctx.timeLeft(),
-      duration: ctx.durationMs,
       pressing,
     }
     const pen: Pen = { ctx: stage.ctx, palette: currentPalette(), font: currentFont() }
@@ -211,7 +220,7 @@ export function mountInput(host: HTMLElement, ctx: InputContext): InputHandle {
       ctx.say(words)
     }
   }
-  // Smooth rolling while the chalk is on screen; the foundation's own redraws keep the clock going after that.
+  // Smooth rolling while Stop is offered; the foundation's own redraws keep the screen current after that.
   const tick = (): void => {
     if (destroyed) return
     draw()

@@ -8,9 +8,10 @@ import { describe, expect, it } from 'vitest'
 import { hashSeed } from '@duncederby/shared/profile/rng.ts'
 import { generateDesk, positionAt } from './desk.ts'
 import game from './server.ts'
+import type { StopView } from './view.ts'
 
 /** The fingerprint of 1,000 seeds: tasks, positions and ranks, as canonical JSON, hashed with SHA-256. */
-export function fingerprint(): string {
+function fingerprint(): string {
   const h = createHash('sha256')
   for (let i = 1; i <= 1000; i++) {
     const seed = hashSeed(`fingerprint|${i}`)
@@ -20,8 +21,8 @@ export function fingerprint(): string {
     for (let t = 0; t <= desk.edgeMs + 3000; t += 97) positions.push(positionAt(desk, t))
     positions.push(positionAt(desk, desk.edgeMs - 1), positionAt(desk, desk.edgeMs), positionAt(desk, 60_000))
     const presses = Array.from({ length: 8 }, (_, k) => hashSeed(`press|${i}|${k}`) % (desk.edgeMs + 1500))
-    const subs = new Map(presses.map((ms, k) => [`p${k}`, game.submission(task, { elapsedMs: ms }, null, { solo: false })] as const))
-    subs.set('none', null as never)
+    const subs = new Map<string, StopView | null>(presses.map((ms, k) => [`p${k}`, game.submission(task, { elapsedMs: ms }, null, { solo: false })]))
+    subs.set('none', null)
     const outcomes = [...game.resolve(task, subs)].map(([id, o]) => [id, o])
     h.update(JSON.stringify({ seed, task: { seed: task.seed, desk: task.desk }, pub: game.publicTask(task), positions, subs: [...subs], outcomes }))
     h.update('\n')

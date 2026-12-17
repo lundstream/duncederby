@@ -16,7 +16,7 @@ export interface InputScreen {
   chalk: boolean
   /** The round just started on this phone: the headline sits on a bright band. */
   cue: boolean
-  /** Show the clock. */
+  /** Show a clock: never in this game (kept for the shape every input screen has). */
   clock: boolean
 }
 
@@ -32,21 +32,30 @@ export interface InputLocal {
   untimed?: boolean
   /** The round is revealed on a TV (a Party room). */
   tv?: boolean
+  /** After a reload in the middle of the round: the chalk had already rolled past the edge by then. */
+  pastEdge?: boolean
 }
 
 /** The phone (and solo) while the participant's round is open. */
 export function inputScreen(local: InputLocal, intro: string): InputScreen {
   const notes = local.notes ?? []
-  const clock = !local.untimed
-  const base = { stop: false, chalk: false, cue: false, clock }
+  // This game shows no countdown: the chalk is the clock.
+  const base = { stop: false, chalk: false, cue: false, clock: false }
   if (local.lock === 'locked') {
     const where = local.untimed ? 'Your stop is in.' : local.tv ? 'Look at the TV.' : 'Wait for the reveal.'
     return { ...base, headline: ['Stopped.'], lines: [where, ...notes] }
   }
   if (local.lock === 'sending') return { ...base, headline: ['Stopping'], lines: notes.length ? notes : ['Keep this page open.'] }
   if (local.lock === 'failed') return { ...base, headline: ['Too late'], lines: ['Your stop did not count.', ...notes] }
-  // At the visible zero the phone stops taking a press: the server would refuse it.
+  // At the clock's zero (kept, though not shown) the phone stops taking a press: the server would refuse it.
   if (local.timeUp) return { ...base, headline: ['Time is up'], lines: ['No stop this round.', ...notes] }
+  if (local.pastEdge)
+    return {
+      ...base,
+      stop: true,
+      headline: ['Gone over'],
+      lines: [intro, 'It went over the edge', 'while the page reloaded.', ...notes].filter(Boolean),
+    }
   const lines = [intro, 'Near the edge. Not over it.', ...notes].filter(Boolean)
   return { ...base, stop: true, chalk: true, cue: !!local.cue, headline: ['Stop it!'], lines }
 }

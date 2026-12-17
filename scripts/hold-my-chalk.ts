@@ -5,9 +5,12 @@
  * every beat of every reveal.
  *
  *   npm run build
- *   node --experimental-strip-types --no-warnings scripts/hold-my-chalk.ts [out=.captures/hold-my-chalk] [look=pixel] [vp=1920x1080,1280x720] [record=yes] [motion=reduce] [sheet=no]
+ *   node --experimental-strip-types --no-warnings scripts/hold-my-chalk.ts [out=.captures/hold-my-chalk-polish] [look=pixel] [vp=1920x1080,1280x720] [record=yes] [motion=reduce] [sheet=no]
  *
- * Round 1 has stops on the desk and falls; in round 2 everybody falls; round 3 has a tie and a missing stop.
+ * Round 1 has stops on the desk and falls; in round 2 everybody falls (and the phone is reloaded while its chalk
+ * rolls, before the edge); round 3 has a tie and a missing stop (and the phone is reloaded after its chalk went over
+ * the edge). A TV loaded in the middle of round 1's reveal, and one whose painted art never arrives, are pictured too.
+ * The time from each release until the TV's words give the verdict is measured and written to report.json.
  * `record=yes` also films round 1's reveal in real time from the TV's own canvas (reveal.webm).
  * Pictures, a report.json and one contact sheet go to the output folder (git- and docker-ignored). Every
  * browser is this script's own and is closed by its handle; the server exists only for this run.
@@ -17,7 +20,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { type Desk, generateDesk } from '../games/hold-my-chalk/desk.ts'
 import { PHONE_W, STOP } from '../games/hold-my-chalk/layout.ts'
-import { PAUSE_MS, rollEndOf } from '../games/hold-my-chalk/beats.ts'
+import { PACE, PAUSE_MS, ROLL_AT, rollEndOf, rollShownMs, TRANSITION_MS } from '../games/hold-my-chalk/beats.ts'
 import { createGameServer } from '../server/src/app.ts'
 import { DEFAULTS } from '../server/src/config.ts'
 import { C2S, type ControlSnapshot } from '../shared/src/protocol.ts'
@@ -31,7 +34,7 @@ const args = Object.fromEntries(
     return eq > 0 ? [a.slice(0, eq), a.slice(eq + 1)] : [a, 'yes']
   }),
 ) as Record<string, string>
-const OUT = path.resolve(args.out ?? path.join('.captures', 'hold-my-chalk'))
+const OUT = path.resolve(args.out ?? path.join('.captures', 'hold-my-chalk-polish'))
 const look = args.look ?? null
 const viewports = (args.vp ?? '1920x1080,1280x720').split(',').map((s) => {
   const [w, h] = s.split('x').map(Number)
@@ -54,7 +57,7 @@ const NAMES = ['Wilhelmina', 'Bartholomew', 'Maximiliano', 'Anastasia', 'Christo
 const PLAN: Array<Array<number | null>> = [
   [-420, -40, -130, -700, 60, 260, -1500, 5],
   [180, 20, 90, 150, 340, 520, 880, 1300],
-  [-260, -60, -60, -900, 120, -330, null, -1800],
+  [900, -60, -60, -900, 120, -330, null, -1800],
 ]
 
 interface PhonePage {
@@ -117,20 +120,21 @@ async function onPhone(step: string, caption: string): Promise<void> {
 }
 
 /**
- * The reveal's beats for the pictures: the game's opening (beats.ts), then the studio's shared rhythm
- * (client/src/kit/painted-rhythm.ts: batches 500 ms apart, the verdict 600 ms after the two best, the
- * gavel 420 ms). Only when to take a picture depends on it; the pictures show what the TV drew.
+ * The reveal's beats for the pictures: the game's opening (beats.ts), then the studio's shared rhythm at the
+ * game's PACE, and the desk's move to make room for the table. Only when to take a picture depends on it; the
+ * pictures show what the TV drew.
  */
 function momentsOf(rows: ReadonlyArray<{ place: number | null; entry: unknown }>, counted: boolean, desk: Desk) {
   const places = [...new Set(rows.filter((r) => r.place !== null && r.entry !== null).map((r) => r.place as number))].sort((a, b) => a - b)
   const rollEnd = rollEndOf(desk.edgeMs, places.length > 0)
   const race = counted && places.length > 1
-  if (!race) return { rollEnd, race, batches: [] as Array<{ at: number }>, finalAt: rollEnd, verdictAt: rollEnd, settledAt: rollEnd }
+  if (!race) return { rollEnd, race, batches: [] as Array<{ at: number }>, finalAt: rollEnd, verdictAt: rollEnd, settledAt: rollEnd + TRANSITION_MS }
   const namesAt = rollEnd + PAUSE_MS
   const count = Math.min(3, places.length - 2)
-  const batches = Array.from({ length: count }, (_, i) => ({ at: namesAt + i * 500 }))
-  const finalAt = namesAt + count * 500
-  return { rollEnd, race, batches, finalAt, verdictAt: finalAt + 600, settledAt: finalAt + 600 + 420 }
+  const batches = Array.from({ length: count }, (_, i) => ({ at: namesAt + i * PACE.batch }))
+  const finalAt = namesAt + count * PACE.batch
+  const verdictAt = finalAt + PACE.verdict
+  return { rollEnd, race, batches, finalAt, verdictAt, settledAt: verdictAt + Math.max(PACE.gavel, TRANSITION_MS) }
 }
 
 /** A TV page opened in the middle of a reveal, pictured once it has settled on what it shows. */
@@ -142,11 +146,28 @@ async function lateTv(url: string): Promise<void> {
     await sleep(600)
     const file = '1e-late-tv-1280x720.png'
     await page.screenshot(path.join(OUT, file))
-    shots.push({ file, caption: 'Round 1: a TV loaded while the chalks roll lands on the settled verdict (TV 1280x720)', wide: true })
+    shots.push({ file, caption: 'Round 1: a TV loaded during the roll lands on the settled verdict (TV 1280x720)', wide: true })
     report.late = { said: await page.evaluate('document.getElementById("live")?.textContent ?? ""'), errors: page.errors }
   } finally {
     await page.close()
   }
+}
+
+/** How long after the release the TV's words first give the verdict (its overall table), in ms; null if never within 15 s. */
+async function verdictSeen(page: PhonePage, releasedAt: number): Promise<number | null> {
+  for (let i = 0; i < 300; i++) {
+    const said = await page.evaluate('document.getElementById("live")?.textContent ?? ""')
+    if (said.includes('Overall:')) return Date.now() - releasedAt
+    await sleep(50)
+  }
+  return null
+}
+
+/** Loads the phone's page again in the middle of its round, and waits for its input to be back. */
+async function reloadPhone(p: PhonePage, url: string): Promise<void> {
+  await p.goto(url)
+  await p.waitFor('!!document.querySelector("#input canvas") && !document.getElementById("input").hidden', 8000)
+  await sleep(300)
 }
 
 /** Taps the phone's Stop control: the moment the finger goes down is the press. */
@@ -219,6 +240,19 @@ try {
     const behind = Math.min(desk.booksMs + 350, desk.edgeMs - 200)
     await sleep(Math.max(0, behind - (Date.now() - openedAt)))
     if (n === 0) await onPhone(`${r}b`, 'Round 1: the chalk behind the books')
+    const phoneUrl = `${server.url}/${created.room}`
+    if (n === 1) {
+      // Reloaded while the chalk rolls, before the edge: it must go on, not start again.
+      await sleep(Math.max(0, 900 - (Date.now() - openedAt)))
+      await reloadPhone(phone, phoneUrl)
+      await onPhone(`${r}b`, 'Round 2: reloaded during the roll, the chalk goes on (no second try)')
+    }
+    if (n === 2) {
+      // Reloaded after the chalk went over the edge: the phone says so.
+      await sleep(Math.max(0, desk.edgeMs + 400 - (Date.now() - openedAt)))
+      await reloadPhone(phone, phoneUrl)
+      await onPhone(`${r}b`, 'Round 3: reloaded after the edge, the chalk has gone over')
+    }
     // The phone presses Stop at its planned moment (its own clock started a little after the opening).
     const mine = plan[0] as number
     await sleep(Math.max(0, at(mine) - (Date.now() - openedAt)))
@@ -253,14 +287,15 @@ try {
     if (!rv) throw new Error('no reveal')
     const t = momentsOf(rv.rows, rv.counted, desk)
     report.rounds = (report.rounds as Array<Record<string, unknown>>).map((x, i) => (i === n ? { ...x, timeline: t, rows: rv.rows } : x))
+    const seen = verdictSeen((tvs[0] as { page: PhonePage }).page, releasedAt)
     const moments: Array<[number, string]> = [
-      [350, 'the books slide away'],
-      [800 + Math.round(desk.edgeMs * 0.45), 'the chalks roll together'],
-      [t.rollEnd + 400, 'every chalk at rest, the pause'],
-      ...t.batches.map((b, i): [number, string] => [b.at + 250, `names, batch ${i + 1}`]),
-      ...(t.race ? [[t.finalAt + 250, 'the two best together'] as [number, string]] : []),
-      [t.verdictAt + 200, 'the gavel'],
-      [t.settledAt + 1500, 'the verdict, settled'],
+      [180, 'the books slide away'],
+      [ROLL_AT + Math.round(rollShownMs(desk.edgeMs) * 0.45), 'the chalks roll together'],
+      [t.rollEnd + PAUSE_MS - 40, 'every chalk at rest, the edge close-up'],
+      ...t.batches.map((b, i): [number, string] => [b.at + 150, `names, batch ${i + 1}`]),
+      ...(t.race ? [[t.finalAt + 150, 'the two best together'] as [number, string]] : []),
+      [t.verdictAt + Math.round(TRANSITION_MS / 2), 'the desk makes room for the table'],
+      [t.settledAt + 900, 'the verdict, settled'],
     ]
     let late: Promise<void> | null = null
     for (const [ms, words] of moments) {
@@ -270,6 +305,13 @@ try {
       if (n === 0 && words === 'the chalks roll together') late = lateTv(stageUrl)
     }
     await late
+    const verdictMs = await seen
+    // The phone's own entry: when it pressed on its own clock against when the script tapped (a reload must not reset it).
+    const own = rv.rows.find((x) => x.label === NAMES[0])?.entry as { elapsedMs?: number } | null
+    report.phonePresses = [...((report.phonePresses as unknown[]) ?? []), { round: n + 1, tappedAtMs: at(mine), phoneSaysMs: own?.elapsedMs ?? null }]
+    report.rounds = (report.rounds as Array<Record<string, unknown>>).map((x, i) =>
+      i === n ? { ...x, verdictSeenMs: verdictMs, settledAtMs: t.settledAt } : x,
+    )
     if (film) {
       await sleep(1200)
       const webm = await film.evaluate(`(async () => {
@@ -282,7 +324,7 @@ try {
       })()`)
       fs.writeFileSync(path.join(OUT, 'reveal.webm'), Buffer.from(webm, 'base64'))
     }
-    if (n < 2) await onPhone(`${r}f`, n === 0 ? 'Round 1 released: on the desk' : 'Round 2 released: over the edge')
+    if (n < 2) await onPhone(`${r}f`, n === 0 ? 'Round 1 released: on the desk' : 'Round 2 released: over the edge, broken on the floor')
     await host.advance()
   }
   await host.until((s) => s.phase === 'finished', 5000)

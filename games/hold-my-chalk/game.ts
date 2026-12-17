@@ -11,4 +11,7 @@ export const facts: GameFacts = {
   minEntries: 1,
   // Every roll reaches the edge within 8 s of the phone's start cue; the rest is room for a late press.
   roundMs: 10_000,
+  // The chalk reaches the edge in four to eight seconds: a ten-second countdown would promise time there is not.
+  // The clock still runs on the server, and the phone still stops taking a press at its zero.
+  countdown: false,
 }

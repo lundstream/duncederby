@@ -12,7 +12,7 @@ import { arrow, fill, label, type Pen, text, textWidth } from '../../client/src/
 import type { Mark, Rect, RoundPicture } from '../../client/src/kit/contract.ts'
 import { type Desk, generateDesk } from './desk.ts'
 import { facts } from './game.ts'
-import { type DeskLayout, deskLayout, drawBooks, drawChalk, drawDesk, drawStop, xOf } from './scene.ts'
+import { type DeskLayout, deskLayout, drawBooks, drawChalk, drawDesk, drawStop, laneOf, stopTop, xOf } from './scene.ts'
 import { BINS, type ChalkShow, type ChalkTask, isStopView, type StopView } from './view.ts'
 
 let cached: Desk | null = null
@@ -42,7 +42,7 @@ export function wrap(width: (s: string) => number, line: string, maxW: number): 
 /** One chalk at its stop with an arrow over it in `color`; returns its column. */
 function marked(pen: Pen, l: DeskLayout, d: Desk, s: StopView, color: ColorName, raise = 0): number {
   const x = drawStop(pen, l, d, s.positionMm, s.fell)
-  const bottom = (s.fell ? l.floor : l.top) - l.r * 2 - 3 - raise
+  const bottom = stopTop(l, s.fell) - raise
   arrow(pen, x, bottom, color)
   return x
 }
@@ -87,7 +87,7 @@ export function stagePicture(pen: Pen, area: Rect, pic: RoundPicture): number {
     }
     const l = deskLayout({ x: area.x, y: y + 2, w: area.w, h: area.y + area.h - y - 2 })
     drawDesk(pen, l, d)
-    drawChalk(pen, l.left, l.top, l.r, 0)
+    drawChalk(pen, l.left, laneOf(l), l, 0)
     drawBooks(pen, l, d)
     return l.floor + 3
   }
@@ -107,7 +107,7 @@ export function stagePicture(pen: Pen, area: Rect, pic: RoundPicture): number {
     const s = stopOf(m.entry)
     if (!s) continue
     const x = marked(pen, l, d, s, m.color, m.raise ?? 0)
-    if (m.label) text(pen, m.label, x, (s.fell ? l.floor : l.top) - l.r * 2 - 20 - (m.raise ?? 0), { align: 'center', color: m.color })
+    if (m.label) text(pen, m.label, x, stopTop(l, s.fell) - 17 - (m.raise ?? 0), { align: 'center', color: m.color })
   }
   if (pic.winnerLabel) {
     const w = (pic.others ?? []).find((o) => o.advanced)
@@ -120,13 +120,13 @@ export function stagePicture(pen: Pen, area: Rect, pic: RoundPicture): number {
 /** A large room's stops: bars over the desk where the chalks stopped, and how many fell. */
 function crowd(pen: Pen, l: DeskLayout, d: Desk, show: ChalkShow): void {
   const max = Math.max(1, ...show.crowd.bins)
-  const tallest = Math.max(4, Math.min(20, l.top - 2))
+  const tallest = Math.max(4, Math.min(20, l.back - 2))
   show.crowd.bins.forEach((count, i) => {
     if (!count) return
     const x0 = xOf(l, d, Math.floor((i * d.lengthMm) / BINS))
     const x1 = xOf(l, d, Math.floor(((i + 1) * d.lengthMm) / BINS))
     const h = Math.max(1, Math.round((count / max) * tallest))
-    fill(pen, x0, l.top - h, Math.max(1, x1 - x0), h, 'secondary')
+    fill(pen, x0, l.back - h, Math.max(1, x1 - x0), h, 'secondary')
   })
   if (show.crowd.fell) text(pen, `${show.crowd.fell} fell`, Math.round((l.edge + l.right) / 2), l.floor - 12, { align: 'center', color: 'danger' })
 }
