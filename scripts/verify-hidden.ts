@@ -50,7 +50,7 @@ const HASH = (maskClock: boolean): string => `(() => {
 async function run(hostPick: 'best' | 'worst'): Promise<Record<string, string>> {
   let seq = 777
   const server = await createGameServer(
-    { ...DEFAULTS, port: 0, host: '127.0.0.1', logDir: null, clientDir, organizerToken: ORGANIZER, maxRoomPlayers: 20 },
+    { ...DEFAULTS, appEnv: 'dev', port: 0, host: '127.0.0.1', logDir: null, clientDir, organizerToken: ORGANIZER, maxRoomPlayers: 20 },
     {
       quiet: true,
       deps: {

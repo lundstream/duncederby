@@ -63,7 +63,17 @@ async function run(which: 'a' | 'b', clientDir: string): Promise<{ seen: Record<
   const ws = { transports: ['websocket' as const] }
   let seq = 991
   const server = await createGameServer(
-    { ...DEFAULTS, port: 0, host: '127.0.0.1', logDir: null, clientDir, organizerToken: ORGANIZER, maxRoomPlayers: 20, publicUrl: 'https://play.example.com' },
+    {
+      ...DEFAULTS,
+      appEnv: 'dev',
+      port: 0,
+      host: '127.0.0.1',
+      logDir: null,
+      clientDir,
+      organizerToken: ORGANIZER,
+      maxRoomPlayers: 20,
+      publicUrl: 'https://play.example.com',
+    },
     {
       quiet: true,
       deps: {

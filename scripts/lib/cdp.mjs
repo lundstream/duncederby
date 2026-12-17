@@ -27,8 +27,9 @@ const PROFILE_PREFIX = 'duncederby-cdp-'
  * @param {number} [o.dpr] device scale factor
  * @param {boolean} [o.mobile] mobile viewport + touch emulation
  * @param {boolean} [o.reducedMotion]
+ * @param {string[]} [o.args] extra command line switches (a test server's names and certificate)
  */
-export async function launch({ width = 1280, height = 900, dpr = 1, mobile = false, reducedMotion = false } = {}) {
+export async function launch({ width = 1280, height = 900, dpr = 1, mobile = false, reducedMotion = false, args = [] } = {}) {
   const exe = CANDIDATES.find((p) => fs.existsSync(p))
   if (!exe) throw new Error('No Edge or Chrome found; set BROWSER')
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), PROFILE_PREFIX))
@@ -55,6 +56,7 @@ export async function launch({ width = 1280, height = 900, dpr = 1, mobile = fal
       '--hide-scrollbars',
       '--force-color-profile=srgb',
       `--window-size=${width},${height}`,
+      ...args,
       'about:blank',
     ],
     { stdio: 'ignore' },

@@ -4,7 +4,7 @@
  *   VERIFY_ORGANIZER_TOKEN=... VERIFY_ADMIN_TOKEN=... npm run verify:games -- <baseUrl> [--data <LOG_DIR>] [--only B,D]
  *
  * The tokens come from the environment and are never printed; a base address other than localhost
- * is not printed either. Part C needs a server started with ALLOW_TEST_CLOCK=1 (it moves the solo
+ * is not printed either. The server must run with APP_ENV=dev (the Try page, playlists, test bots). Part C needs a server started with ALLOW_TEST_CLOCK=1 (it moves the solo
  * clock and sets it back to 0 at the end). Part F needs `--data`: the server's data folder, read
  * only; without it part F is reported as not run. `--only` runs some parts: against a deployment B
  * and D leave its statistics and its visibility setting alone (Rehearsal and Try rooms only).
@@ -607,6 +607,7 @@ try {
         cwd: copy,
         env: {
           ...process.env,
+          APP_ENV: 'dev',
           PORT: '0',
           HOST: '127.0.0.1',
           LOG_DIR: path.join(copy, 'data'),

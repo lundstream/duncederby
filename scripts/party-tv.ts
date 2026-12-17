@@ -74,7 +74,7 @@ const OFFSETS: Array<Array<number | null>> = args.cuts
 
 let seq = 4242
 const server = await createGameServer(
-  { ...DEFAULTS, port: 0, host: '127.0.0.1', logDir: null, clientDir, organizerToken: ORGANIZER, maxRoomPlayers: 40 },
+  { ...DEFAULTS, appEnv: 'dev', port: 0, host: '127.0.0.1', logDir: null, clientDir, organizerToken: ORGANIZER, maxRoomPlayers: 40 },
   {
     quiet: true,
     deps: {

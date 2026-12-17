@@ -5,7 +5,8 @@
  *   VERIFY_ORGANIZER_TOKEN=... VERIFY_ADMIN_TOKEN=... npm run verify:browser -- [baseUrl]
  *
  * (baseUrl defaults to VERIFY_BASE, then http://localhost:8090.) The tokens come from the
- * environment and are never printed; a base address other than localhost is not printed either.
+ * environment and are never printed; a base address other than localhost is not printed either. The
+ * server must run with APP_ENV=dev: the pass creates its rooms on the raw /host page and uses test bots.
  *
  * Pages, each headless Edge or Chrome with its own profile (its own device token):
  * - one stage page at 1280 x 720 (the browser source, 4x);
@@ -120,6 +121,8 @@ async function capture(state, which = null) {
   for (const [name, page] of Object.entries(pages)) {
     if (which && !which.includes(name)) continue
     const file = path.join(outDir, `${prefix}-${name}.png`)
+    // Dev's marker is ordinary page text in the corner, not part of the stage that is measured here.
+    if (name === 'stage') await page.evaluate('document.documentElement.removeAttribute("data-env")')
     await page.screenshot(file)
     const c = await canvasOffPalette(page)
     const detail = `${c.pixels} canvas px${c.offCount ? `, off: ${JSON.stringify(c.top)}` : ''}`

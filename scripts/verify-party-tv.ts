@@ -67,7 +67,18 @@ const waitLook = (p: Page, look: string): Promise<void> => p.waitFor(`document.g
 async function serve(limits: { maxStagesPerRoom?: number } = {}): Promise<GameServer> {
   let seq = 31337
   return createGameServer(
-    { ...DEFAULTS, port: 0, host: '127.0.0.1', logDir: null, clientDir, organizerToken: ORGANIZER, adminToken: ADMIN, maxRoomPlayers: 40, ...limits },
+    {
+      ...DEFAULTS,
+      appEnv: 'dev',
+      port: 0,
+      host: '127.0.0.1',
+      logDir: null,
+      clientDir,
+      organizerToken: ORGANIZER,
+      adminToken: ADMIN,
+      maxRoomPlayers: 40,
+      ...limits,
+    },
     {
       quiet: true,
       deps: {
