@@ -12,7 +12,7 @@
  * repeat or cancel.
  */
 import type { StudioBoard, StudioCues, StudioHook, StudioReveal } from '../../client/src/kit/contract.ts'
-import { chalk, chalkWidth, chip, fitLabel, fitSize, ordinal, STUDIO_INK } from '../../client/src/kit/painted.ts'
+import { backing, chalk, chalkWidth, chip, fitLabel, fitSize, ordinal, STUDIO_INK } from '../../client/src/kit/painted.ts'
 import { type Cake, generateCake } from './cake.ts'
 import { drawPaintedCake } from './painted-cake.ts'
 import { boundaryX, type CakeTransform, cakeTransform } from './painted-geometry.ts'
@@ -492,13 +492,16 @@ function drawTable(ctx: Ctx, board: StudioBoard, table: Table): void {
 
 /* ---------- The stage floor: the round in words ---------- */
 
-/** The reserved place for the outcome of the round: who was closest, who was furthest, who made no cut. */
+/**
+ * The reserved place for the outcome of the round: who was closest, who was furthest, who made no cut. One
+ * quiet dark plate lies under all of it, so the red line reads on the orange floor as well as the green one.
+ */
 function drawSummary(ctx: Ctx, board: StudioBoard, summary: Summary): void {
   const u = board.unit
   const c = board.caption
   const cx = c.x + c.w / 2
   let y = c.y + 4 * u
-  for (const line of summary.lines) {
+  const placed = summary.lines.map((line) => {
     const small = line.kind === 'missing'
     const mark: Mark | null = line.kind === 'closest' || line.kind === 'furthest' ? line.kind : null
     const most = (small ? 42 : summary.lines.length === 1 ? 66 : 56) * u
@@ -507,10 +510,15 @@ function drawSummary(ctx: Ctx, board: StudioBoard, summary: Summary): void {
     const w = chalkWidth(ctx, line.text, size)
     const cy = y + size * 0.5
     const color = mark ? INK[mark] : small ? STUDIO_INK.chalkMuted : STUDIO_INK.chalk
-    const left = cx - w / 2 + (mark ? 18 * u : 0)
-    if (mark) drawMark(ctx, mark, left - 26 * u, cy, 14 * u, color)
-    chalk(ctx, line.text, left, cy, size, { baseline: 'middle', color })
     y += size * 0.94 + 4 * u
+    return { text: line.text, mark, size, w, cy, left: cx - w / 2 + (mark ? 18 * u : 0), color }
+  })
+  if (placed.length === 0) return
+  const plateW = Math.max(...placed.map((p) => p.w + (p.mark ? 44 * u : 0))) + 44 * u
+  backing(ctx, cx - plateW / 2, c.y - 8 * u, plateW, y - c.y + 12 * u, 12 * u)
+  for (const p of placed) {
+    if (p.mark) drawMark(ctx, p.mark, p.left - 26 * u, p.cy, 14 * u, p.color)
+    chalk(ctx, p.text, p.left, p.cy, p.size, { baseline: 'middle', color: p.color })
   }
 }
 

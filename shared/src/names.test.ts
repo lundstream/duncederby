@@ -25,8 +25,12 @@ describe('names', () => {
       for (const n of names) labels.push(labelFor(n, labels))
       return labels
     }
-    expect(room(['Anna', 'Anna', 'Anna (2)'])).toEqual(['Anna', 'Anna (2)', 'Anna (2) (2)'])
-    expect(room(['Anna', 'Anna', 'Anna (2)', 'Anna (3)'])).toEqual(['Anna', 'Anna (2)', 'Anna (2) (2)', 'Anna (3)'])
+    expect(room(['Anna', 'Anna', 'Anna (2)'])).toEqual(['Anna', 'Anna (2)', 'Anna (3)'])
+    expect(room(['Anna', 'Anna', 'Anna (2)', 'Anna (3)'])).toEqual(['Anna', 'Anna (2)', 'Anna (3)', 'Anna (4)'])
+    // A typed number that is free stays as typed; only a name that is taken moves on to the next free number.
+    expect(room(['Anna', 'Anna (3)', 'Anna', 'Anna'])).toEqual(['Anna', 'Anna (3)', 'Anna (2)', 'Anna (4)'])
+    expect(room(['Anna (2) (2)', 'Anna (2) (2)'])).toEqual(['Anna (2) (2)', 'Anna (2)'])
+    expect(room(['(2)', '(2)'])).toEqual(['(2)', '(2) (2)'])
     expect(room(['Anna (2)', 'Anna', 'Anna'])).toEqual(['Anna (2)', 'Anna', 'Anna (3)'])
     const many = room(['Anna', 'anna', 'Anna (2)', 'ANNA (3)', 'Anna', 'Anna (2) (2)', 'Anna (2)'])
     expect(new Set(many.map(labelKey)).size).toBe(many.length)

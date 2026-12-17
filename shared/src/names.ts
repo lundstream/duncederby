@@ -46,14 +46,17 @@ export function labelKey(label: string): string {
 
 /**
  * "Anna", or "Anna (2)" when someone in the room is already shown as "Anna". `taken` holds the labels
- * shown now, numbers included, so a name typed with a number of its own is never given out twice:
- * Anna, Anna and "Anna (2)" become "Anna", "Anna (2)" and "Anna (2) (2)".
+ * shown now, numbers included. A name typed with a number of its own is shown as typed while that
+ * is free; when it is not, it gets the next free number like any other Anna: Anna, Anna and "Anna (2)"
+ * become "Anna", "Anna (2)" and "Anna (3)".
  */
 export function labelFor(name: string, taken: readonly string[]): string {
   const keys = new Set(taken.map(labelKey))
-  let label = name
-  for (let n = 2; keys.has(labelKey(label)); n++) label = `${name} (${n})`
-  return label
+  if (!keys.has(labelKey(name))) return name
+  const base = /^(.*?\S)(?: \(\d+\))+$/u.exec(name)?.[1] ?? name
+  let n = 2
+  while (keys.has(labelKey(`${base} (${n})`))) n++
+  return `${base} (${n})`
 }
 
 /** A generated label in join order: "Lurker #4". */

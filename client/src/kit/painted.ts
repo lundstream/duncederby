@@ -82,6 +82,16 @@ export function chip(ctx: CanvasRenderingContext2D, text: string, cx: number, cy
   chalk(ctx, text, cx, cy, size, { align: 'center', baseline: 'middle', color: o.color ?? STUDIO_INK.chalk, outline: 0 })
 }
 
+/** A quiet dark plate under words that stand on the painting instead of the board. */
+export function backing(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+  ctx.save()
+  ctx.fillStyle = 'rgba(8,15,12,0.82)'
+  ctx.beginPath()
+  ctx.roundRect(x, y, w, h, r)
+  ctx.fill()
+  ctx.restore()
+}
+
 /** The largest size from `size` down to `min` at which `text` fits `maxW`. */
 export function fitSize(ctx: CanvasRenderingContext2D, text: string, size: number, maxW: number, min = size * 0.6): number {
   let s = size

@@ -59,9 +59,9 @@ describe('the Party preset', () => {
 
   it('never shows two participants with the same label, whatever numbers they type', () => {
     const three = party(['Anna', 'Anna', 'Anna (2)'], ['half-baked'])
-    expect(three.room.stageSnapshot().names).toEqual(['Anna', 'Anna (2)', 'Anna (2) (2)'])
+    expect(three.room.stageSnapshot().names).toEqual(['Anna', 'Anna (2)', 'Anna (3)'])
     const four = party(['Anna', 'Anna', 'Anna (2)', 'Anna (3)'], ['half-baked'])
-    expect(four.room.stageSnapshot().names).toEqual(['Anna', 'Anna (2)', 'Anna (2) (2)', 'Anna (3)'])
+    expect(four.room.stageSnapshot().names).toEqual(['Anna', 'Anna (2)', 'Anna (3)', 'Anna (4)'])
     // The same labels, still one to one, in the released rows and the standings.
     four.room.start()
     const r = four.round()
