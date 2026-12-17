@@ -118,3 +118,34 @@ everything below passes. Play and `release` are not touched.
 
 Open after this round: phones still show a result before the TV does (decisions.md, B15); nobody has
 looked at this on a real TV.
+
+## Environment guard and "Start a party"
+
+One press on the TV, one scan by a trusted phone, one scan and a name for everyone else. Play never
+moves in this work; dev only when everything passes.
+
+| # | Item | Status |
+|---|------|--------|
+| A1 | The round in words on a dark plate | done |
+| A2 | The next free number for a name that is taken | done |
+| B3 | `APP_ENV` decides on the server, nothing else does; missing or unknown is play | done |
+| B4 | Developer tools on dev only: pages, file names, APIs, socket actions, rooms | done |
+| B5 | Statistics on both; `/health` on play says what a deploy needs | done |
+| B6 | Stream has its own entry on both; the Party's words are its own | done |
+| B7 | One build under both values and misleading names; nothing shared between dev and play | done |
+| C8 | The home page on a big screen and on a phone | done |
+| C9 | The waiting TV: the host's code, two minutes, a new one without a reload | done |
+| C10 | Unlocking hosting: a scoped, revocable grant in a `__Host-` cookie | done |
+| C11 | "Open lobby": one step that creates, binds, attaches and seats, once | done |
+| C12 | The TV lobby with its join code and fixed places | done |
+| C13 | Guests: by code or by typing, full, late, reconnect | done |
+| C14 | The host's phone: the lobby, one action at a time, "End party" | done |
+| C15 | Test tools in the host's lobby, dev only | done |
+| C16 | `/host` and the controls as before on dev; Stream on both | done |
+| D18 | Every command and the new browser checks | done |
+| D19 | Captures in `.captures/party-start/` (git-ignored) | done |
+| D20 | Push and deploy to dev | see the deployment's own report |
+
+Left out on purpose: automatic reveal, a TV that tells the result first, a Cast receiver, handing the party to
+another phone, getting it back from a different phone, key rotation screens, a second pack, a queue for late
+players, repainted phones, sound.

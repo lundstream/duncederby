@@ -13,6 +13,10 @@ playlist of games. Solo games have daily steps. An event log feeds a statistics 
 an admin Try page and `npm run new-game` make a new game quick to build and try. Adding, trying,
 hiding and deleting a game: `docs/adding-a-game.md`.
 
+There are two ways to play together. **A party**: press "Start a party" on the TV, scan its code with a phone
+that may host, and everyone else scans the next code ("Start a party", below). **A stream**: the organizer
+creates a room and gets three links ("A stream room's three pages").
+
 Requirements: Node 22.6 or newer, npm 10. Docker is optional.
 
 ## Install and test
@@ -37,13 +41,44 @@ ORGANIZER_TOKEN=<at least 16 characters> ADMIN_TOKEN=<at least 16 characters> np
 ```
 
 (PowerShell: `$env:ORGANIZER_TOKEN='...'; $env:ADMIN_TOKEN='...'; npm start`.) The server listens
-on http://localhost:8090. Without `ORGANIZER_TOKEN` nobody can create a room; without
+on http://localhost:8090. Without `ORGANIZER_TOKEN` nobody can create a room or host a party; without
 `ADMIN_TOKEN` nobody can see the statistics.
 
-## A room's three pages
+`npm start` runs as play unless `APP_ENV=dev` is set too. Set it for anything with test bots, Rehearsal rooms, the Try
+page or a playlist of your own, and to start a party without https.
 
-Open `/host`, type the organizer token, choose **Rehearsal** or **Measured**, and create the
-room. You get three things, in this order:
+## Start a party
+
+On the big screen, open the address and press **Start a party**. That is all the TV needs: it shows a code for
+the host, good for two minutes, and creates nothing yet.
+
+1. **The host scans the TV's code** (or opens `/pair` and types the six digits). The first time: **I'm the
+   host**, the hosting key (`ORGANIZER_TOKEN`), and, if the phone is yours, **Remember this phone for 30 days**.
+   A phone that is remembered skips this.
+2. **Set up your party**: a name, or **I'm playing** off to run the show without a seat, then **Open lobby**. The TV
+   changes to its lobby by itself.
+3. **Everyone else scans the TV's new code** (or presses **Join a party** and types the room code) and gives a name.
+   Three to eight players, the playing host included.
+4. The host starts the game from the phone and has one button at the right moment: **Show results**, **Next round**,
+   **Show final scores**, **Play again**. **End party** ends it for everyone; a party nobody ends expires after
+   six hours without activity.
+
+Every party plays the pack **Quick Derby** (`games/packs.json`). On dev the host's lobby also has **Test tools**: bots on the
+free seats, to try a party alone.
+
+**Who may host.** The key is exchanged for a grant in a cookie that no script can read. It opens and controls parties
+and nothing else: it is neither the admin token nor a way to create stream rooms. The server keeps only a
+verifier and an expiry, in `host-grants.json` next to the event log, so a redeploy does not ask for the key again.
+**Forget this phone** (at the foot of `/pair`) ends the grant on the server; a new `ORGANIZER_TOKEN` ends all of them.
+
+**What it needs.** `PUBLIC_URL`, because the codes hold that address and the cookie needs https. Play starts no party without
+it. A dev server without it uses the page's own address; open it by the computer's network address then, so that phones can
+reach what the codes say.
+
+## A stream room's three pages
+
+Open `/stream` (the **Stream** entry on the home page), type the organizer token and create the room. On dev, `/host` is the
+raw setup with every choice: preset, playlist, and **Rehearsal** or **Measured**. You get three things, in this order:
 
 1. **Copy player link** (`/<CODE>`, safe to share): post it in chat. Viewers open it on their
    phones; nothing to type.
@@ -62,7 +97,8 @@ Capturing a whole display or a whole browser window would broadcast your control
 URL as a browser source instead.
 
 **Rehearsal** rooms are logged but left out of the statistics (a switch shows them) and admit
-test bots. **Measured** rooms are the real test and refuse bots.
+test bots. **Measured** rooms are the real test and refuse bots. Both words belong to dev: play has one kind of
+room, and it counts.
 
 ### Phones on the same network
 
@@ -82,7 +118,7 @@ are also shown in fields you can copy from.
 ### Development
 
 ```sh
-npm run dev         # server on :8090 with restart on change, Vite on :5173 with hot reload
+npm run dev         # server on :8090 (as dev) with restart on change, Vite on :5173 with hot reload
 ```
 
 Vite forwards the socket, the API and `/stats` to the server (`/stats` needs a built client).
@@ -91,17 +127,17 @@ Vite forwards the socket, the API and `/stats` to the server (`/stats` needs a b
 
 | Variable | Default | Meaning |
 |----------|---------|---------|
-| `APP_ENV` | `play` | Which environment the server is: `dev` or `play`. `/health` reports it; on dev every page carries a "DEV" marker and every answer a `noindex` header. No feature depends on it yet. Any other value stops the server at start. |
+| `APP_ENV` | `play` | Which environment the server is. `dev` has the developer tools, each behind the token it needs: Rehearsal and Measured rooms, test bots, `/host` with playlists, `/try`, `/specimen`, the visibility switch, the test clock; every page carries a "DEV" marker and every answer a `noindex` header. On `play`, and with any other value, none of them exist, whatever the host name or the request says. `/health` reports it. |
 | `PORT` | `8090` | Port the server listens on (inside the container: always 8090). |
 | `HOST_PORT` | `8090` | Host port in `docker-compose.yml`. |
-| `LOG_DIR` | `data` (`/data` in Docker) | Folder for `events.jsonl`, `solo.jsonl` (solo progress) and `visibility.json` (the games ordinary visitors see). |
-| `ORGANIZER_TOKEN` | unset | Needed to create a room (typed into the form on `/host`, never put in a URL). Unset: room creation is refused. At least 16 characters. |
-| `ADMIN_TOKEN` | unset | Needed for `/stats`, `/try`, `/api/stats`, `/api/log` and `/api/admin/...`. Unset: all of them are denied. At least 16 characters. |
-| `PUBLIC_URL` | unset | The public https origin, for example `https://play.example.com`. When set, every address shown to anyone is built from it; it must be an https origin with no path, or the server does not start. Unset: addresses come from the page's own address (local use). |
+| `LOG_DIR` | `data` (`/data` in Docker) | Folder for `events.jsonl`, `solo.jsonl` (solo progress), `visibility.json` (the games ordinary visitors see) and `host-grants.json` (the phones that may host: verifiers and expiries only). |
+| `ORGANIZER_TOKEN` | unset | The hosting key: unlocks hosting on a phone (`/pair`) and creates stream rooms (the form on `/stream`). Typed, never put in a URL. Unset: both are refused. At least 16 characters. A new one ends every phone's grant. |
+| `ADMIN_TOKEN` | unset | Needed for `/stats`, `/api/stats` and `/api/log`, and on dev for `/try`, `/specimen` and `/api/admin/...`. Unset: all of them are denied. At least 16 characters. |
+| `PUBLIC_URL` | unset | The public https origin, for example `https://play.example.com`. When set, every address shown to anyone and every QR code is built from it, and hosting a party works from exactly this origin; it must be an https origin with no path, or the server does not start. Play needs it to start parties. Unset: addresses come from the page's own address (local use). |
 | `ROUND_MS` | unset | Overrides the length of every round (each game declares its own, Half Baked 15 s). Leave it unset for real games. |
 | `TIME_ZONE` | `Europe/Stockholm` | Solo steps open on calendar dates in this IANA time zone. |
 | `GAMES_DIR` | `games` | The folder the games are read from. |
-| `ALLOW_TEST_CLOCK` | unset | `1` lets the admin move the solo clock by whole days (`POST /api/admin/clock`), for verification only. Never set it on a real server. |
+| `ALLOW_TEST_CLOCK` | unset | On dev only: `1` lets the admin move the solo clock by whole days (`POST /api/admin/clock`), for verification only. Never set it on a real server. |
 | `MAX_ROOMS` | `100` | Rooms that can exist at once. |
 | `MAX_ROOM_PLAYERS` | `5001` | Players in one room, the Host included. |
 
@@ -118,7 +154,12 @@ Generate a token with, for example, `node -e "console.log(require('crypto').rand
 | Controller sessions per room | 16 (the oldest is dropped) |
 | Messages per connection | 10 per second on average, bursts of 20; after 100 refused messages the connection is closed |
 | Message size | 4 KB (socket), 1 KB (room creation), 2 KB (forms) |
-| Wrong organizer or admin tokens | 10 per minute for all clients together, then every attempt waits (no IP addresses are kept) |
+| Wrong organizer or admin tokens and hosting keys | 10 per minute for all clients together, then every attempt waits (no IP addresses are kept) |
+| A party's seats | 3 to 8, the playing host included; checked again at every start |
+| A seat without its phone | kept for 2 minutes, and through a match for whoever plays in it |
+| A waiting TV's code | 2 minutes |
+| TVs waiting at once | 40; 60 new codes and 30 wrong codes per minute, all clients together |
+| A phone's hosting grant | 30 days if remembered, otherwise the browser's session and at most 12 hours; 200 phones |
 | Room expiry | 6 hours without activity (a message, a connection or a disconnection; an open stage alone is not activity) |
 
 ## Behind a reverse proxy (HTTPS)
@@ -136,8 +177,11 @@ The server speaks plain HTTP on one port; put a TLS-terminating proxy in front o
 - Everything else is ordinary HTTP on the same origin: the pages, `/assets/`, `/api/`, `/stats`,
   `/health`. No sticky sessions are needed (one process). The server ignores `X-Forwarded-*`
   headers and stores no IP addresses.
-- The admin cookie is marked `Secure` when `PUBLIC_URL` is set: sign in to `/stats` through the
-  https address then.
+- The proxy must pass the browser's `Origin` and `Host` headers on unchanged (the usual setting). A request that a
+  browser marks as coming from another origin changes nothing and opens no socket; hosting a party needs the
+  exact `PUBLIC_URL` as its origin.
+- The admin and hosting cookies are `Secure` with the `__Host-` prefix when `PUBLIC_URL` is set: sign in to
+  `/stats` and host through the https address then. No cookie is shared between dev and play.
 
 ## Event log and statistics
 
@@ -176,7 +220,7 @@ is on. "Download the event log" saves `events.jsonl`. Scripts can send
 
 ## Try a game, add a game
 
-`/try` (sign in with the admin token) lists every game on the server, hidden ones too, with a
+On dev, `/try` (sign in with the admin token) lists every game on the server, hidden ones too, with a
 **Visible to everyone** switch. Pick a solo step or type a seed, then **Try solo** (on that page,
 with **Play this round again**) or **Try in a room** (a private Rehearsal room on that seed with
 server-run bots; its controls offer **Play this round again**: the same task, your moves cleared,
@@ -184,12 +228,13 @@ the bots choosing as before). A Try is left out of the statistics.
 
 `npm run new-game <id>` scaffolds a working minimal game in `games/<id>/` and changes nothing
 else. A game added to a server with a data folder starts hidden until it is made visible on
-`/try`; hiding a game stops new sessions at once and lets running ones finish. The whole guide:
+`/try`; hiding a game stops new sessions at once and lets running ones finish. Play has no `/try`: there the setting is the
+file `visibility.json` in its data folder, read at start. The whole guide:
 `docs/adding-a-game.md`.
 
 ## Test bots inside the server
 
-In any **Rehearsal** room the control page has **Add test bots** with a number: bots that run
+On dev only. In any **Rehearsal** room the control page has **Add test bots** with a number: bots that run
 inside the server and play every round they are in with that round's game bot, labelled "Bot 1",
 "Bot 2" and so on. Bots added during a game play from the next one. Measured rooms refuse them.
 To rehearse with bots that join over real sockets, from another machine, use `npm run rehearse`:
@@ -204,7 +249,7 @@ The command works as written in PowerShell too: when the flag names do not arriv
 the code, the address, the scenario and a single number (the bots) by their shape. With more than
 one number (`--seed`, `--games`), quote the separator: `npm run rehearse '--' --room ...`.
 
-Joins an existing **Rehearsal** room as test viewers over real sockets (the simulation's client
+Joins an existing **Rehearsal** room (dev only) as test viewers over real sockets (the simulation's client
 code). It needs no organizer or admin token; `--url` defaults to `http://localhost:8090`. It
 refuses a Measured room and says why, and the server refuses any client that says it is a bot in
 a Measured room too, so bots never count in the real statistics.
@@ -295,7 +340,7 @@ There are two environments, both built from this repository by Portainer, each a
 | | dev | play |
 |---|---|---|
 | Address | https://dev.duncederby.com | https://play.duncederby.com |
-| What it is for | Testing, with server-run bots. Every page carries a "DEV" marker. | The product. |
+| What it is for | Testing, with server-run bots and the developer tools. Every page carries a "DEV" marker. | The product. |
 | Stack | `duncederby-dev` | `duncederby-prototype` |
 | Builds the branch | `main` | `release` |
 | Moves | With every `npm run deploy:dev` | Only with `npm run deploy:play` and `--yes` |
@@ -394,7 +439,8 @@ npm run build
 npm run verify:hidden            # stage renders identical whatever anyone cut, until the reveal (Stream and Party TV)
 npm run verify:painted           # the painted cake's pixels equal the scored cells; the reveal of synthetic rare rounds
 npm run verify:party-tv          # the painted Party TV over sockets: which pages load it, fallbacks, the reveal, reloads, bytes
-docker compose up -d --build     # with ORGANIZER_TOKEN and ADMIN_TOKEN in .env
+npm run verify:party-start       # "Start a party" and the guard in browsers, behind https: pairing, trust, seats, two matches, QR codes
+docker compose up -d --build     # with APP_ENV=dev, ORGANIZER_TOKEN and ADMIN_TOKEN in .env (the passes below use Rehearsal rooms)
 VERIFY_ORGANIZER_TOKEN=... VERIFY_ADMIN_TOKEN=... npm run verify:browser -- http://localhost:8090
 VERIFY_ORGANIZER_TOKEN=... VERIFY_ADMIN_TOKEN=... npm run verify:rehearse -- http://localhost:8090
 VERIFY_ORGANIZER_TOKEN=... VERIFY_ADMIN_TOKEN=... npm run verify:rehearse -- http://localhost:8090 pages
@@ -409,7 +455,8 @@ the game's folder is removed in a temporary copy.
 
 A Party TV shows Half Baked in a painted studio when the art has loaded. Add `?look=pixel` to the
 stage's address for the pixel stage, with no painted file loaded. `scripts/party-tv.ts` captures
-both at every phase into `.captures/party-tv/`. `verify:painted` saves its synthetic rounds in
+both at every phase into `.captures/party-tv/`; `scripts/party-start.ts` captures a whole party from the home page to its end,
+on the TV and the phones, into `.captures/party-start/` with one contact sheet. `verify:painted` saves its synthetic rounds in
 `.verify/fixtures/`.
 
 `verify:browser` is the acceptance pass: a stage page, a control page and eight phone pages at

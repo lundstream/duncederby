@@ -8,10 +8,10 @@ folder under `games/`; nothing else in the repository changes when you add or re
 | To | Do |
 |----|----|
 | Add | `npm run new-game <id>`, change the files in `games/<id>/`, then `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`. |
-| Try | `npm start` (with `ADMIN_TOKEN`), open `/try`, sign in, then **Try solo** or **Try in a room**. |
+| Try | `npm start` (with `APP_ENV=dev` and `ADMIN_TOKEN`), open `/try`, sign in, then **Try solo** or **Try in a room**. |
 | Ship | Commit, `git push origin main`, `npm run deploy:dev`, try it on dev, then `npm run deploy:play` (README, "Deploy"). On each server the new game starts hidden. |
-| Show | On `/try`, tick **Visible to everyone** for the game. |
-| Hide | On `/try`, untick **Visible to everyone**. Takes effect at once. |
+| Show | On dev's `/try`, tick **Visible to everyone** for the game. On play: see "Show it". |
+| Hide | On dev's `/try`, untick **Visible to everyone**. Takes effect at once. |
 | Delete | Hide it, wait until no session plays it, remove `games/<id>/` in a commit, deploy. |
 
 ## What a game is
@@ -115,11 +115,12 @@ npm run build             # fails if browser code imports server-only code
 
 ## Try it
 
-Start a server with an admin token (and an organizer token for ordinary rooms):
+Start a dev server with an admin token (and an organizer token for ordinary rooms). The Try page, playlists and test
+bots exist on dev only:
 
 ```sh
 npm run build
-ORGANIZER_TOKEN=<16+ characters> ADMIN_TOKEN=<16+ characters> npm start
+APP_ENV=dev ORGANIZER_TOKEN=<16+ characters> ADMIN_TOKEN=<16+ characters> npm start
 ```
 
 Open `http://localhost:8090/try` and sign in with the admin token. The Try page lists every game on
@@ -156,7 +157,13 @@ A server with a data folder (`LOG_DIR`, the Docker volume) keeps the visibility 
 game added later starts **hidden**, so a deploy never shows an unfinished game by accident. Tick
 **Visible to everyone** on `/try` to show it. Without a data folder (tests) every game is visible.
 
-Visible means: listed on the home page (solo games) and on `/host`, and new solo steps and new room
+Play has no Try page. There a new game stays hidden until its id is added to the list in `visibility.json` in play's data
+folder and the server is started again.
+
+To play a game at a party, name it in a pack in `games/packs.json`. The server uses the first pack; every game in it must
+play in rooms, for points, and be visible.
+
+Visible means: listed on the home page (solo games) and on dev's `/host`, and new solo steps and new room
 sessions can start it.
 
 ## Hide it

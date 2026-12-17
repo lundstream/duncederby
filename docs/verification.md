@@ -1,8 +1,87 @@
 # Verification
 
-Five records, newest first: the comparison on the Party TV (polish round 1b), the two environments, the
-painted Party TV (polish round 1), the foundation for many mini-games (fifth prompt), then the
-internet-test version it builds on. Each says what was verified and, separately, what was not.
+Six records, newest first: the environment guard and "Start a party", the comparison on the Party TV (polish
+round 1b), the two environments, the painted Party TV (polish round 1), the foundation for many mini-games
+(fifth prompt), then the internet-test version it builds on. Each says what was verified and, separately, what was not.
+
+# The environment guard and "Start a party"
+
+Checked on 2026-12-17 on a Windows 11 workstation with Node 22.14 and headless Microsoft Edge 159, against the production
+build on local servers. The new browser checks run behind https under `play.example.com` and `dev.example.com`, names that
+exist on this machine only, with a certificate made for each run; every TV and phone is a browser with its own profile, driven by
+touches, clicks and typing. Synthetic names. What the deployment showed is not part of this record.
+
+## Verified
+
+| Check | Command | Result |
+|-------|---------|--------|
+| All tests | `npm test` | 1066 tests in 59 files pass. |
+| Types, lint, build | `npm run typecheck`, `npm run lint`, `npm run build` | Clean. |
+| A party and the guard in browsers | `npm run verify:party-start` | 122 of 122. |
+| Hidden information | `npm run verify:hidden` | 16 of 16. Over sockets, in `npm test`, also for a party opened from a TV. |
+| The earlier passes | `verify:browser`, `verify:rehearse`, `verify:rehearse pages`, `verify:games`, `verify:painted`, `verify:party-tv` | 93 of 93, 17 of 17, 11 of 11, 94 of 94, 143 of 143, 71 of 71: the same counts as before this work. They need a server with `APP_ENV=dev` now. One of them, `verify:browser`, takes dev's marker off the stage before it counts colors. |
+| The image | `docker build` | Builds on Linux with every test. As play, a remembered phone is still trusted after the container was replaced on the same data folder. |
+
+**The guard.** The same build, as play under a name that says dev and as dev under a name that says play:
+
+- Play has no `/try`, no `/specimen`, no raw `/host` and none of their APIs: by route, by file name and odd spellings of it, sixteen addresses in all
+  (`/./try.html`, `/%2Ftry.html`, `/TRY.HTML` and so on), with and without the admin token, and whatever `Host`, forwarded
+  host, query or cookie the request brings. It refuses Rehearsal rooms, playlists, a game choice and the raw Party; test bots
+  by the socket's `bot` flag and by "Add test bots"; replay; and the test clock even when it is allowed by its variable.
+- No page play serves holds the words Rehearsal, Measured or test bot, not even hidden.
+- Dev has all of them, each behind its token, and the old Party path through `/host` works with bots.
+
+**A party on play,** in separate browsers unless it says "over sockets":
+
+- First use: one press on the TV, the code, a guest's notice, a wrong key, the key, the set-up, the lobby. The TV goes from its code to its
+  lobby without loading a page. Returning use: straight to the set-up, the name filled in.
+- Two trusted phones press "Open lobby" at once: one room, one refusal in the agreed words. The answer to "Open lobby" is
+  dropped on its way: the page asks again and there is still one room with the host seated once.
+- A guest and a preview before the host; a wrong code; a code that runs out on the TV and on a phone that was about to use it; a new one without
+  a reload; the old one dead; Cancel.
+- The TV reloaded before the set-up (a new code; nothing opens on the old page) and after it (back in its lobby), and a TV that loses its
+  connection in the lobby.
+- Trust: the cookie is `__Host-`, Secure, HttpOnly, SameSite=Strict, for this host and for 30 days when asked. A forgotten phone controls
+  nothing, also with its old cookie put back. After 30 days the cookie opens nothing, also on a connection that was open. A grant from
+  play is nothing on dev and the other way round, with the same key on both; over sockets also with a copy of the grants file.
+- Seats: eight with the host and eight guests without; the last one taken by two at once; "Anna", "Anna" and "Anna (2)" as Anna, Anna
+  (2) and Anna (3); a ninth reads "This party is full."; a late guest plays in the next game.
+- Two whole matches of three rounds: the cap, the totals, "Play again" from zero with the late guest in; double taps on Start and Next; the host's phone
+  reloaded in the middle of a round; players who leave between two matches and come back; "End party" in two steps.
+- Over sockets: every request from another origin, a sibling subdomain, `http`, another port, `null` or none at all; a missing page header or
+  token; long polling and upgrade, the first request and later ones; each action on a grant that has ended.
+
+**QR codes.** Read from screenshots by the repository's own strict reader, at 1280 x 720 and 1920 x 1080 and on the pixel stage, and each address opened
+in another browser. The join code at 720p: 296 px square with its quiet zone, 8 px a module, plain black on plain white. The same pictures were read
+once with jsQR, outside the repository, with the same result.
+
+**No secret where a script or an address could carry it:** the key, the grants and the admin session were searched for in every page's markup, address, referrer,
+fields, both storages and requests. **No Stream or developer word** on any of the Party screens that were read.
+
+**Bytes, cold cache:** the painted TV 855,543 (the target is 900,000; before this work 838,085), the pixel stage 172,830, a player's phone
+161,333, the controls 178,068. A TV that shows a code loads the encoder too, 20,750 bytes; a guest never loads it, nor the host's part.
+
+**Captures** in `.captures/party-start/`: 41 moments and `contact-sheet.png`.
+
+## Found and fixed on the way
+
+- The second tap of a double tap on "Start game" moved the knife on the cake that had just come up. A press is now followed by half a second
+  without touch.
+- A refusal could stay on the host's screen after its reason was gone.
+- A guest could read "You're in" without a seat when the first snapshot overtook the answer to the hello. The seats in the snapshot
+  decide alone now; 25 reloads in a row ask for a name 25 times.
+- `verify:party-start` with a misspelled part checked nothing and ended well. It fails now.
+
+## Not verified
+
+- **A camera.** Nobody has scanned a code from a real TV: size, glare, distance, moiré and the amber host code are judged from pixels.
+- **A real phone,** on Wi-Fi or on mobile data. Phones were emulated in Edge; iOS Safari, its cookies over sockets
+  and its keyboard were not tried.
+- **A TV's own browser,** a Chromecast and a cast tab. The painted stage needs a current browser; `?look=pixel` exists for the others.
+- **Real time.** The two minutes, twelve hours and thirty days passed on a moved clock.
+- **A remote control** on the home page and the waiting TV: checked with a keyboard's Enter only.
+- **A screen reader:** the live regions were read by the checks, not heard.
+
 
 # The comparison on the Party TV (polish round 1b)
 

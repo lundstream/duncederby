@@ -5,14 +5,15 @@ phones, everyone plays the same challenge at the same time, the result is reveal
 stage, a browser source), and the loser wears a dunce cap. This repository is **one foundation for
 many mini-games**: each game is a folder under `games/` (Half Baked, The Judge's Rule, Think Like
 Everyone Else) on one contract; rooms run a playlist in the Stream preset (Elimination, streamer
-privilege, the final) or the Party preset (Points, names, the stage on a TV); solo games have daily
+privilege, the final) or the Party preset (Points, names, the stage on a TV). A party starts from the
+TV: one press there, one scan by a trusted phone, and everyone else scans to join. Solo games have daily
 steps; an event log answers whether people care and come back. Adding a game:
 `docs/adding-a-game.md`.
 
 Scope: no accounts, no database, no ranking ladder, no sound, no chat integration, no practice
 play for late joiners, no content shared between players across days. Names only in rooms that
-ask for them (never logged). Rooms live in memory; the event log, the solo store and the
-visibility setting are written to disk.
+ask for them (never logged). Rooms live in memory; the event log, the solo store, the
+visibility setting and the hosting grants are written to disk.
 
 ## Layout
 
@@ -26,11 +27,14 @@ visibility setting are written to disk.
 | `shared/src/formats/points.ts` | The Points format (Party): rank points, ties, the end and the cap. `shared/src/names.ts`: names and labels. |
 | `shared/src/protocol.ts` | Socket messages and snapshots shared by server and client. |
 | `shared/src/stats.ts` | Statistics computed from the event log (pure, tested): sessions per room, rounds per mini-game, the solo funnel. |
+| `games/packs.json` | The packs a party plays (game ids in order). Content, not code: the foundation never names a game. |
 | `server/src/` | Fastify + socket.io: the games registry (`games.ts`), rooms, phases, the clock, reconnects, rate limits, server-run test bots (`room-bots.ts`), solo play (`solo.ts`, `solo-store.ts`), the Try routes (`try.ts`), the visibility setting (`visibility.ts`), the event log, `/health`, `/api/stats`, the built client. |
-| `client/` | Vite, vanilla TypeScript, canvas. Pages: `/` (home and the solo games), `/solo/<game>/<step>`, `/host` (the organizer creates a room), `/stage/<CODE>` (the browser source), `/control/<CODE>` (the private controls), `/<CODE>` (phone), `/stats` and `/try` (admin), `/specimen`. `client/src/kit/` holds what games use (contract, loader, build guard). |
+| `server/src/app-env.ts` | `APP_ENV` and the one question every guard asks, `hasDevTools(config)`. |
+| `server/src/hosting.ts`, `displays.ts`, `host-grants.ts`, `origin.ts` | "Start a party": the phone's requests, the TVs that wait, the grants, and where a request may come from. Seats are in `room.ts`. |
+| `client/` | Vite, vanilla TypeScript, canvas. Pages: `/` (home and the solo games), `/tv` (a TV waiting to be set up; the stage page without a room yet), `/pair` (the phone that sets it up), `/join` (a typed room code), `/<CODE>` (phone; the host's phone of a party too, `phone/host.ts`), `/solo/<game>/<step>`, `/stream` (the Stream setup), `/stage/<CODE>` (the browser source), `/control/<CODE>` (the private controls), `/stats` (admin). Dev only: `/host` (the raw room setup; play serves the Stream setup there), `/try` and `/specimen` (admin). `client/src/kit/` holds what games use (contract, loader, build guard). |
 | `client/src/profile/` | Browser half of the profile: pixel stage, pixel text, stage UI, theme, sprite drawing, CSS. |
 | `client/src/studio/` | The painted Party studio (opt-in, TV stage only): the committed WebP derivatives and their manifest, the loader, the shot (studio, Presenter, Judge, camera, lighting). Never on phones, the controls, solo, Stream or Try. |
-| `scripts/` | `build-sprites.ts`, `sim.ts`, `bots.ts` and `rehearse.ts` (rehearsal bots), `new-game.ts` and `new-game/template/` (the game scaffold), `verify-browser.mjs`, `verify-games.mjs`, `verify-hidden.ts`, `verify-rehearse.mjs`, `lib/clients.ts` (socket clients), `lib/pages.mjs` and `lib/cdp.mjs` (headless browser). |
+| `scripts/` | `build-sprites.ts`, `sim.ts`, `bots.ts` and `rehearse.ts` (rehearsal bots), `new-game.ts` and `new-game/template/` (the game scaffold), `verify-browser.mjs`, `verify-games.mjs`, `verify-hidden.ts`, `verify-rehearse.mjs`, `verify-party-start.ts`, `party-start.ts` (its captures), `lib/clients.ts` (socket clients), `lib/pages.mjs` and `lib/cdp.mjs` (headless browser), `lib/party-world.ts` (a server behind https with a public-looking name, and the steps of a party), `lib/qr-read.ts` (reads QR codes back). |
 | `docs/graphic-profile.md` | The graphic profile (copied from the landing repository, game notes at the end). |
 | `docs/adding-a-game.md` | Adding, trying, showing, hiding and deleting a game. |
 | `docs/verification.md` | What was verified and what could not be. |
@@ -52,7 +56,8 @@ See README.md for the full list. The everyday ones:
 | `npm start` | Server on http://localhost:8090 serving the built client (`PORT` to change). |
 | `npm run dev` | Server with restart on change plus the Vite dev server on :5173 (proxied). |
 | `npm run sim -- 50` | A full game with 50 simulated viewers over real sockets. |
-| `npm run rehearse -- --room <CODE> --viewers 8` | Test bots in a Rehearsal room (see the README). |
+| `npm run rehearse -- --room <CODE> --viewers 8` | Test bots in a Rehearsal room (dev only, see the README). |
+| `npm run verify:party-start` | "Start a party" and the guard in real browsers (needs a build). |
 | `npm run new-game -- <id>` | Scaffold a working game in `games/<id>/` (docs/adding-a-game.md). |
 | `npm run deploy:dev` | Redeploy dev (`duncederby-dev`) from the pushed main and wait for its `/health`. `npm run deploy` is the same. `npm run deploy:dev dry-run` only checks. |
 | `npm run deploy:play` | Show what would move play (`duncederby-prototype`) to the commit dev runs. Changes nothing without `yes`. |
@@ -78,8 +83,9 @@ npm run deploy:play rollback <commit> yes
 - Touch only these two stacks, and only through these commands. Credentials come from
   `PORTAINER_URL` and `PORTAINER_TOKEN` in the Windows user environment; never print them, the server's
   address or a host port.
-- `APP_ENV` (`dev` or `play`, unset means play) says which environment a server is. Switch
-  developer features by it, never by the host name.
+- `APP_ENV` (`dev`; anything else is play) says which environment a server is. A developer feature is guarded on the
+  server with `hasDevTools(config)`, never by the host name, the build or anything a client says, and its
+  markup stands between `<!-- dev:start -->` and `<!-- dev:end -->`. `npm start` is play; set `APP_ENV=dev` to test.
 
 ## Hard rules
 
@@ -91,7 +97,8 @@ npm run deploy:play rollback <commit> yes
 - **The painted studio is a narrow, opt-in exception** (decisions.md, "Polish round 1"). Only the
   Party TV stage (`/stage/<CODE>` in the Points format), only for a round or reveal of a game that
   opts in with the optional `studio` hook, may draw the approved painted art in full color at
-  device resolution. The 320 x 180 logical stage, the palette roles and the pixel renderer stay,
+  device resolution; so may the waiting TV (`/tv`) and a party's lobby, which belong to no game. QR codes are
+  for cameras: plain squares, the join code black on white, in both looks. The 320 x 180 logical stage, the palette roles and the pixel renderer stay,
   and they are the fallback (art missing, failed or `?look=pixel`). Every new game must build and
   play with no generated art, no new character pose and no change to the shared studio; props
   belong to their game. The painted character is called Presenter in code (in Stream the Host is
@@ -112,7 +119,12 @@ npm run deploy:play rollback <commit> yes
 - **docs/reference/ stays out** of git, the built site and the Docker image.
 - **Copy.** User-facing text is English, short and neutral: "Host", "You", "Chat", "Challenger".
   No en dashes anywhere; use a comma, a colon or rephrase.
+- **Two vocabularies.** Party screens never say chat, viewers, OBS, browser source, preset, advance, eliminated, survive,
+  challenger, Rehearsal or Measured. Stream keeps its own words. `verify:party-start` reads every Party screen for them.
 - **Credentials stay out of URLs and logs.** ORGANIZER_TOKEN and ADMIN_TOKEN only from the environment, sent in a form or a header; the control secret only in a link fragment; never logged.
+- **Hosting a party.** The key becomes a grant in an HttpOnly `__Host-` cookie; the server keeps a verifier and an expiry. No
+  secret in HTML, bundles, addresses, QR codes or browser storage. Every request and socket message that changes something is
+  checked when it arrives: origin, CSRF token, grant, and that the room is the grant's own.
 - **No personal data in the log.** Player ids are random per room; no names, IP addresses,
   tokens or user agents are logged.
 

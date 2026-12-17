@@ -846,6 +846,9 @@ repository, as two Portainer stacks: `duncederby-dev` and `duncederby-prototype`
 
 ### APP_ENV
 
+*Since 2026-12-17 developer features depend on it, and an unknown value is play instead of a stopped
+server: "Environment guard and Start a party".*
+
 - **One stack variable says which environment a server is: `APP_ENV`, `dev` or `play`; unset means
   play.** A server nobody configured must never call itself a test server. Any other value stops the
   start, like every other wrong setting: a typing error must not quietly turn dev into play.
@@ -923,6 +926,9 @@ and payloads are as before; the one change on the server is how a label gets its
   are never used to guess who is who.
 
 ### 3: labels
+
+*Since 2026-12-17 the third one below becomes "Anna (3)": the next free number, see "Environment guard and
+Start a party".*
 
 - **A label is numbered until no label shown in the room looks the same,** so Anna, Anna and a typed
   "Anna (2)" become "Anna", "Anna (2)" and "Anna (2) (2)". The typed text is kept as it is; taking
@@ -1039,3 +1045,139 @@ and payloads are as before; the one change on the server is how a label gets its
 ### Left for later
 
 - **Phones still show the result before the TV does** (round 1, B15). Nothing here changes that.
+
+## Environment guard and "Start a party"
+
+Written while working unattended overnight, 2026-12-17: where the brief left a choice, the safer one was
+taken and is written here. The brief's numbers are in brackets.
+
+### The two small fixes (1, 2)
+
+- **One dark plate under the whole round in words,** not one per line: two plates of different widths
+  looked like buttons. The plate also lies under "No cut".
+- **A typed number that is free stays as typed; only a name that is taken moves on,** and then without the
+  number it was typed with: "Anna (2)" in a room with Anna and Anna (2) becomes Anna (3).
+
+### The guard (3 to 7)
+
+- **`hasDevTools(config)` is the only question any guard asks,** and it is `APP_ENV === 'dev'`. Missing and
+  unknown values are play. Before this an unknown value stopped the server; now it starts as play and prints one
+  line about it, because the brief says so. The deploy still notices a misspelled dev: `deploy:dev`
+  waits for `/health` to say `dev`.
+- **On play the developer routes are not registered at all** (404), rather than refused. The room itself refuses
+  too: a Rehearsal, Try or raw Party room cannot be constructed without the developer tools, whichever code asks.
+- **Page files cannot be reached by name however the path is written.** The old rule looked at one path segment;
+  `/./host.html` and friends went on to the static file server, which refused them for its own reasons. It now
+  refuses every `.html` by rule, and sixteen addresses are tested on play.
+- **Parts of a page that only dev has stand between `<!-- dev:start -->` and `<!-- dev:end -->`** and play's
+  server leaves them out, so play's pages do not hold them even hidden. The bundles are one build for both and
+  do contain the words; they hold no secret, and this is a public repository.
+- **The specimen page moved behind the admin token on dev.** It was open; the brief wants developer tools for an
+  authorised user only.
+- **`/health` on play lost `uptimeS` and `players`.** The deploy commands read `commit`, `environment` and `rooms`.
+- **Play's Stream setup has no game list:** the game is the first visible one that can be played there (Half
+  Baked today). The raw picker is a developer's tool by the brief, so a streamer on play can no longer choose The
+  Judge's Rule. Nothing else about Stream changed.
+- **The visibility editor is gone on play, and with it the only way to show a new game there.** A game added later
+  starts hidden on play and stays hidden until `visibility.json` in its data folder is changed by hand. Left
+  as it is: it fails closed, and the pack and Stream need only games that are already visible.
+- **`npm run dev` starts its server as dev** unless `APP_ENV` says otherwise; plain `npm start` is play.
+- **The admin cookie is `__Host-dd_admin` when PUBLIC_URL is set.** The old one had no Domain either, so no sibling
+  could read it, but a sibling could have planted one of the same name. Everyone signs in once more.
+
+### Origins (7, 10)
+
+- **Two rules.** No request a browser marks as coming from another origin, a sibling subdomain included, changes
+  anything or opens a socket; that holds for every route and every role. Whatever belongs to hosting needs the
+  exact `PUBLIC_URL` in `Origin`.
+- **The server's own port still works for everything but hosting,** because its pages are the same origin as far as
+  a browser knows, and the checks through the port use it. A request that carries a hosting cookie is held to
+  the exact rule on every long-polling request and upgrade.
+- **A browser sends no `Origin` with its own GET,** so a long-polling GET cannot be required to have one. There
+  `Sec-Fetch-Site` counts when the browser sends it, and the host's hello needs its CSRF token in any case.
+- **CSRF: the exact Origin, a header no other origin can send, JSON only, and a token.** The token is an HMAC of the
+  grant under a key that lives as long as the server process; pages get it from `/api/host` and keep it in
+  memory. After a restart the page asks for a new one by itself.
+
+### The grant (10)
+
+- **What the server stores is an HMAC-SHA-256 of the credential under the hosting key, with the environment in
+  the message, and an expiry.** That gives three things without storing more: a copy of the file is useless without
+  the key; dev's grants mean nothing on play even if both had the same key and the same file; and a new
+  `ORGANIZER_TOKEN` ends every grant.
+- **Without "Remember this phone" the grant ends after 12 hours** at the latest, and the cookie with the browser's
+  session. With it, 30 days from the unlocking, not from the last use.
+- **`SameSite=Strict`.** A camera that opens the address starts a visit without the cookie in some browsers; that
+  does not matter, because the page asks `/api/host` itself.
+- **Wrong hosting keys share one bucket with wrong organizer and admin tokens** (10 a minute for all clients): it is
+  the same key, so a second entrance must not double the guesses. The old price stays: someone who hammers makes
+  everyone wait a minute. A phone that is remembered does not need the key.
+- **On play, hosting is off without PUBLIC_URL.** There would be no https to bind a Secure cookie to. A dev server
+  without it, on this machine or a home network, uses a plain cookie with another name (`dd_host`).
+
+### The waiting TV (8, 9)
+
+- **The address is `/tv`, and it is the stage page before it has a room.** The server turns the same connection into
+  the room's stage, so nothing is loaded again and full screen survives. The address then becomes
+  `/stage/<CODE>`, which needs no credential: that is how a reloaded TV comes back.
+- **The code is in the path, `/pair/742619`.** It proves nothing, so it may stand in an address.
+- **A phone cannot open a party on a TV that is not connected at that moment.** Otherwise a code from before a reload
+  would open a room nobody sees.
+- **An old code is remembered for ten minutes:** it answers "expired" instead of "unknown", its digits are not given
+  out again, and a retry after a lost answer finds its room.
+- **Limits, all clients together, no addresses kept:** 40 screens waiting (those that left give way first), 60 new
+  codes and 30 wrong codes a minute. A phone with a grant is not held up by other people's wrong codes. Someone who
+  holds 40 connections open can keep others from starting a party; that cannot be told apart without addresses.
+- **"3–8 players" keeps its en dash,** because the brief gives the line word for word. The rule in CLAUDE.md against en
+  dashes stands everywhere else; changing this one is one character in `client/index.html`.
+- **On a TV of 1800 px or more the way in is drawn at twice the size;** the rest of the home page is as it was.
+
+### The lobby (11, 12)
+
+- **A party is a Party room with seats.** Seats are places in a fixed list, so a name never moves. A seat is kept for
+  two minutes after its phone is gone (the limit the game already used), and through a whole match for whoever plays
+  in it. After that the next guest may have it; a latecomer who returns gets another free one, with the same name.
+- **A guest takes a seat by giving a name, not by scanning.** Nine people can look at the page at once.
+- **On dev the room admits test bots, so it is internally a Rehearsal room and stays out of the statistics** there
+  unless they are asked for. On play it is an ordinary room and counts.
+- **Opening the lobby is one synchronous step on the server,** so two phones at the same moment cannot both win. If the
+  server is full the code is not used up.
+- **The host's code is on the right, amber, framed, smaller and marked "HOST"; the join code on the left, larger, black on
+  white.** At 720p the join plate is 296 px with 8 px a module, at 1080p 444 px with 12.
+- **When all seats are taken the address goes too,** with the code: it would only lead to "This party is full."
+
+### The host's phone (13, 14)
+
+- **The host opens the same address as everyone, `/<CODE>`;** the server recognizes the grant and the page loads the
+  host's part. Guests never download it.
+- **The server tells the host's phone what it tells every player,** plus the lobby's roster and shortfall. It sends
+  no more results than any player's phone already gets.
+- **A new action can be pressed after 0.9 s, and a press is followed by half a second in which the page takes no
+  touch.** Found in the browser checks: the second tap of a double tap on "Start game" moved the knife on the cake
+  that had just come up, and "Next round" lies exactly where "Confirm" appears.
+- **"Everyone is done" instead of "Wait for the reveal" on a playing host's phone:** the host is the one who shows it.
+- **"End party" is in the lobby too,** small. Without it a lobby opened by mistake would live for six hours, and
+  an open room stops a deploy of play.
+- **After "End party" the TV keeps its last picture and offers "Start a party".**
+
+### The pack, and the dependency
+
+- **Packs are content: `games/packs.json`.** The foundation still names no game; the server checks the pack against the
+  games it has. A pack that does not fit is left out with a warning, never a stopped server.
+- **The one new dependency is `qrcode-generator` 2.0.4** (Kazuhiko Arase, MIT, no dependencies of its own), used by the
+  client and bundled, 21 kB, loaded only by a TV that shows a code. It is one of the oldest and most used
+  encoders; a hand-written one would be code to distrust. `qrcode` brings three more packages, `uqr` is younger.
+- **The checks read codes with a reader of their own** (`scripts/lib/qr-read.ts`), written from the standard and strict: it
+  accepts no wrong module and no unclean quiet zone. A decoder from npm would have been a second dependency.
+
+### How it is checked
+
+- **The browser checks run behind https and a public-looking name on this machine** (`scripts/lib/https-front.ts`), with a
+  certificate made for each run in memory. A `__Host-` cookie cannot be tested over plain http, and only so do the codes
+  hold what they will hold when deployed.
+
+### Left for later
+
+- Phones still show a result before the TV does, as before.
+- A phone that loses its grant in the middle of a party (forgotten, cleared, 12 hours) loses the party: nobody can
+  control it any more, and it expires after six hours.
