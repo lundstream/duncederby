@@ -54,10 +54,30 @@
         <p>
           <label class="entry__check"><input class="entry__switch" type="checkbox" id="playing" checked /> <span>I'm playing</span></label>
         </p>
-        <div class="entry__pack">
+        <div class="entry__pack" id="pack">
           <p id="pack-title"></p>
           <p class="entry__hint" id="pack-games"></p>
         </div>
+        <!-- dev:start -->
+        <div class="entry__pack stack" id="test-row" hidden>
+          <p>
+            <label class="entry__check"><input class="entry__switch" type="checkbox" id="test" /> <span>Test a game</span></label>
+          </p>
+          <div class="stack" id="test-pick" hidden>
+            <p>
+              <label for="test-game">Game</label><br />
+              <select class="entry__input" id="test-game"></select>
+            </p>
+            <fieldset class="entry__rounds">
+              <legend>Rounds</legend>
+              <label class="entry__check"><input type="radio" name="test-rounds" value="1" /> <span>1</span></label>
+              <label class="entry__check"><input type="radio" name="test-rounds" value="3" checked /> <span>3</span></label>
+              <label class="entry__check"><input type="radio" name="test-rounds" value="10" /> <span>10</span></label>
+            </fieldset>
+            <p class="entry__hint">Developer tool: in place of the pack. Hidden games too.</p>
+          </div>
+        </div>
+        <!-- dev:end -->
         <p><button class="btn entry__main" type="submit" id="open">Open lobby</button></p>
         <p class="entry__error" id="setup-error" role="alert" hidden></p>
       </form>

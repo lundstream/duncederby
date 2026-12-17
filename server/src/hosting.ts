@@ -69,6 +69,18 @@ export interface HostingOptions {
 
 const WRONG_KEY = "Couldn't unlock hosting. Check the key and try again."
 
+/** "Test a game" (dev only): the numbers of rounds a test party may have. */
+export const TEST_ROUNDS: readonly number[] = [1, 3, 10]
+
+/** The games a dev test party may play: every game here that plays in rooms for points, hidden ones too (as on the Try page). */
+export function testGames(games: GameRegistry, visible: (id: string) => boolean): Array<{ id: string; title: string; hidden: boolean }> {
+  return games
+    .list()
+    .filter((g) => g.facts.modes.includes('room') && g.facts.formats.includes('points'))
+    .map((g) => ({ id: g.facts.id, title: g.facts.title, hidden: !visible(g.facts.id) }))
+    .sort((a, b) => a.title.localeCompare(b.title))
+}
+
 export function registerHosting(app: FastifyInstance, o: HostingOptions): void {
   const { config, grants, displays } = o
   const cookieName = hostCookieName(config)
@@ -156,6 +168,8 @@ export function registerHosting(app: FastifyInstance, o: HostingOptions): void {
       pack: packInfo,
       // The phone that opened this party, back on the same page: it is told where the party is.
       room: grant ? displays.openedBy(req.params.code, grant.id) : null,
+      // Dev only: the games a test party may play instead of the pack. Play never says there are any.
+      ...(hasDevTools(config) ? { tests: testGames(o.games, o.visible), testRounds: TEST_ROUNDS } : {}),
     }
   })
 
@@ -171,19 +185,35 @@ export function registerHosting(app: FastifyInstance, o: HostingOptions): void {
     const pack = o.pack
     if (problem || !pack) return refuse(reply, 403, 'hosting-off', 'Hosting is turned off on this server.')
 
-    const body = (req.body ?? {}) as { playing?: unknown; name?: unknown }
+    const body = (req.body ?? {}) as { playing?: unknown; name?: unknown; test?: unknown }
     if (typeof body.playing !== 'boolean') return refuse(reply, 400, 'bad-request', 'Say whether the host plays.')
     const name = body.playing ? cleanName(body.name) : null
     if (body.playing && !name) return refuse(reply, 400, 'bad-name', 'Type a name, up to 12 characters.')
 
+    // "Test a game" (dev only): one game for 1, 3 or 10 rounds in place of the pack. Play plays the pack and nothing else.
+    let playlist = pack.playlist
+    let title = pack.title
+    let testing = false
+    if (body.test !== undefined && body.test !== null) {
+      if (!hasDevTools(config)) return refuse(reply, 403, 'dev-only', 'Parties here play the pack.')
+      const t = body.test as { game?: unknown; rounds?: unknown }
+      const game = typeof t.game === 'string' ? testGames(o.games, o.visible).find((g) => g.id === t.game) : undefined
+      if (!game) return refuse(reply, 400, 'bad-request', 'Pick a game to test.')
+      if (typeof t.rounds !== 'number' || !TEST_ROUNDS.includes(t.rounds)) return refuse(reply, 400, 'bad-request', 'Pick 1, 3 or 10 rounds.')
+      playlist = Array.from({ length: t.rounds }, () => game.id)
+      title = game.title
+      testing = true
+    }
+
     const claim = displays.claim(req.params.code, grant.id, () => {
-      if (!pack.playlist.every((id) => o.visible(id))) return { ok: false, error: 'game-hidden' }
+      if (!testing && !playlist.every((id) => o.visible(id))) return { ok: false, error: 'game-hidden' }
       // On dev a party takes test bots, so it is a room that may have them; its results stay out of the statistics.
       const created = o.registry.create(hasDevTools(config) ? 'rehearsal' : 'measured', {
         preset: 'party',
-        playlist: pack.playlist,
+        playlist,
         names: true,
-        party: { pack: pack.title, grant: grant.id, ...PARTY_SEATS },
+        party: { pack: title, grant: grant.id, ...PARTY_SEATS },
+        ...(testing ? { testing: true } : {}),
       })
       if (!created) return { ok: false, error: 'too-many-rooms' }
       if (name) created.room.setHostPlays(name)

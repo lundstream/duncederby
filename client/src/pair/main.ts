@@ -23,6 +23,8 @@ interface Lookup {
   status: 'waiting' | 'offline' | 'expired' | 'connected' | 'unknown'
   pack: { title: string; rounds: number; description: string } | null
   room: string | null
+  /** Dev only: the games a test party may play in place of the pack. Play never sends it. */
+  tests?: Array<{ id: string; title: string; hidden: boolean }>
 }
 
 let code = location.pathname.split('/')[2] ?? ''
@@ -93,7 +95,7 @@ async function go(): Promise<void> {
   if (found.status === 'connected') return message('Already connected', CONNECTED)
   if (found.status === 'expired') return message('This code expired.', 'Press "Get a new code" on the TV, then scan again.')
   if (trusted) {
-    setUp(found.pack)
+    setUp(found.pack, found.tests ?? [])
     if (found.status === 'offline') fail('setup-error', 'That TV is not connected right now. Check its screen.')
     return
   }
@@ -145,13 +147,52 @@ $('unlock-step').addEventListener('submit', async (e) => {
 const nameInput = $<HTMLInputElement>('name')
 const playing = $<HTMLInputElement>('playing')
 
-function setUp(pack: Lookup['pack']): void {
+function setUp(pack: Lookup['pack'], tests: NonNullable<Lookup['tests']>): void {
   $('tv-code').textContent = displayCodeText(code)
   $('pack-title').textContent = pack ? `${pack.title} · ${pack.rounds} ${pack.rounds === 1 ? 'round' : 'rounds'}` : ''
   $('pack-games').textContent = pack?.description ?? ''
   if (!nameInput.value) nameInput.value = savedName()
+  offerTests(tests)
   fail('setup-error', '')
   show('setup-step')
+}
+
+/* ---------- Test a game (dev only: play has neither the markup nor the list) ---------- */
+
+const testRow = document.getElementById('test-row')
+const testSwitch = document.getElementById('test') as HTMLInputElement | null
+const testGame = document.getElementById('test-game') as HTMLSelectElement | null
+
+function offerTests(tests: NonNullable<Lookup['tests']>): void {
+  if (!testRow || !testSwitch || !testGame) return
+  testRow.hidden = tests.length === 0
+  const chosen = testGame.value
+  testGame.replaceChildren(
+    ...tests.map((t) => {
+      const o = document.createElement('option')
+      o.value = t.id
+      o.textContent = t.hidden ? `${t.title} (hidden)` : t.title
+      return o
+    }),
+  )
+  if (tests.some((t) => t.id === chosen)) testGame.value = chosen
+  syncTest()
+}
+
+function syncTest(): void {
+  const on = testSwitch?.checked === true && testRow?.hidden === false
+  const pick = document.getElementById('test-pick')
+  if (pick) pick.hidden = !on
+  $('pack').hidden = on
+}
+testSwitch?.setAttribute('role', 'switch')
+testSwitch?.addEventListener('change', syncTest)
+
+/** The test party asked for, or null for the pack. */
+function testChoice(): { game: string; rounds: number } | null {
+  if (!testSwitch?.checked || testRow?.hidden !== false || !testGame?.value) return null
+  const rounds = Number(document.querySelector<HTMLInputElement>('input[name="test-rounds"]:checked')?.value ?? 3)
+  return { game: testGame.value, rounds }
 }
 
 function syncPlaying(): void {
@@ -180,7 +221,8 @@ $('setup-step').addEventListener('submit', async (e) => {
   button.disabled = true
   button.textContent = 'Opening'
   fail('setup-error', '')
-  const send = () => postJson<{ room: string }>(`/api/pair/${code}/open`, { playing: playing.checked, name }, csrf)
+  const test = testChoice()
+  const send = () => postJson<{ room: string }>(`/api/pair/${code}/open`, { playing: playing.checked, name, ...(test ? { test } : {}) }, csrf)
   let reply = await send()
   // An answer that got lost on the way: the server opens one party however often it is asked.
   for (let i = 0; i < 2 && !reply.ok && reply.error === 'no-answer'; i++) reply = await send()

@@ -137,6 +137,8 @@ export interface RoomOptions {
    * controls it, and its seats. Everyone who plays has a seat, the playing host and test bots included.
    */
   party?: { pack: string; grant: string; min: number; max: number }
+  /** A test party (dev's "Test a game"; Rehearsal only): its game may be one that is hidden, as on the Try page. */
+  testing?: boolean
 }
 
 /** The Points format's session (Party): the fixed roster, the totals and the rounds so far. */
@@ -249,6 +251,8 @@ export class Room {
   readonly trial: { seed: number } | null
   /** A party opened from a TV (see RoomOptions.party), or null. */
   readonly party: { readonly pack: string; readonly grant: string; readonly min: number; readonly max: number } | null
+  /** A test party (see RoomOptions.testing). */
+  readonly testing: boolean
   /** Its seats by place, holding player ids: nobody's place changes while they have it. */
   private readonly seats: Array<string | null>
   phase: Phase = 'lobby'
@@ -273,6 +277,7 @@ export class Room {
     if (playlist.length === 0) throw new Error('A room needs a playlist')
     for (const id of playlist) if (!deps.games.get(id)) throw new Error(`No game ${id}`)
     if (options.trial && options.mode !== 'rehearsal') throw new Error('A Try room is a Rehearsal room')
+    if (options.testing && (options.mode !== 'rehearsal' || !deps.devTools)) throw new Error('A test party is a Rehearsal room on dev')
     if (options.party && options.preset !== 'party') throw new Error('Only a Party room has seats')
     if (!deps.devTools && (options.mode !== 'measured' || (options.preset === 'party' && !options.party)))
       throw new Error('This server only has ordinary rooms and parties opened from a TV')
@@ -281,6 +286,7 @@ export class Room {
     this.mode = options.mode
     this.trial = options.trial ? { seed: options.trial.seed >>> 0 } : null
     this.party = options.party ? { ...options.party } : null
+    this.testing = options.testing === true
     this.seats = Array.from({ length: options.party?.max ?? 0 }, () => null)
     this.preset = options.preset ?? 'stream'
     this.format = this.preset === 'party' ? 'points' : 'elimination'
@@ -608,8 +614,8 @@ export class Room {
     for (const id of this.playlist) {
       const def = this.deps.games.get(id)
       if (!def?.facts.modes.includes('room') || !def.facts.formats.includes(this.format)) return 'no-game'
-      // A hidden game stops new sessions at once (a Try room may play it); a running one finishes.
-      if (!this.trial && this.deps.visible && !this.deps.visible(id)) return 'game-hidden'
+      // A hidden game stops new sessions at once (a Try room or a dev test party may play it); a running one finishes.
+      if (!this.trial && !this.testing && this.deps.visible && !this.deps.visible(id)) return 'game-hidden'
       if (rosterSize < def.facts.minEntries) return 'roster-too-small'
     }
     return null

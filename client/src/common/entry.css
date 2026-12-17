@@ -144,3 +144,17 @@
   background: var(--c-bg);
   box-shadow: var(--pixel-ring);
 }
+
+/* Dev's "Test a game": the rounds side by side. */
+.entry__rounds {
+  display: flex;
+  gap: calc(var(--u) * 6);
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.entry__rounds legend {
+  padding: 0;
+  margin-bottom: calc(var(--u) * 2);
+}

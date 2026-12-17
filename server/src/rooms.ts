@@ -41,7 +41,7 @@ export class RoomRegistry {
 
   create(
     mode: RoomMode,
-    setup: { preset: RoomPreset; playlist: readonly string[]; names?: boolean; trial?: { seed: number }; party?: RoomOptions['party'] },
+    setup: { preset: RoomPreset; playlist: readonly string[]; names?: boolean; trial?: { seed: number }; party?: RoomOptions['party']; testing?: boolean },
   ): CreatedRoom | null {
     if (this.rooms.size >= this.maxRooms) return null
     const rng = createRng(this.deps.random32())
