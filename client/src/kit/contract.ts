@@ -40,6 +40,8 @@ export interface InputContext {
   /** Milliseconds left on the participant's own clock, or null when there is no clock (solo). */
   timeLeft(): number | null
   durationMs: number
+  /** The round is revealed on a TV (a room in the Points format): the input may tell the player to look there. False in Stream and solo. */
+  tv: boolean
   /** The round just reached this phone: the start cue is showing. */
   cue(): boolean
   /** The format's one line about the round ("Round 2: 4 advance", "Final: you vs the Host"). */

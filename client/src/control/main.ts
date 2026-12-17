@@ -167,6 +167,7 @@ function drawPad(): void {
         lockState: () => sender.state,
         timeLeft: () => conn.timeLeft(round()),
         durationMs: r.durationMs,
+        tv: snapshot?.format === 'points',
         cue: () => false,
         intro: '',
         mine: () => (keyOf(snapshot) === key ? (snapshot?.mine ?? null) : null),

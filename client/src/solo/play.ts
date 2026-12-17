@@ -127,6 +127,7 @@ export function playSolo(game: GameClient, view: SoloView, hosts: SoloHosts, cal
     lockState: () => lock,
     timeLeft: () => null,
     durationMs: 0,
+    tv: false,
     cue: () => false,
     intro: game.facts.instruction,
     notes: () => [],

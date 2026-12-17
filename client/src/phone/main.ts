@@ -254,6 +254,7 @@ function syncInput(s: PhoneScreen): void {
       lockState: () => sender.state,
       timeLeft: () => conn.timeLeft(round()),
       durationMs: r.durationMs,
+      tv: snapshot?.format === 'points',
       cue: () => performance.now() < cueUntil,
       intro,
       mine: () => (keyOf(snapshot) === key ? (round()?.mine ?? null) : null),
